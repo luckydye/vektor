@@ -2,7 +2,7 @@
 
 The plan for running Vektor as a Cloudflare Worker with one Durable Object per space, with sign-in through Cloudflare Access. The self-hosted `vektor` binary stays a first-class target. Cloudflare instances start empty; existing instances are not migrated.
 
-API, pages, sign-in, share links, public spaces and live editing work on `workerd`, with the core as WebAssembly in the space's object, D1 and R2. `task dev:worker` starts it. It has not been deployed yet.
+API, pages, sign-in, share links, public spaces, live editing, image resizing, PDF text and the built-in agent work on `workerd`, with the core as WebAssembly in the space's object, D1 and R2. `task dev:worker` starts it. It has not been deployed yet.
 
 ## Shape
 
@@ -41,7 +41,7 @@ A request goes from the Worker straight to its space's object. No shared object 
 | `/api/v1/access-tokens` | `?space=` |
 | `/api/v1/auth/cli` and its token exchange | none needed; the login is kept in D1 |
 
-`?space=` is not read yet, so those requests are answered by the Worker, which holds no space.
+`services.fetchApi` follows the same rules, so an agent's call to its own space stays inside the object (`routing.ts`).
 
 **D1 stays off the hot path.** It has one primary, so each isolate keeps the space index and user rows it has read for 30 seconds (`queryCache.ts`). Signed in, 20 reads, 20 page views and 20 saves together cost one query. A change made in another isolate, such as a renamed space or a user's groups, can take that long to arrive. If reads still get slow far from the primary, read replicas cost nothing extra but need D1's Sessions API.
 
@@ -58,7 +58,6 @@ A request goes from the Worker straight to its space's object. No shared object 
 
 `server/src/services/cloudflare/worker.ts` answers the API and pages, and a cron trigger purges expired spaces. Still to do:
 
-- `/api/v1/access-tokens?space=` in the routing.
 - `initializeDatabases` runs once per isolate, about 15 queries. Make it a step of the deployment.
 - `/metrics` and process signals have no counterpart. Logs go to the console.
 
@@ -69,12 +68,11 @@ These throw or answer with nothing in `services/cloudflare/index.ts` until they 
 | Service | On Cloudflare |
 |---|---|
 | `mailer` | an email binding or an HTTP provider |
-| `imageTransformer` | Cloudflare Images; returning `null` serves originals until then |
-| `pdf` | `null` at first; the crate may build for wasm |
 | `moduleParser` | open: it is part of the native `exec` addon, and app drafts are checked with it |
 | `transcriber` | an outside service, or unavailable |
-| `startAgent` | see below |
 | `jobs` | see below |
+
+Images are resized by the `IMAGES` binding, which is billed per distinct transformation; results are kept in R2, so each is paid for once per space. It takes images up to 20 MB. PDFs are read by the crate behind the native addon, built for wasm (`native/pdf-wasm`). Each call starts with fresh wasm memory, but a large PDF still has to fit into the object's 128 MB.
 
 ### 4. Cloudflare Access
 
@@ -110,12 +108,12 @@ To know:
 
 ### 6. Agent
 
-Runs after runners work. Until then, chat needs a runner that offers agents.
+Turns run inside the `SpaceObject` (`services/cloudflare/agent.ts`), and an alarm every 30 seconds keeps the object alive while one runs. A turn that a restart cuts short is resumed. Still to do:
 
-- `services.startAgent` connects `createAgentRuntime` (`agent/runtime.ts`) directly, inside the `SpaceObject`, where Bun starts a worker.
-- Leave out the JavaScript tool, which needs the native VM; `createAgentRuntime` has to allow for having none.
-- An object can be evicted during a long turn. `chat.restoreInterrupted` and `resumeChatTurns` cover that, but a turn has to keep its object alive in the normal case.
-- `just-bash` and the agent share the object's 128 MB with everything else.
+- The `javascript` tool needs the native VM and is left out. Worker Loader could run it.
+- User profiles are updated ten minutes after a chat. The object is usually gone by then, so they stay as they are.
+- `just-bash` and the agent share the object's 128 MB with everything else. This is not measured.
+- Commands and tools that run jobs, such as `run_extension_job` and integration commands, need runners.
 
 ### 7. Jobs
 
@@ -131,7 +129,7 @@ From Cloudflare's documentation, December 2026, paid plan:
 
 | Limit | Value | Vektor |
 |---|---|---|
-| Worker size, uncompressed | 64 MiB | 21.6 MB, 5.5 MB compressed |
+| Worker size, uncompressed | 64 MiB | 31.9 MB |
 | Memory per isolate | 128 MB | **the tight one**: about 40 MB at rest; large canvases, Office files and agent turns are not measured |
 | Startup | 1 s | 0.1 s, on a developer's machine |
 | CPU per request | 30 s, up to 5 min | |
@@ -146,9 +144,9 @@ Each step ends when the server specs named for it pass against the Worker. `VEKT
 1. **Proof.** Written, and tried by hand: spaces, documents, search across spaces, uploads, transactions, 200 parallel writes and a restart. While a transaction is open, other requests to the object wait for it. Spec: `document-types-api`.
 2. **Many spaces, signed in.** Written, and tried by hand. Left: the first real deployment, with a real Access application. Specs: `acl`, `frontend-acl`, `route-access-matrix`.
 3. **Editing together.** Written, and tried by hand: two browsers on a document and on a canvas, restarts in between, access taken away while connected, 100 connections, and an alarm doing a space's work. Spec: `realtime-websocket`, the parts that go over a socket.
-4. **Files and search.** Uploads in R2, embeddings, email.
+4. **Files and search.** Images and PDFs are written, and tried by hand. Left: embeddings, email.
 5. **Runners.** Jobs, workflows and agents on runners. Specs: `job-runners`, `workflow`.
-6. **The built-in agent.** Specs: `chat-restart-resume`, `bot-channels`.
+6. **The built-in agent.** Written, and tried by hand with a scripted model: shell, documents, canvases, PDF pages, stopping, a turn of several minutes and a restart in the middle of one. Specs: `chat-restart-resume`, `bot-channels`.
 
 ## Rules until then
 
