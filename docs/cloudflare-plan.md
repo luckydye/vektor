@@ -1,115 +1,124 @@
 # Vektor on Cloudflare
 
-The plan for running Vektor as a Cloudflare Worker with one Durable Object per space, behind Cloudflare Access. The self-hosted `vektor` binary stays a first-class target. Cloudflare instances start empty; existing instances are not migrated.
+The plan for running Vektor as a Cloudflare Worker with one Durable Object per space, with sign-in through Cloudflare Access. The self-hosted `vektor` binary stays a first-class target. Cloudflare instances start empty; existing instances are not migrated.
+
+The first step runs: the whole API answers from `workerd`, with the core as WebAssembly in the space's object, D1 and R2. `task dev:worker` starts it. It has not been deployed yet.
 
 ## Shape
 
 ```
- Browser                      CLI, native apps, runners
-    │ Access login               │ service token or bypass rule
-    ▼                            ▼
+ Browser, CLI, native apps, runners
+        │
+        ▼
  ┌───────────────────────────────────────────────┐
  │ Worker: static assets, routing by space       │
  └──────┬─────────────────────────────┬──────────┘
         │ requests for a space        │ everything else
         ▼                             ▼
- ┌─────────────────────┐  SQL   ┌──────────────────┐
- │ SpaceDO             │───────►│ GlobalDO         │
- │ one per space:      │        │ users,           │
+ ┌─────────────────────┐ rarely ┌──────────────────┐
+ │ SpaceObject         │───────►│ D1               │
+ │ one per space:      │  SQL   │ users,           │
  │ Hono API, pages,    │        │ space index      │
  │ core (wasm), SQLite,│        └──────────────────┘
  │ WebSockets, alarm   │───────► R2, Workers AI, email
  └─────────────────────┘
 ```
 
-- **The app runs inside the `SpaceDO`,** next to its database. Running it in the Worker would make every query a network call.
+- **The app runs inside the `SpaceObject`,** next to its database. Running it in the Worker would make every query a network call.
 - **Requests without a space** (`/spaces`, `/api/v1/users`, cross-space search) run the same app in the Worker, which reaches spaces over RPC.
-- **ACLs stay in each space's database.** Listing and searching across spaces ask every `SpaceDO`, as today's loop does. There is no mirrored membership index.
-- **D1 is the fallback for `GlobalDO`** if one object becomes a bottleneck.
+- **ACLs stay in each space's database.** Listing and searching across spaces ask every `SpaceObject`, as today's loop does. There is no mirrored membership index.
+- **The global database is D1.** The server opens no transactions on it, so Drizzle's D1 driver can take the place of `authDb` as it is.
 
-### Finding the space of a request
+### Routing
+
+A request goes from the Worker straight to its space's object. No shared object sits in between, so spaces do not slow each other down.
 
 | Request | Space comes from |
 |---|---|
-| `/api/v1/spaces/[spaceId]/…`, `/events/[spaceId]`, node and screen sockets | path |
-| `/[spaceSlug]/…` pages and share links | slug, looked up in `GlobalDO` |
-| `/api/mcp`, `/api/v1/chat/completions` | `X-Space-Id` header |
+| `/api/v1/spaces/[spaceId]/…`, `/events/[spaceId]`, node and screen sockets | path; the ID is the object's name, so nothing is looked up |
+| `/api/mcp`, `/api/v1/chat/completions`, `/api/v1/chat/acp` | `X-Space-Id` header, likewise |
+| `/[spaceSlug]/…` pages, share links, a slug in place of the ID | slug, cached in the Worker, else looked up in D1 |
 | `/api/v1/access-tokens` | `?space=` |
-| `/api/v1/chat/acp` | the request body today; the Worker should not have to parse it, so move it to the header |
-| `/api/v1/auth/cli` and its token exchange | nothing; pending approvals are an in-memory map, which has to move into `GlobalDO` |
+| `/api/v1/auth/cli` and its token exchange | none needed; the login is kept in D1 |
+
+An object knows its own slug, so it can turn away a request that a stale cache sent to it, and the Worker looks the slug up again.
+
+**D1 has to leave the hot path as well.** It has one primary, and today nearly every request reads it from inside the space:
+
+| Read today | Instead |
+|---|---|
+| `isActiveSpace` in almost every access check | the object knows whether it holds a space and whether that is deleted |
+| the `user` row, in `identity.resolve` | kept in the object for a short time |
+| groups, and names of members | the same; a change of groups arrives with the next refresh |
+
+What is left for D1 is signing in, the list of spaces, creating, renaming and deleting spaces, and CLI logins. If reads still get slow far from the primary, read replicas cost nothing extra but need D1's Sessions API.
 
 ## Work
 
 ### 1. Core binding
 
-A wasm sibling of `server/native/core` that shares its `dispatch/`. A throwaway version of it worked against a mock of `ctx.storage.sql`; the real Workers runtime and R2 are untried.
+`server/native/core-wasm` works and shares its calls with `server/native/core`. Still to do:
 
-- Take `napi::Error` out of `dispatch/mod.rs`. `platform.rs`, `space.rs`, `body.rs` and `files.rs` need `wasm-bindgen` versions with the same method names, so that `server/src/core/client.ts` works with either.
-- Leave out git and the job cache, which the core does not build for wasm.
-- Write the JS side of `JsSql` in `core/src/db/conn_do.rs` (`rows`, `begin`, `finish`) and `JsBucket` in `core/src/blob/r2.rs` (`put`, `get`, `open`, `head`, `delete`, `copy`, `list`, `create_upload`). `begin`/`finish` have to hold a `ctx.storage.transaction()` callback open between them.
-- A space other than the object's own is an RPC stub with the same `invoke(method, args)`, which already takes and returns strings. `coreTx` works only on the object's own space; its two callers (`chat/turns.ts`, `acl/roleWrites.ts`) need no more than that.
 - Implement the core's `Embedder` on Workers AI. The native build uses `LocalEmbedder` (ONNX), which does not exist on wasm.
+- Uploads and transactions work only inside a space's own object. That is enough as long as every route for a space is sent there.
 
 ### 2. Entry points
 
-`server.ts` is Node throughout, so this is a new `worker.ts` with the Worker's `fetch` and both classes. It reuses `createApiRouter` and `registerWebRoutes`.
+`server/src/services/cloudflare/worker.ts` answers the API. Still to do:
 
-- What `startServer` does for all spaces at startup (`chat.restoreInterrupted`, `canvas.migrate`, `spaceHost.at`) happens when a `SpaceDO` starts.
-- Purging expired spaces becomes an alarm in `GlobalDO`.
-- Static assets are served by the Worker's assets binding instead of `createEmbeddedClientAssetMiddleware`.
+- Pages: `registerWebRoutes` in both the Worker and the object, and the assets binding in place of `createEmbeddedClientAssetMiddleware`.
+- The rest of the routing table; so far only the path and the header are used.
+- `initializeDatabases` runs once per isolate, about 15 queries. Make it a step of the deployment.
+- Purging expired spaces becomes a cron trigger.
 - `/metrics` and process signals have no counterpart. Logs go to the console.
 
 ### 3. Services
 
+These throw or answer with nothing in `services/cloudflare/index.ts` until they are built:
+
 | Service | On Cloudflare |
 |---|---|
-| `authDb` | a Drizzle proxy that sends SQL to `GlobalDO`; the server opens no transactions on it |
-| `spaceDatabase` | allocate: a row in the index; purge: `deleteAll()` in the object |
-| `identity` | the Access provider |
-| `spaceHost` | `ctx.storage.setAlarm`; `runSpaceWork` already says when it is next due |
-| `docSerializer` | in the object, without a pool |
 | `mailer` | an email binding or an HTTP provider |
 | `imageTransformer` | Cloudflare Images; returning `null` serves originals until then |
 | `pdf` | `null` at first; the crate may build for wasm |
 | `passwordHasher` | PBKDF2 through WebCrypto |
 | `moduleParser` | open: it is part of the native `exec` addon, and app drafts are checked with it |
-| `fetch` | plain `fetch`, plus the URL checks of `utils/ssrf.ts` that need no DNS |
 | `transcriber` | an outside service, or unavailable |
+| `startAgent` | see below |
 | `jobs` | see below |
-| `git` | `null` |
 
 ### 4. Cloudflare Access
 
-A provider in `packages/identity`, chosen in `services/identityProvider.ts`. It reads `Cf-Access-Jwt-Assertion`, checks it with `verifyToken` and answers with `identityFromClaims`. Three things need care:
+Share links and public spaces work without an Access login, so the Worker is reachable by everyone and Vektor decides who gets in, as it does when self-hosted. Access does the sign-in, as an OIDC issuer (a "generic OIDC" SaaS application). Vektor's `oidc` provider already speaks that, so no new provider is needed.
 
-- **Groups** are not in the token by default. Custom OIDC claims arrive under `custom` and are cut at about 1 KB, so they are unfit for authorization. Read groups from Access's `get-identity` endpoint, refreshed like `refreshGroups` does.
-- **Service tokens** have an empty `sub`, which makes `accountFromClaims` throw. They get a request through Access but name nobody: resolve them to `ANONYMOUS` and let Vektor's own token decide.
-- **Email** counts as verified, because Access vouches for it; the token does not say so itself.
-
-Access stops everything that is not a signed-in browser. Each of these needs a bypass rule or a service token, and each already has its own credentials in Vektor:
-
-| Traffic | Vektor's own check |
+| Setting | Value |
 |---|---|
-| Runner callbacks, `/api/v1/spaces/*/runs/*` | the run's token |
-| CLI, API clients, `vektor node` | access token |
-| Desktop and mobile apps | their sign-in flow, which needs a look |
-| Share links and public spaces | link password, or public by intent |
+| `VEKTOR_AUTH_ISSUER` | `https://<team>.cloudflareaccess.com/cdn-cgi/access/sso/oidc/<client-id>` |
+| `VEKTOR_AUTH_CLIENT_ID`, `VEKTOR_AUTH_CLIENT_SECRET` | from the Access application |
+| `VEKTOR_AUTH_SCOPES` | `openid email profile groups`; the default asks for `offline_access`, which Access does not list |
+
+Compared with Access as a gate in front of the Worker, this needs no bypass rules for runners, the CLI, native apps and share links. Groups come with the token instead of a second request. The price is that Access no longer stops strangers before they reach Vektor.
+
+To check with a real Access application:
+
+- The issuer in its discovery document has to equal the setting exactly.
+- Refresh tokens have to be turned on in Access. `refreshSession` shares one refresh between requests in one process, but on Cloudflare a user's spaces are in different ones. If Access accepts a refresh token only once, refreshing has to happen in one place per session.
 
 ### 5. Realtime
 
 `SpaceSync` already groups live state by space, and `acceptRealtimeConnection` takes any socket with `send` and `close`.
 
 - Replace `realtimeServer.ts` and `nodeServer.ts` with `WebSocketPair`.
-- `acl/events.ts` reaches listeners in one process. A change to a space stays in its object, but a change to a user's groups has to reach every space they are connected to.
+- `acl/events.ts` reaches listeners in one process, which is enough for changes to a space. A change to a user's groups reaches other spaces with the next ping, which rechecks access: within 25 seconds.
 - Rooms are written within about 5 seconds of an edit. A deploy or eviction can drop what came after; clients then resync. Test this case.
-- Start without hibernation. Clients send an application-level ping every 25 seconds, which also rechecks access and would wake the object each time. **A space with an open tab is therefore billed continuously.** Hibernating needs rooms rebuilt from storage and pings answered without waking the object.
+- No hibernation at first. A space with an open tab is then billed all the time, about 330,000 GB-s a month. The paid plan includes 400,000; beyond that it is about $4 per space and month.
 
 ### 6. Agent
 
-`agent/worker.ts` runs in a Bun `Worker` and imports `services/bun/fetch.ts`, `pdf.ts` and, through `setup.ts`, `native.ts`.
+Runs after runners work. Until then, chat needs a runner that offers agents.
 
-- Pass those in from `Services`, for both targets, then run the agent inside the `SpaceDO`.
-- Leave out the JavaScript tool, which needs the native VM.
+- `services.startAgent` connects `createAgentRuntime` (`agent/runtime.ts`) directly, inside the `SpaceObject`, where Bun starts a worker.
+- Leave out the JavaScript tool, which needs the native VM; `createAgentRuntime` has to allow for having none.
 - An object can be evicted during a long turn. `chat.restoreInterrupted` and `resumeChatTurns` cover that, but a turn has to keep its object alive in the normal case.
 - `just-bash` and the agent share the object's 128 MB with everything else.
 
@@ -127,9 +136,9 @@ From Cloudflare's documentation, December 2026, paid plan:
 
 | Limit | Value | Vektor |
 |---|---|---|
-| Worker size, uncompressed | 64 MiB | about 15 MB: core 6.9, API and agent 5.1, page renderer 2.9 |
-| Memory per isolate | 128 MB | **the tight one**; large canvases, Office files and agent turns |
-| Startup | 1 s | not measured |
+| Worker size, uncompressed | 64 MiB | 13.9 MB without pages; the page renderer adds about 2.9 |
+| Memory per isolate | 128 MB | **the tight one**: about 40 MB at rest; large canvases, Office files and agent turns are not measured |
+| Startup | 1 s | 0.1 s, on a developer's machine |
 | CPU per request | 30 s, up to 5 min | |
 | Database per object | 10 GB | files are in R2 |
 | Row or blob | 8 MB | check canvas and revision snapshots |
@@ -137,12 +146,14 @@ From Cloudflare's documentation, December 2026, paid plan:
 
 ## Order
 
-1. **A document over HTTP.** Core binding, `SpaceDO`, `GlobalDO`, Access. Sign in, create a space, edit and read a document.
-2. **Editing together.** Realtime and alarms.
-3. **Files and search.** Uploads in R2, embeddings, email.
-4. **Agent, then runners.**
+Each step ends when the server specs named for it pass against the Worker. `VEKTOR_TEST_WORKER=1` makes `test/helpers/server.ts` start the Worker instead of the Bun server. Specs that call server code directly instead of over HTTP cannot run this way.
 
-Step 1 settles what is still unproven: transactions on real storage, whether reads during an open transaction see its uncommitted writes, startup time, and memory.
+1. **Proof.** Written, and tried by hand: spaces, documents, search across spaces, uploads, transactions, 200 parallel writes and a restart. While a transaction is open, other requests to the object wait for it. Spec: `document-types-api`.
+2. **Many spaces, signed in.** Pages, the rest of the routing, D1 off the hot path, sign-in through Access, share links and public spaces. Then the first real deployment. Specs: `acl`, `frontend-acl`, `route-access-matrix`.
+3. **Editing together.** Realtime, and a test that alarms do a space's work; they are set, but nothing has checked what they run.
+4. **Files and search.** Uploads in R2, embeddings, email.
+5. **Runners.** Jobs, workflows and agents on runners. Specs: `job-runners`, `workflow`.
+6. **The built-in agent.** Specs: `chat-restart-resume`, `bot-channels`.
 
 ## Rules until then
 
@@ -151,8 +162,4 @@ Step 1 settles what is still unproven: transactions on real storage, whether rea
 - Work after a commit is a `SpaceChange` or an `after_commit` task, never a background loop.
 - No new C dependencies in the core's wasm build.
 - A new route names its space in the path.
-
-## Open questions
-
-- Can `wrangler` and `@cloudflare/workers-types` be added as development dependencies? Step 1 needs them.
-- Should share links and public spaces work without an Access login from the start?
+- No random values, timers or network calls at import time: Workers refuses to start.
