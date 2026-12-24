@@ -41,6 +41,11 @@ const FILL = yielding(300);
  * Tiny, so that flexible content does not pull on the containers around it.
  */
 const SHARE_FORCE = 1e-4;
+/**
+ * Scales how strongly children keep their place in a container that is sized from outside, so that
+ * they follow its size instead of resisting it.
+ */
+const PLACE_FORCE = 1e-4;
 
 export interface GridPlan {
   /** Columns, then rows, including those that only exist because a child is placed there. */
@@ -267,7 +272,10 @@ function compileFree(problem: Problem, node: LayoutNode) {
       switch (hold.to) {
         case "position": {
           const strength = positionStrength(child.element);
-          if (strength) keep(0, child.element.position[axis], strength);
+          if (!strength) break;
+          const soft = elastic(strength.compliance / PLACE_FORCE);
+          const isRigid = strength === REQUIRED || followsContent(child, axis);
+          keep(0, child.element.position[axis], isRigid ? strength : soft);
           break;
         }
         case "start":

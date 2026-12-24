@@ -266,6 +266,12 @@ export interface CanvasEditChipView {
 /** A row of the layer panel: an element, or all drawings at once, which always lie on top. */
 export interface CanvasLayer {
   id: string;
+  /** The section it lies in. Layers can only be moved among those of the same one. */
+  sectionId: string;
+  /** How many sections it lies in within the one the panel is for. */
+  depth: number;
+  /** Whether its contents are listed below it, or null if it has none. */
+  isOpen: boolean | null;
   ids: readonly string[];
   name: string;
   icon: string;
@@ -276,7 +282,7 @@ export interface CanvasLayer {
 
 export interface CanvasLayerPanel {
   sectionId: string;
-  /** Topmost first. */
+  /** Topmost first, each followed by its contents while it is open. */
   layers: readonly CanvasLayer[];
 }
 
@@ -497,6 +503,8 @@ export function createCanvasController(
     spacingZone: null as number | null,
     /** The section whose layers are listed. */
     layerSection: null as string | null,
+    /** The sections in it whose contents are listed too. */
+    openLayers: new Set<string>() as ReadonlySet<string>,
     presenting: null as { index: number } | null,
     editMode: null as {
       shapeId: string;
@@ -3888,38 +3896,67 @@ export function createCanvasController(
   }
 
   const layerPanel = memo(
-    () => [...contentKey(), state.layerSection, state.presenting],
+    () => [...contentKey(), state.layerSection, state.openLayers, state.presenting],
     (): CanvasLayerPanel | null => {
       const section = state.layerSection && shapesById().get(state.layerSection);
       if (!section || state.presenting) return null;
-      const inside = elementsInside(section);
-      const ids = [...inside.shapes, ...inside.strokes].map((element) => element.id);
-      const outer = withoutContainedIds(new Set(ids));
-      const stacked = inside.shapes.filter((shape) => outer.has(shape.id)).reverse();
-      // Where a layout gives them places, those say more than what covers what.
-      const placed = autoLayout
-        .childrenOf(section.id)
-        .flatMap((id) => (autoLayout.isPlaced(id) ? (shapesById().get(id) ?? []) : []));
-      const layers = [
-        ...placed,
-        ...stacked.filter((shape) => !placed.includes(shape)),
-      ].map(shapeLayer);
-      const strokes = inside.strokes.filter((stroke) => outer.has(stroke.id));
-      if (strokes.length > 0) {
-        layers.unshift({
-          id: "drawings",
-          ids: strokes.map((stroke) => stroke.id),
-          name: `${t("Drawings")} (${strokes.length})`,
-          icon: iconMarkup("pen-tool"),
-          locked: false,
-          editable: false,
-        });
-      }
-      return { sectionId: section.id, layers };
+      return { sectionId: section.id, layers: layersIn(section, []) };
     },
   );
 
-  function shapeLayer(shape: CanvasShape): CanvasLayer {
+  /** `above` holds the sections around it, which can lie in it as well if they are as large. */
+  function layersIn(section: CanvasShape, above: readonly string[]): CanvasLayer[] {
+    const path = [...above, section.id];
+    const inside = elementsInside(section);
+    const ids = [...inside.shapes, ...inside.strokes].map((element) => element.id);
+    const outer = withoutContainedIds(new Set(ids.filter((id) => !path.includes(id))));
+    const stacked = inside.shapes.filter((shape) => outer.has(shape.id)).reverse();
+    // Where a layout gives them places, those say more than what covers what.
+    const placed = autoLayout
+      .childrenOf(section.id)
+      .flatMap((id) => (autoLayout.isPlaced(id) ? (shapesById().get(id) ?? []) : []));
+    const place = { sectionId: section.id, depth: above.length };
+    const layers = [
+      ...placed,
+      ...stacked.filter((shape) => !placed.includes(shape)),
+    ].flatMap((shape): CanvasLayer[] => {
+      const contents = isContainerShape(shape) ? elementsInside(shape) : null;
+      const isEmpty =
+        !contents ||
+        (contents.strokes.length === 0 &&
+          contents.shapes.every((other) => path.includes(other.id)));
+      const isOpen = isEmpty ? null : state.openLayers.has(shape.id);
+      return [
+        { ...shapeLayer(shape), ...place, isOpen },
+        ...(isOpen ? layersIn(shape, path) : []),
+      ];
+    });
+    const strokes = inside.strokes.filter((stroke) => outer.has(stroke.id));
+    if (strokes.length > 0) {
+      layers.unshift({
+        ...place,
+        id: `drawings:${section.id}`,
+        ids: strokes.map((stroke) => stroke.id),
+        name: `${t("Drawings")} (${strokes.length})`,
+        icon: iconMarkup("pen-tool"),
+        isOpen: null,
+        locked: false,
+        editable: false,
+      });
+    }
+    return layers;
+  }
+
+  function setLayerOpen(id: string, isOpen: boolean) {
+    const open = new Set(state.openLayers);
+    if (isOpen) open.add(id);
+    else open.delete(id);
+    state.openLayers = open;
+  }
+
+  function shapeLayer(
+    shape: CanvasShape,
+  ): Omit<CanvasLayer, "sectionId" | "depth" | "isOpen"> {
     const { data } = shape;
     const { creation, properties } = extensionManager.get(shape.type);
     const kind = properties
@@ -3962,23 +3999,32 @@ export function createCanvasController(
     };
   }
 
-  /** The selected section, or else the innermost one around everything selected. */
-  function layerSectionFor(ids: ReadonlySet<string>): string | null {
-    if (ids.size === 0) return null;
-    if (ids.size === 1) {
-      const shape = shapesById().get([...ids][0]);
-      if (shape && isContainerShape(shape)) return shape.id;
-    }
+  /** The sections around an element, the largest first. */
+  function sectionsAround(id: string): CanvasShape[] {
     const area = ({ frame }: CanvasShape) => frame.width * frame.height;
-    const around = state.shapes
+    return state.shapes
       .filter((shape) => {
-        if (!isContainerShape(shape) || ids.has(shape.id)) return false;
+        if (!isContainerShape(shape) || shape.id === id) return false;
         const { shapes, strokes } = elementsInside(shape);
-        const inside = new Set([...shapes, ...strokes].map((element) => element.id));
-        return [...ids].every((id) => inside.has(id));
+        return [...shapes, ...strokes].some((element) => element.id === id);
       })
-      .sort((a, b) => area(a) - area(b));
-    return around[0]?.id ?? null;
+      .sort((a, b) => area(b) - area(a));
+  }
+
+  /** Lists the outermost section around everything selected, down to what is selected. */
+  function showLayersOf(ids: ReadonlySet<string>) {
+    const paths = [...ids].map((id) => {
+      const shape = shapesById().get(id);
+      const around = sectionsAround(id).map((section) => section.id);
+      return { around, path: shape && isContainerShape(shape) ? [...around, id] : around };
+    });
+    const [first, ...others] = paths;
+    state.layerSection =
+      first?.path.find((id) => others.every(({ path }) => path.includes(id))) ?? null;
+    const around = paths.flatMap((path) => path.around);
+    if (around.some((id) => !state.openLayers.has(id))) {
+      state.openLayers = new Set([...state.openLayers, ...around]);
+    }
   }
 
   function selectLayer(ids: readonly string[], additive: boolean) {
@@ -3989,7 +4035,8 @@ export function createCanvasController(
       return;
     }
     const next = new Set(state.selectedIds);
-    if (state.layerSection) next.delete(state.layerSection);
+    // What is selected already includes the contents of selected sections.
+    for (const id of free) for (const section of sectionsAround(id)) next.delete(section.id);
     const selected = free.every((id) => next.has(id));
     for (const id of free) {
       if (selected) next.delete(id);
@@ -6160,7 +6207,7 @@ export function createCanvasController(
     });
 
     watch("selection:layers", state.selectedIds, (ids) => {
-      state.layerSection = layerSectionFor(ids);
+      showLayersOf(ids);
     });
 
     watch("selection:edit", state.selectedIds, (ids) => {
@@ -6563,6 +6610,7 @@ export function createCanvasController(
     layout: layoutPanel.commands,
     layerPanel,
     selectLayer,
+    setLayerOpen,
     moveLayer,
     renameLayer,
     setLayerLocked,

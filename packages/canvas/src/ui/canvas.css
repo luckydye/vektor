@@ -227,7 +227,8 @@ vektor-canvas {
   transition: rotate 120ms ease;
 }
 
-.canvas-layers-header[aria-expanded="false"] .canvas-layers-chevron {
+.canvas-layers-header[aria-expanded="false"] .canvas-layers-chevron,
+.canvas-layer-toggle[aria-expanded="false"] .canvas-layers-chevron {
   rotate: -90deg;
 }
 
@@ -257,6 +258,18 @@ vektor-canvas {
   height: 28px;
   flex-shrink: 0;
   align-items: center;
+  /* The toggle lies in the space before the icon, so that icons of one depth line up. */
+  padding-left: calc(16px + var(--canvas-layer-depth) * 14px);
+}
+
+.canvas-layer-toggle {
+  position: absolute;
+  left: calc(var(--canvas-layer-depth) * 14px);
+  display: grid;
+  width: 20px;
+  height: 100%;
+  padding: 0;
+  place-items: center;
 }
 
 .canvas-layer:hover {
@@ -304,7 +317,7 @@ vektor-canvas {
   flex: 1;
   align-items: center;
   gap: 10px;
-  padding: 0 0 0 8px;
+  padding: 0 0 0 6px;
   text-align: start;
 }
 

@@ -6,7 +6,7 @@ import { type CanvasChrome, swallowPointer } from "./chrome.ts";
 
 type DropTarget = { id: string; side: "above" | "below" };
 
-/** Lists what lies in the selected section, topmost first. */
+/** Lists what lies in the section around the selection, topmost first. */
 export function CanvasLayers(props: { chrome: CanvasChrome }) {
   const { view, frame, run } = props.chrome; // solid-reactivity-ok: stable object
 
@@ -27,6 +27,7 @@ export function CanvasLayers(props: { chrome: CanvasChrome }) {
           onSelect={(layer, additive) =>
             run((canvas) => canvas.selectLayer(layer.ids, additive))
           }
+          onOpen={(id, isOpen) => run((canvas) => canvas.setLayerOpen(id, isOpen))}
           onHover={(id) => run((canvas) => canvas.highlightElement(id))}
           onMove={(id, target) =>
             run((canvas) => canvas.moveLayer(id, target.id, target.side))
@@ -45,6 +46,7 @@ function LayerPanel(props: {
   layers: readonly CanvasLayer[];
   selectedIds: ReadonlySet<string>;
   onSelect: (layer: CanvasLayer, additive: boolean) => void;
+  onOpen: (id: string, isOpen: boolean) => void;
   onHover: (id: string | null) => void;
   onMove: (id: string, target: DropTarget) => void;
   onRename: (id: string, name: string) => void;
@@ -100,12 +102,15 @@ function LayerPanel(props: {
                       dragged={dragged() === id}
                       drop={drop()?.id === id ? drop()?.side : undefined}
                       onSelect={(additive) => props.onSelect(layer(), additive)}
+                      onOpen={(isOpen) => props.onOpen(id, isOpen)}
                       onHover={() => props.onHover(layer().editable ? id : null)}
                       onRename={(name) => props.onRename(id, name)}
                       onLock={(locked) => props.onLock(id, locked)}
                       onDragStart={() => setDragged(id)}
                       onDragOver={(side) => {
-                        if (!dragged() || dragged() === id || !layer().editable) return false;
+                        const moved = byId().get(dragged() ?? "");
+                        const isSibling = moved?.sectionId === layer().sectionId;
+                        if (!isSibling || moved.id === id || !layer().editable) return false;
                         setDrop({ id, side });
                         return true;
                       }}
@@ -134,6 +139,7 @@ function LayerRow(props: {
   dragged: boolean;
   drop: DropTarget["side"] | undefined;
   onSelect: (additive: boolean) => void;
+  onOpen: (isOpen: boolean) => void;
   onHover: () => void;
   onRename: (name: string) => void;
   onLock: (locked: boolean) => void;
@@ -170,6 +176,7 @@ function LayerRow(props: {
         "is-drop-above": props.drop === "above",
         "is-drop-below": props.drop === "below",
       }}
+      style={{ "--canvas-layer-depth": props.layer.depth }}
       draggable={!fixed() && !renaming()}
       onPointerEnter={() => props.onHover()}
       onDragStart={(event) => {
@@ -191,6 +198,17 @@ function LayerRow(props: {
       }}
       onDragEnd={() => props.onDragEnd()}
     >
+      <Show when={props.layer.isOpen !== null}>
+        <button
+          type="button"
+          class="canvas-layer-toggle"
+          aria-expanded={props.layer.isOpen === true}
+          aria-label={props.layer.isOpen ? t("Collapse") : t("Expand")}
+          onClick={() => props.onOpen(!props.layer.isOpen)}
+        >
+          <Icon class="canvas-layers-chevron" name="chevron-down" />
+        </button>
+      </Show>
       <Show
         when={!renaming()}
         fallback={
