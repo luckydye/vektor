@@ -23,7 +23,6 @@
 | `/api/v1/openapi.json` | OPTIONS | 204 | 204 | 204 | 204 | 204 | public — the instance's own API description: routes, never data — read before a client has credentials |
 | `/api/v1/proxy-media` | GET | 401 | 400 | 400 | 400 | 400 |  |
 | `/api/v1/repository/[token]/[...path]` | GET | 404 | 404 | 404 | 404 | 404 | no fixture for token |
-| `/api/v1/runs/[runId]/call` | POST | 401 | 401 | 401 | 401 | 401 |  |
 | `/api/v1/search` | GET | 200 | 200 | 200 | 200 | 200 | caller-scoped — searches only the spaces the caller can read; empty without a session |
 | `/api/v1/spaces` | GET | 200 | 200 | 200 | 200 | 200 | caller-scoped — lists only spaces the caller belongs to |
 | `/api/v1/spaces` | POST | 401 | 400 | 400 | 400 | 400 | caller-scoped — lists only spaces the caller belongs to |
@@ -122,6 +121,7 @@
 | `/api/v1/spaces/[spaceId]/runners` | POST | 401 | 403 | 403 | 403 | 400 |  |
 | `/api/v1/spaces/[spaceId]/runners/[runnerId]` | DELETE | 401 | 403 | 403 | 403 | 404 | no fixture for runnerId |
 | `/api/v1/spaces/[spaceId]/runners/[runnerId]/describe` | POST | 401 | 403 | 403 | 403 | 404 | no fixture for runnerId |
+| `/api/v1/spaces/[spaceId]/runs/[runId]/call` | POST | 401 | 401 | 401 | 401 | 401 |  |
 | `/api/v1/spaces/[spaceId]/search` | GET | 404 | 403 | 200 | 200 | 200 |  |
 | `/api/v1/spaces/[spaceId]/search/rebuild` | POST | 401 | 403 | 403 | 403 | 200 |  |
 | `/api/v1/spaces/[spaceId]/secrets` | GET | 401 | 403 | 403 | 403 | 200 |  |

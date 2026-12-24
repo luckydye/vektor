@@ -145,7 +145,7 @@ async function prompt(
     const result = await jobs.runRemote(
       {
         timeoutMs: TURN_TIMEOUT_MS,
-        runner: runnerLink(async () => session.runner),
+        runner: runnerLink(session.spaceId, async () => session.runner),
         request: {
           kind: "agent",
           sessionId: session.id,

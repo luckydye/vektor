@@ -10,7 +10,6 @@ import * as marketplaceExtensions from "./routes/marketplace/extensions.ts";
 import * as mcp from "./routes/mcp.ts";
 import * as openapi from "./routes/openapi.ts";
 import * as proxyMedia from "./routes/proxy-media.ts";
-import * as runCall from "./routes/runs/call.ts";
 import * as crossSpaceSearch from "./routes/search.ts";
 import * as accessToken from "./routes/spaces/access-token.ts";
 import * as accessTokens from "./routes/spaces/access-tokens.ts";
@@ -67,6 +66,7 @@ import * as permissions from "./routes/spaces/permissions.ts";
 import * as permissionsMe from "./routes/spaces/permissions-me.ts";
 import * as properties from "./routes/spaces/properties.ts";
 import * as propertyValues from "./routes/spaces/property-values.ts";
+import * as runCall from "./routes/spaces/run-call.ts";
 import * as runner from "./routes/spaces/runner.ts";
 import * as runnerDescribe from "./routes/spaces/runner-describe.ts";
 import * as runners from "./routes/spaces/runners.ts";
@@ -114,7 +114,6 @@ export const apiRoutes: ApiRoute[] = [
   { pattern: "/api/v1/auth/cli/token", module: authCliToken },
 
   { pattern: "/api/v1/chat/acp", module: chatAcp },
-  { pattern: "/api/v1/runs/[runId]/call", module: runCall },
   { pattern: "/api/v1/chat/completions", module: chatCompletions },
 
   { pattern: "/api/v1/spaces", module: spaces },
@@ -283,6 +282,7 @@ export const apiRoutes: ApiRoute[] = [
     pattern: "/api/v1/spaces/[spaceId]/runners/[runnerId]/describe",
     module: runnerDescribe,
   },
+  { pattern: "/api/v1/spaces/[spaceId]/runs/[runId]/call", module: runCall },
   { pattern: "/api/v1/spaces/[spaceId]/secrets", module: secrets },
   { pattern: "/api/v1/spaces/[spaceId]/secrets/[name]", module: secret },
 

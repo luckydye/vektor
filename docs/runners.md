@@ -39,7 +39,7 @@ A `job` and an `agent` turn are runs. Each carries `runId` and `host`, and is do
   "script": "…",
   "inputs": { … },
   "prelude": "…",
-  "host": { "url": "https://vektor.example.com/api/v1/runs/<runId>/call", "token": "…" }
+  "host": { "url": "https://vektor.example.com/api/v1/spaces/<spaceId>/runs/<runId>/call", "token": "…" }
 }
 ```
 
@@ -92,7 +92,7 @@ A runner that names agents when asked to `describe` runs them. The owner clicks 
     "url": "https://vektor.example.com/api/mcp",
     "headers": { "X-Space-Id": "…", "X-Job-Token": "…" }
   },
-  "host": { "url": "…/api/v1/runs/<runId>/call", "token": "…" }
+  "host": { "url": "…/api/v1/spaces/<spaceId>/runs/<runId>/call", "token": "…" }
 }
 ```
 

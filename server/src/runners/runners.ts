@@ -41,10 +41,10 @@ export function callbackOrigin(): string {
 const load = new Map<string, number>();
 
 /** Counts the run towards the runner's load for as long as it lasts. */
-export function runnerLink(pick: () => Promise<Runner>): RunnerLink {
+export function runnerLink(spaceId: string, pick: () => Promise<Runner>): RunnerLink {
   let release = () => {};
   return {
-    callbackUrl: `${callbackOrigin()}/api/v1/runs`,
+    callbackUrl: `${callbackOrigin()}/api/v1/spaces/${spaceId}/runs`,
     async send(request, signal) {
       const runner = await pick();
       signal.throwIfAborted();
@@ -65,7 +65,7 @@ export function jobRunner(
   safeFetch: SafeFetch,
   scope: { spaceId: string; userId: string | null; runner?: string },
 ): RunnerLink {
-  return runnerLink(async () => {
+  return runnerLink(scope.spaceId, async () => {
     const [runner] = (await jobRunners(safeFetch, scope))
       .filter((candidate) => !scope.runner || candidate.name === scope.runner)
       .sort((a, b) => (load.get(a.key) ?? 0) - (load.get(b.key) ?? 0));
