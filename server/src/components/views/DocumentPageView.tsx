@@ -810,19 +810,19 @@ export function DocumentPageView(props: Props) {
                           documentId={doc()?.id as string}
                           documentType={documentType()}
                           spaceId={currentSpace()?.id as string}
-                        />
-
-                        <DocumentBody
-                          content={doc()?.content ?? ""}
-                          documentId={doc()?.id as string}
-                          documentSlug={doc()?.slug as string}
-                          documentType={documentType()}
-                          extensions={extensions()}
-                          extensionsLoading={extensionsLoading()}
-                          properties={doc()?.properties ?? {}}
-                          readonly={isReadonly()}
-                          spaceId={currentSpace()?.id as string}
-                        />
+                        >
+                          <DocumentBody
+                            content={doc()?.content ?? ""}
+                            documentId={doc()?.id as string}
+                            documentSlug={doc()?.slug as string}
+                            documentType={documentType()}
+                            extensions={extensions()}
+                            extensionsLoading={extensionsLoading()}
+                            properties={doc()?.properties ?? {}}
+                            readonly={isReadonly()}
+                            spaceId={currentSpace()?.id as string}
+                          />
+                        </RevisionView>
                       </Show>
                     </div>
 

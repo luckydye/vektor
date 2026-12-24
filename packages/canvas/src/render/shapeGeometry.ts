@@ -73,10 +73,12 @@ export function geoStyle(data: Record<string, unknown>): GeoStyle {
   };
 }
 
-/** An image is a shape filled with its picture, outlined only once it has a stroke colour. */
+/** Images and sections are only outlined once they have a stroke colour. */
 export function outlineStyle(shape: Pick<ShapeLike, "type" | "data">): GeoStyle {
   return geoStyle(
-    shape.type === "image" ? { stroke: "transparent", ...shape.data } : shape.data,
+    shape.type === "image" || shape.type === "section"
+      ? { stroke: "transparent", ...shape.data }
+      : shape.data,
   );
 }
 
@@ -86,6 +88,11 @@ export interface ShapeShadow {
   y: number;
   blur: number;
   color: string;
+}
+
+/** What a section is filled with, as opposed to the colour that marks it. */
+export function sectionFill(data: Record<string, unknown>): string {
+  return typeof data.background === "string" ? data.background : "transparent";
 }
 
 export const DEFAULT_SHADOW: ShapeShadow = { x: 0, y: 8, blur: 24, color: "#00000059" };
@@ -316,24 +323,39 @@ export function nodesToWorld(
   }));
 }
 
+/** What the outline takes from the left, top, right and bottom of the label, as fractions. */
+const LABEL_INSETS: Record<GeoKind, readonly [number, number, number, number]> = {
+  rect: [0, 0, 0, 0],
+  path: [0, 0, 0, 0],
+  ellipse: [0.146, 0.146, 0.146, 0.146],
+  diamond: [0.25, 0.25, 0.25, 0.25],
+  triangle: [0.25, 0.45, 0.25, 0],
+  hexagon: [0.12, 0, 0.12, 0],
+  parallelogram: [0.18, 0, 0.18, 0],
+  star: [0.32, 0.38, 0.32, 0.2],
+  cylinder: [0, 0, 0, 0],
+};
+
+/** The size at which a label of the given size fills {@link geoLabelBox}. */
+export function geoSizeAround(
+  { kind, padding }: Pick<GeoStyle, "kind" | "padding">,
+  label: { width: number; height: number },
+) {
+  const [left, top, right, bottom] = LABEL_INSETS[kind];
+  const width = (label.width + padding * 2) / (1 - left - right);
+  const height = (label.height + padding * 2) / (1 - top - bottom);
+  // The top of a cylinder takes 30% of its height, but no more than half its width.
+  const topExtra = kind === "cylinder" ? Math.min((height * 0.3) / 0.7, width * 0.5) : 0;
+  return { width, height: height + topExtra };
+}
+
 export function geoLabelBox(
   style: Pick<GeoStyle, "kind" | "padding">,
   frame: CanvasFrame,
 ) {
   const { kind, padding } = style;
   const { width: w, height: h } = frame;
-  const inset: Record<GeoKind, [number, number, number, number]> = {
-    rect: [0, 0, 0, 0],
-    path: [0, 0, 0, 0],
-    ellipse: [0.146, 0.146, 0.146, 0.146],
-    diamond: [0.25, 0.25, 0.25, 0.25],
-    triangle: [0.25, 0.45, 0.25, 0],
-    hexagon: [0.12, 0, 0.12, 0],
-    parallelogram: [0.18, 0, 0.18, 0],
-    star: [0.32, 0.38, 0.32, 0.2],
-    cylinder: [0, 0, 0, 0],
-  };
-  const [left, top, right, bottom] = inset[kind];
+  const [left, top, right, bottom] = LABEL_INSETS[kind];
   const topExtra = kind === "cylinder" ? Math.min(h * 0.3, w * 0.5) : 0;
   return {
     x: left * w + padding,

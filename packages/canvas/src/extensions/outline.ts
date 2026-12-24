@@ -1,6 +1,8 @@
 import { rotatedShapeBounds } from "#canvas-lib/geometry.ts";
 import { iconMarkup } from "#canvas-lib/icons.ts";
 import { remembered } from "#canvas-lib/render/lru.ts";
+import { blurBackdrop } from "#canvas-lib/render/backdrop.ts";
+import { type FillPaint, fillOpacity } from "#canvas-lib/render/gradient.ts";
 import { fillPath } from "#canvas-lib/render/paths.ts";
 import { drawShadow } from "#canvas-lib/render/shadow.ts";
 import {
@@ -127,6 +129,24 @@ export function strokeOutline(
   if (stroke) fillPath(gpu, stroke, shape.frame, parseColor(style.stroke));
 }
 
+/** Paints a shape as a surface: its shadow, the blur behind it, its fill and its outline. */
+export function paintSurface(
+  gpu: CanvasGpu,
+  shape: CanvasShape,
+  fill: FillPaint,
+  scale: number,
+) {
+  const outline = shapeOutline(shape, scale);
+  const opacity = fillOpacity(fill);
+  shadowOutline(gpu, shape, outline, opacity.max > 0);
+  if (outline.closed) {
+    const { blur } = outline.style;
+    if (blur > 0 && opacity.min < 1) blurBackdrop(gpu, outline.fill, shape.frame, blur);
+    fillPath(gpu, outline.fill, shape.frame, fill);
+  }
+  strokeOutline(gpu, shape, outline);
+}
+
 export function hitTestOutline(
   shape: CanvasShape,
   world: CanvasPoint,
@@ -238,6 +258,21 @@ export function outlineHandles(shape: CanvasShape): CanvasEditHandle[] {
   return handles;
 }
 
+export function blurProperty(fillOf: (shape: CanvasShape) => FillPaint) {
+  return {
+    kind: "number",
+    id: "blur",
+    label: "Background blur",
+    icon: iconMarkup("blur"),
+    min: 0,
+    max: 200,
+    unit: "px",
+    default: 0,
+    when: (shape: CanvasShape) => fillOpacity(fillOf(shape)).min < 1,
+    row: "Blur",
+  } as const;
+}
+
 export function outlineProperties(stroke: string) {
   return [
     {
@@ -252,6 +287,7 @@ export function outlineProperties(stroke: string) {
       id: "stroke",
       label: "Outline",
       ring: true,
+      row: "Outline",
       options: STROKE_COLORS,
       default: stroke,
     },
@@ -260,12 +296,39 @@ export function outlineProperties(stroke: string) {
       id: "dash",
       label: "Outline",
       showValue: true,
+      row: "Outline",
       options: [
         { value: "solid", label: "Solid", icon: iconMarkup("line-solid") },
         { value: "dashed", label: "Dashed", icon: iconMarkup("line-dashed") },
         { value: "dotted", label: "Dotted", icon: iconMarkup("line-dotted") },
       ],
       default: "solid",
+    },
+    {
+      kind: "number",
+      id: "strokeWidth",
+      label: "Outline width",
+      icon: iconMarkup("line-medium"),
+      min: 0,
+      max: 48,
+      unit: "px",
+      default: 2,
+      when: (shape: CanvasShape) => outlineStyle(shape).stroke !== "transparent",
+      panelOnly: true,
+      row: "Outline",
+    },
+    {
+      kind: "number",
+      id: "radius",
+      label: "Corner radius",
+      icon: iconMarkup("geo-rect"),
+      min: 0,
+      max: 1000,
+      unit: "px",
+      default: 0,
+      when: (shape: CanvasShape) => outlineStyle(shape).kind === "rect",
+      panelOnly: true,
+      row: "Corners",
     },
     { kind: "shadow", id: "shadow", label: "Shadow", icon: iconMarkup("shadow") },
   ] as const;

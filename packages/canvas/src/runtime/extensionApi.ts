@@ -1,3 +1,4 @@
+import type { LayoutContent } from "#canvas-lib/layout/element.ts";
 import type { CanvasCollaborationFactory } from "#canvas-lib/document/collaboration.ts";
 import type { TranslationKey } from "#canvas-lib/lang.ts";
 import type {
@@ -221,6 +222,10 @@ export type CanvasElementProperty = (
   | { kind: "shadow"; id: string; label: TranslationKey; icon: string }
 ) & {
   when?: (shape: CanvasShape) => boolean;
+  /** Leaves it out of the tools below the element, for what can be changed another way there. */
+  panelOnly?: boolean;
+  /** Shares a row of the design card, of this name, with others that have the same. */
+  row?: TranslationKey;
 };
 
 export interface CanvasToolExtension {
@@ -495,6 +500,8 @@ export interface CanvasElementExtension {
       shape: CanvasShape,
       copies: ReadonlyMap<string, string>,
     ) => Record<string, unknown>;
+    /** What decides the size of an element that fits its content, null until it is known. */
+    content?: (shape: CanvasShape) => LayoutContent | null;
     container?: {
       containsBounds: (container: CanvasShape, bounds: CanvasRect) => boolean;
       containsPoint: (container: CanvasShape, point: CanvasPoint) => boolean;

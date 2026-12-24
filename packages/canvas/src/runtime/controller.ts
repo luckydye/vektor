@@ -5,6 +5,14 @@ import { dataRefs } from "#canvas-lib/document/format/object.ts";
 import type { BBox } from "#canvas-lib/document/format/records.ts";
 import { shapeFromSource } from "#canvas-lib/document/serialization.ts";
 import {
+  layoutParentOf,
+  paddingOf,
+  rebindLayout,
+  stackShapes,
+  type ShapeSizing,
+  sizingOf,
+} from "#canvas-lib/document/shapeLayout.ts";
+import {
   cloneFreehandPoint,
   hitTestCanvasStroke,
   toCanvasStroke,
@@ -14,6 +22,7 @@ import { PEN_COLORS } from "#canvas-lib/extensions/drawTool.ts";
 import { type CanvasUploader, paintedImageUrl } from "#canvas-lib/extensions/media.ts";
 import { iconMarkup } from "#canvas-lib/icons.ts";
 import type { TranslationKey } from "#canvas-lib/lang.ts";
+import { AXES, type Axis } from "#canvas-lib/layout/element.ts";
 import {
   type CanvasClipboardPayload as CanvasClipboard,
   type CanvasCommentAnchor,
@@ -41,6 +50,7 @@ import { pendingImageLoads } from "#canvas-lib/render/images.ts";
 import { drawActiveStroke, drawStrokes, type InkOffset } from "#canvas-lib/render/ink.ts";
 import {
   drawDashedRect,
+  drawLine,
   drawRoundedRect,
   rectQuad,
 } from "#canvas-lib/render/primitives.ts";
@@ -77,6 +87,7 @@ import {
   flattenAccessibilityTree,
   navigateAccessibilityTree,
 } from "./accessibility.ts";
+import { createAutoLayout, type Landing, type SpacingZone } from "./autoLayout.ts";
 import { createCanvasDocument } from "./canvasDocument.ts";
 import {
   editHandleDragValue,
@@ -152,6 +163,11 @@ import {
   worldViewportBounds,
 } from "#canvas-lib/geometry.ts";
 import { createImageProcessing } from "./imageProcessing.ts";
+import {
+  type CanvasLayoutPanel,
+  createLayoutPanel,
+  hasFixedRatio,
+} from "./layoutPanel.ts";
 import { imagesToPdf, type PdfPage } from "./pdf.ts";
 import {
   createViewportControls,
@@ -240,6 +256,10 @@ export interface CanvasEditChipView {
   showLabel?: boolean;
   showValue?: boolean;
   ring?: boolean;
+  /** Only shown in the design card, since the element has another way to change it. */
+  panelOnly?: boolean;
+  /** The row of the design card it shares with others. */
+  row?: string;
   run?: () => void;
 }
 
@@ -366,6 +386,12 @@ export function createCanvasController(
         startPointer: { x: number; y: number };
         shapes: { id: string; x: number; y: number; original: CanvasShape }[];
         strokes: { id: string; points: FreehandPoint[] }[];
+        /** Those that stand for all others, which lie inside them. */
+        outer: readonly string[];
+        /** What aligns with others: containers stand for what is in them. */
+        bounds: Rect | null;
+        /** Those in a container, with their content. They only move on the screen until let go. */
+        lifted: ReadonlySet<string>;
       }
     | {
         type: "resize";
@@ -377,6 +403,10 @@ export function createCanvasController(
         initial: CanvasFrame;
         target: ResizeTarget;
         snapTargets: SnapTarget[];
+        /** How the element was sized before. */
+        sizing: readonly ShapeSizing[];
+        /** Sizes at which the element fits its content or fills its container. */
+        sizeSnaps: { axis: Axis; size: number; sizing: ShapeSizing }[];
       }
     | {
         type: "selection-scale";
@@ -461,6 +491,10 @@ export function createCanvasController(
     hoverRegion: null as { shapeId: string; region: string } | null,
     draftRect: null as Rect | null,
     targetHighlight: null as string | null,
+    /** Where the dragged elements will go. */
+    landing: null as Landing | null,
+    /** Which of the {@link spacingZones} is under the pointer. */
+    spacingZone: null as number | null,
     /** The section whose layers are listed. */
     layerSection: null as string | null,
     presenting: null as { index: number } | null,
@@ -952,7 +986,28 @@ export function createCanvasController(
         },
       ];
     }
+    return shape ? chipsOf(shape).filter((chip) => !chip.panelOnly) : [];
+  }
+
+  /** The element that is being edited, or else the one that is selected. */
+  const styledShape = () => editingShape() ?? selectedShape();
+
+  /** What the design card offers to change about the look of the selected element. */
+  function styleChips(): CanvasEditChipView[] {
+    const shape = styledShape();
     if (!shape) return [];
+    return chipsOf(shape).filter(
+      ({ id, kind }) => kind !== "action" && kind !== "inspector" && id !== "property:clip",
+    );
+  }
+
+  function setStyle(chipId: string, value: unknown) {
+    const chip = styleChips().find((entry) => entry.id === chipId);
+    if (!chip) throw new Error(`No style to change: ${chipId}`);
+    applyEditChipValue(chip, value);
+  }
+
+  function chipsOf(shape: CanvasShape): CanvasEditChipView[] {
     const extension = extensionManager.get(shape.type);
     const chips: CanvasEditChipView[] = [];
     const palette = extension.creation?.palette;
@@ -968,11 +1023,13 @@ export function createCanvasController(
     }
     for (const property of extension.properties ?? []) {
       if (property.when && !property.when(shape)) continue;
+      const row = property.row && t(property.row);
       if (property.kind === "shadow") {
         chips.push({
           id: `property:${property.id}`,
           kind: "shadow",
           label: t(property.label),
+          row,
           icon: property.icon,
           shadow: shapeShadow(shape.data),
         });
@@ -984,6 +1041,7 @@ export function createCanvasController(
           id: `property:${property.id}`,
           kind: "palette",
           label: t(property.label),
+          row,
           color: typeof value === "string" ? value : property.default,
           palette: property.options,
           ring: property.ring,
@@ -994,10 +1052,12 @@ export function createCanvasController(
           id: `property:${property.id}`,
           kind: "select",
           label: t(property.label),
+          row,
           value: selected ? t(selected.label) : String(value),
           icon: property.icon ?? selected?.icon,
           showLabel: property.showLabel,
           showValue: property.showValue,
+          panelOnly: property.panelOnly,
           current:
             typeof value === "string" || typeof value === "number"
               ? value
@@ -1013,17 +1073,20 @@ export function createCanvasController(
           id: `property:${property.id}`,
           kind: "number",
           label: t(property.label),
+          row,
           icon: property.icon,
           current: typeof value === "number" ? value : property.default,
           min: property.min,
           max: property.max,
           unit: property.unit,
+          panelOnly: property.panelOnly,
         });
       } else {
         chips.push({
           id: `property:${property.id}`,
           kind: "toggle",
           label: t(property.label),
+          row,
           checked: value === true,
         });
       }
@@ -1167,7 +1230,7 @@ export function createCanvasController(
       invalidate();
       return;
     }
-    const shape = editingShape();
+    const shape = styledShape();
     if (!shape) return;
     if (chip.id === "fill") {
       updateShapeStyle(shape.id, { color: String(value) });
@@ -1206,7 +1269,7 @@ export function createCanvasController(
 
   /** Applies a number within its limits and returns the value now in effect, unchanged when `value` is not a number. */
   function setEditChipNumber(chipId: string, value: number): number {
-    const chip = elementEditChips().find((entry) => entry.id === chipId);
+    const chip = styleChips().find((entry) => entry.id === chipId);
     if (chip?.kind !== "number") throw new Error(`No number to edit: ${chipId}`);
     const { current, min, max } = chip as { current: number; min: number; max: number };
     const next = Number.isFinite(value) ? Math.min(max, Math.max(min, value)) : current;
@@ -1216,7 +1279,7 @@ export function createCanvasController(
 
   /** Changes parts of the edited element's gradient, adding one if needed; null removes it. Returns the gradient now in effect. */
   function setEditGradient(change: Partial<ShapeGradient> | null): ShapeGradient | null {
-    const shape = editingShape();
+    const shape = styledShape();
     if (!shape || !extensionManager.get(shape.type).creation?.gradient)
       throw new Error("The edited element cannot have a gradient");
     const current = shapeGradient(shape.data) ?? DEFAULT_GRADIENT;
@@ -1232,7 +1295,7 @@ export function createCanvasController(
 
   /** Changes parts of the edited element's shadow, adding one if needed; null removes it. Returns the shadow now in effect. */
   function setEditShadow(change: Partial<ShapeShadow> | null): ShapeShadow | null {
-    const chip = elementEditChips().find((entry) => entry.kind === "shadow");
+    const chip = styleChips().find((entry) => entry.kind === "shadow");
     if (!chip) throw new Error("The edited element has no shadow property");
     if (!change) {
       applyEditChipValue(chip, null);
@@ -1452,7 +1515,7 @@ export function createCanvasController(
   const hasLockedStrokes = () => state.strokes.some((stroke) => stroke.locked);
 
   function canMoveUserScopedElement(authorId: string | undefined): boolean {
-    return !authorId || authorId === host.currentUserId;
+    return host.canEdit && (!authorId || authorId === host.currentUserId);
   }
 
   function canMoveShape(shape: CanvasShape): boolean {
@@ -1609,22 +1672,44 @@ export function createCanvasController(
 
   const storedShapes = new Map<string, CanvasShape>();
 
-  function syncShapesFromStore(changed: Iterable<string>) {
+  /** In the order they are painted in. */
+  let stackedShapes: CanvasShape[] = [];
+
+  const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+
+  const autoLayout = createAutoLayout({
+    extension: (shape) => extensionManager.get(shape.type),
+    bounds: shapeBounds,
+    isPartial: (id) => doc.sync.isPartial(id),
+  });
+
+  /** Changes that are `settled` need no others, `derived` ones are arranged by whoever writes them. */
+  function syncShapesFromStore(
+    changed: ReadonlySet<string>,
+    origin: "edit" | "derived" | "settled",
+  ) {
+    const created: CanvasShape[] = [];
     for (const id of changed) {
       const item = doc.shapeItem(id);
       const shape = item && toShape(id, item);
-      if (shape && extensionManager.isValid(shape)) storedShapes.set(id, shape);
-      else storedShapes.delete(id);
+      if (shape && extensionManager.isValid(shape)) {
+        if (!storedShapes.has(id)) created.push(shape);
+        storedShapes.set(id, shape);
+      } else storedShapes.delete(id);
     }
-    const shapes = resolveShapes(
-      [...storedShapes.values()].sort(
-        (a, b) =>
-          extensionManager.zOrder(a.type) - extensionManager.zOrder(b.type) ||
-          (a.z ?? 0) - (b.z ?? 0) ||
-          a.id.localeCompare(b.id),
-      ),
+    if (origin === "edit" && host.canEdit) followEdit(changed, created);
+    else if (origin !== "derived") {
+      arrangeShapes(new Set());
+      autoLayout.engine.takeArranged();
+      const { landing } = state;
+      const isGone = (id: string | null) => id !== null && !storedShapes.has(id);
+      if (landing && (isGone(landing.parent) || isGone(landing.before))) state.landing = null;
+    }
+    // Following an edit can put shapes into other containers.
+    stackedShapes = stackShapes(storedShapes.values(), (type) =>
+      extensionManager.zOrder(type),
     );
-    if (!sameItems(shapes, state.shapes)) state.shapes = shapes;
+    showShapes();
 
     pruneSelection();
 
@@ -1640,6 +1725,201 @@ export function createCanvasController(
       }
       if (changed) state.intrinsicShapeSizes = next;
     }
+  }
+
+  /** Offset on the screen of elements that are being dragged out of their place. */
+  let lift: { ids: ReadonlySet<string>; dx: number; dy: number } | null = null;
+
+  /** The section whose spacing is being dragged. */
+  let spacedSection: string | null = null;
+
+  /** Elements that follow the pointer without delay. */
+  function heldIds(): ReadonlySet<string> {
+    if (spacedSection !== null) {
+      return new Set([spacedSection, ...autoLayout.descendants(spacedSection)]);
+    }
+    if (!dragState) return new Set();
+    if (dragState.type === "shape" || dragState.type === "selection-scale")
+      return new Set(dragState.shapes.map((shape) => shape.id));
+    return new Set("elementId" in dragState ? [dragState.elementId] : []);
+  }
+
+  function arrangeShapes(leaders: ReadonlySet<string>) {
+    autoLayout.update({
+      shapes: storedShapes,
+      leaders,
+      isWarm: doc.store.isGesturing(),
+      shown: (id) => {
+        const shape = shapesById().get(id) ?? storedShapes.get(id);
+        if (!shape) throw new Error(`Cannot arrange unknown canvas element ${id}`);
+        return shapeBounds(shape);
+      },
+    });
+    if (reducedMotion.matches) autoLayout.engine.arrive();
+    else autoLayout.engine.advance(0, heldIds());
+    animateLayout();
+  }
+
+  /** Arranges what a change of the user has an influence on, and writes what follows from it. */
+  function followEdit(changed: ReadonlySet<string>, created: readonly CanvasShape[]) {
+    adoptShapes(created);
+    const leaders = new Set(
+      [...changed].filter((id) => {
+        const shape = storedShapes.get(id);
+        if (!shape || !autoLayout.has(id)) return false;
+        // What moves along with its container has nothing to decide.
+        const parent = autoLayout.parentOf(id);
+        if (parent !== null && changed.has(parent)) return false;
+        return autoLayout.hasStrayed(shape);
+      }),
+    );
+    const holds = [...leaders].flatMap((id) => {
+      const hold = autoLayout.movedHold(storedShapes.get(id) as CanvasShape);
+      return hold ? [{ id, hold }] : [];
+    });
+    if (holds.length > 0) {
+      doc.derive(() => {
+        for (const { id, hold } of holds) doc.patchShape(id, "data", { layoutHold: hold });
+      });
+    }
+    arrangeShapes(leaders);
+    const corrections = autoLayout.takeCorrections();
+    if (corrections.length === 0) return;
+    const riders = ridersOf(corrections);
+    doc.derive(() => {
+      for (const { shape, frame } of corrections) doc.patchShape(shape.id, "frame", frame);
+      for (const { element, dx, dy } of riders) {
+        if ("points" in element) translateStroke(element.id, element.points, dx, dy);
+        else translateShape(element, dx, dy);
+      }
+    });
+  }
+
+  /** What lies in a section that the layout moves, without being arranged itself. */
+  function ridersOf(corrections: ReturnType<typeof autoLayout.takeCorrections>) {
+    const moves = corrections.flatMap(({ shape, frame }) => {
+      const dx = (frame.x ?? shape.frame.x) - shape.frame.x;
+      const dy = (frame.y ?? shape.frame.y) - shape.frame.y;
+      const container = extensionManager.get(shape.type).behavior.container;
+      return container && (dx !== 0 || dy !== 0) ? [{ shape, container, dx, dy }] : [];
+    });
+    if (moves.length === 0) return [];
+    // The innermost section counts, since those inside of others move with them.
+    moves.sort(
+      (a, b) =>
+        a.shape.frame.width * a.shape.frame.height -
+        b.shape.frame.width * b.shape.frame.height,
+    );
+    const loose = [
+      ...state.strokes,
+      ...[...storedShapes.values()].filter((shape) => !autoLayout.has(shape.id)),
+    ];
+    return loose.flatMap((element) => {
+      const bounds = "points" in element ? strokeBounds(element) : shapeAabb(element);
+      const move =
+        bounds &&
+        moves.find(({ shape, container }) => container.containsBounds(shape, bounds));
+      return move ? [{ element, dx: move.dx, dy: move.dy }] : [];
+    });
+  }
+
+  /** Puts new elements into the container they were created in. */
+  function adoptShapes(created: readonly CanvasShape[]) {
+    const loose = created.filter(
+      (shape) =>
+        layoutParentOf(shape.data) === null &&
+        autoLayout.isArrangeable(shape) &&
+        !created.some(
+          (other) =>
+            other !== shape &&
+            extensionManager
+              .get(other.type)
+              .behavior.container?.containsBounds(other, shapeAabb(shape)),
+        ),
+    );
+    const ids = new Set(created.map((shape) => shape.id));
+    const placed = loose.flatMap((shape) => {
+      const bounds = shapeAabb(shape);
+      const center = {
+        x: bounds.x + bounds.width / 2,
+        y: bounds.y + bounds.height / 2,
+      };
+      const { parent, before } = autoLayout.landing(ids, shape, center, false);
+      return parent === null ? [] : [{ id: shape.id, parent, before }];
+    });
+    if (placed.length === 0) return;
+    doc.derive(() => {
+      for (const parent of new Set(placed.map((shape) => shape.parent))) {
+        const together = placed.filter((shape) => shape.parent === parent);
+        putInto(
+          parent,
+          together[0].before,
+          together.map(({ id }) => id),
+        );
+      }
+    });
+  }
+
+  /** Makes elements children of a container, in front of `before` or at the end. */
+  function putInto(parent: string, before: string | null, ids: readonly string[]) {
+    for (const [id, layoutOrder] of autoLayout.orders(parent, before, ids)) {
+      doc.patchShape(id, "data", {
+        layoutOrder,
+        ...(ids.includes(id) && { layoutParent: parent }),
+      });
+    }
+  }
+
+  let layoutRafId: number | null = null;
+  let layoutTime: number | null = null;
+
+  function animateLayout() {
+    if (layoutRafId !== null || !autoLayout.engine.isMoving()) return;
+    layoutRafId = requestAnimationFrame((time) => {
+      layoutRafId = null;
+      const elapsed = layoutTime === null ? 1 / 60 : (time - layoutTime) / 1000;
+      layoutTime = time;
+      // Two callbacks of one frame are no time apart, and a hidden tab resumes where it was.
+      const dt = Math.min(Math.max(elapsed, 1 / 1000), 1 / 30);
+      if (!autoLayout.engine.advance(dt, heldIds())) layoutTime = null;
+      showShapes();
+      refresh();
+      animateLayout();
+    });
+  }
+
+  const shownShapes = new WeakMap<CanvasShape, CanvasShape>();
+
+  /** The shape where it is on the screen, on its way to where the layout has put it. */
+  function shownShape(shape: CanvasShape): CanvasShape {
+    const isLifted = lift?.ids.has(shape.id) === true;
+    if (!isLifted && !autoLayout.has(shape.id)) return shape;
+    const frame = { ...shape.frame };
+    if (autoLayout.has(shape.id)) {
+      const { x, y, width, height } = autoLayout.shownFrame(shape.id);
+      const { resize } = extensionManager.get(shape.type).behavior.transform;
+      Object.assign(frame, resize === "box" ? { x, y, width, height } : { x, y });
+    }
+    if (lift && isLifted) {
+      frame.x += lift.dx;
+      frame.y += lift.dy;
+    }
+    const isAt = ({ frame: other }: CanvasShape) =>
+      Math.abs(other.x - frame.x) < 0.01 &&
+      Math.abs(other.y - frame.y) < 0.01 &&
+      Math.abs(other.width - frame.width) < 0.01 &&
+      Math.abs(other.height - frame.height) < 0.01;
+    if (isAt(shape)) return shape;
+    const known = shownShapes.get(shape);
+    if (known && isAt(known)) return known;
+    const shown = { ...shape, frame };
+    shownShapes.set(shape, shown);
+    return shown;
+  }
+
+  function showShapes() {
+    const shapes = resolveShapes(stackedShapes.map(shownShape));
+    if (!sameItems(shapes, state.shapes)) state.shapes = shapes;
   }
 
   const resolvedShapes = new WeakMap<
@@ -2218,7 +2498,11 @@ export function createCanvasController(
         const behavior = extensionManager.get(shape.type).behavior;
         const rebound = {
           ...shape,
-          data: { ...shape.data, ...behavior.rebind?.(shape as CanvasShape, copies) },
+          data: {
+            ...shape.data,
+            ...rebindLayout(shape.data, copies),
+            ...behavior.rebind?.(shape as CanvasShape, copies),
+          },
         } as CanvasShape;
         const moved = behavior.reshape?.(rebound, (point) => ({
           x: point.x + dx,
@@ -2284,6 +2568,7 @@ export function createCanvasController(
     at: { x: number; y: number },
     phase: "preview" | "commit" = "commit",
   ) {
+    if (!host.canEdit) return false;
     return extensionManager.handleInput(kind, event, {
       data,
       at: () => at,
@@ -2712,6 +2997,7 @@ export function createCanvasController(
     drawSnapGuides(target, activeSnapGuides, "#2563eb");
     drawCanvasSelections(target, selection);
     drawFoundShape(target);
+    drawLayoutMarks(target);
     drawPointHandles(target);
     if (state.editMode) drawEditOverlay(target, state.editMode);
     if (state.draftRect) drawDraft(target, state.draftRect);
@@ -2729,6 +3015,128 @@ export function createCanvasController(
       );
     }
     presentPass(target, canvas);
+  }
+
+  function drawLayoutMarks(target: CanvasGpu) {
+    const accent = parseColor("#2563eb");
+    if (state.landing?.line) {
+      const [from, to] = state.landing.line.map(worldToScreen);
+      drawLine(target, from, to, { color: accent, width: 3 });
+      return;
+    }
+    const shape = selectedShape();
+    if (!shape || state.editMode) return;
+    for (const line of autoLayout.holdLines(shape.id)) {
+      const [from, to] = line.map(worldToScreen);
+      drawLine(target, from, to, { color: accent, dash: 4 });
+    }
+    for (const [index, zone] of spacingZones().entries()) {
+      const isActive = state.spacingZone === index;
+      const { center, area } = spacingMark(zone);
+      if (isActive) {
+        drawRoundedRect(target, rectQuad(area.x, area.y, area.width, area.height), {
+          fill: [accent[0], accent[1], accent[2], 0.14],
+        });
+      }
+      const [width, height] = zone.axis === 0 ? [3, 16] : [16, 3];
+      drawRoundedRect(
+        target,
+        rectQuad(center.x - width / 2, center.y - height / 2, width, height),
+        { radius: 1.5, fill: [accent[0], accent[1], accent[2], isActive ? 1 : 0.55] },
+      );
+      if (isActive) {
+        drawPill(target, String(spacingValue(zone)), {
+          x: center.x + (zone.axis === 0 ? 10 : 14),
+          y: center.y - 9,
+        });
+      }
+    }
+  }
+
+  const spacingZones = memo(
+    () => [...selectionKey(), state.activeTool, state.presenting, state.propertyEdit],
+    (): SpacingZone[] => {
+      const shape = selectedShape();
+      if (!host.canEdit || !shape || !canMoveShape(shape)) return [];
+      if (state.activeTool !== "select" || state.presenting || state.propertyEdit) return [];
+      return autoLayout.spacingZones(shape.id);
+    },
+  );
+
+  function spacingValue({ id, kind }: SpacingZone): number {
+    const shape = shapesById().get(id);
+    const layout = autoLayout.kindOf(id);
+    if (!shape || !layout) throw new Error(`Section ${id} has no spacing`);
+    return kind === "gap" ? layout.gap : paddingOf(shape.data)[kind];
+  }
+
+  /** Where the space is on the screen, and the middle of what can be grabbed to change it. */
+  function spacingMark({ rect, kind, axis, sign }: SpacingZone) {
+    const { scale } = transform();
+    const at = worldToScreen(rect);
+    const area = { ...at, width: rect.width * scale, height: rect.height * scale };
+    const center = { x: at.x + area.width / 2, y: at.y + area.height / 2 };
+    if (kind !== "gap") {
+      // Clear of the outline, which has handles of its own.
+      const [start, length] =
+        axis === 0 ? ([at.x, area.width] as const) : ([at.y, area.height] as const);
+      const edge = sign === 1 ? start : start + length;
+      center[axis === 0 ? "x" : "y"] = edge + sign * Math.max(16, length);
+    }
+    return { center, area };
+  }
+
+  function spacingZoneAt(point: CanvasPoint): number | null {
+    const shape = selectedShape();
+    const { scale } = transform();
+    if (!shape || Math.min(shape.frame.width, shape.frame.height) * scale < 96) return null;
+    const screen = worldToScreen(point);
+    const index = spacingZones().findIndex((zone) => {
+      const { center } = spacingMark(zone);
+      const [along, across] =
+        zone.axis === 0
+          ? [screen.x - center.x, screen.y - center.y]
+          : [screen.y - center.y, screen.x - center.x];
+      return Math.abs(along) <= 5 && Math.abs(across) <= 10;
+    });
+    return index === -1 ? null : index;
+  }
+
+  /** Alt changes the opposite side of the padding too, and shift all sides. */
+  function startSpacingDrag(zone: SpacingZone, event: PointerEvent) {
+    const { id, kind, axis, sign } = zone;
+    const shape = shapesById().get(id);
+    if (!shape) throw new Error(`Cannot change the spacing of unknown section ${id}`);
+    const start = screenToWorld(screenPoint(event));
+    const before = spacingValue(zone);
+    const padding = paddingOf(shape.data);
+    spacedSection = id;
+    doc.store.beginGesture();
+    const end = (isDone: boolean) => {
+      doc.store.endGesture(isDone);
+      spacedSection = null;
+      showShapes();
+    };
+    beginPointerGesture(event, {
+      onMove: (move) => {
+        const moved = move.world[axis === 0 ? "x" : "y"] - start[axis === 0 ? "x" : "y"];
+        const value = Math.max(0, Math.round(before + sign * moved));
+        const { altKey, shiftKey } = move.event;
+        const isIncluded = (side: number) =>
+          side === kind || shiftKey || (altKey && side % 2 === axis);
+        doc.patchShape(
+          id,
+          "data",
+          kind === "gap"
+            ? { layout: { ...autoLayout.kindOf(id), gap: value } }
+            : {
+                layoutPadding: padding.map((own, side) => (isIncluded(side) ? value : own)),
+              },
+        );
+      },
+      onEnd: () => end(true),
+      onCancel: () => end(false),
+    });
   }
 
   function drawPointHandles(target: CanvasGpu) {
@@ -2777,14 +3185,24 @@ export function createCanvasController(
       height: rect.height * scale,
     };
     drawDashedRect(target, screen, parseColor("#2563eb"));
+    const text = `${Math.round(rect.width)}×${Math.round(rect.height)}`;
+    drawPill(target, text, { x: screen.x + screen.width, y: screen.y - 26 }, "end");
+  }
+
+  function drawPill(
+    target: CanvasGpu,
+    text: string,
+    at: CanvasPoint,
+    align: "start" | "end" = "start",
+  ) {
     const label = lineLayout(
-      `${Math.round(rect.width)}×${Math.round(rect.height)}`,
+      text,
       { face: "regular", size: 11, color: themeColor("--canvas-muted") },
       renderOverlay,
     );
     if (!label) return;
     const width = Math.ceil(label.width) + 14;
-    const pill = { x: screen.x + screen.width - width, y: screen.y - 26, height: 18 };
+    const pill = { x: align === "start" ? at.x : at.x - width, y: at.y, height: 18 };
     drawRoundedRect(target, rectQuad(pill.x, pill.y, width, pill.height), {
       radius: pill.height / 2,
       fill: parseColor(themeColor("--canvas-toolbar-bg")),
@@ -3116,6 +3534,7 @@ export function createCanvasController(
   }
 
   function addShape(type: CanvasShapeType, at: CanvasPoint, size?: CanvasSize) {
+    if (!host.canEdit) return;
     const extension = extensionManager.get(type);
     const created = extension.creation?.create(at, {
       color: state.activeColors[type],
@@ -3165,11 +3584,16 @@ export function createCanvasController(
     const known = clipRects().get(shape.id);
     if (known !== undefined) return known;
     let clip: Rect | null = null;
-    const bounds = shapeAabb(shape);
+    const root = shapesById().get(autoLayout.rootOf(shape.id)) ?? shape;
+    const bounds = shapeAabb(root);
     for (const container of clippingContainers()) {
-      if (container.id === shape.id) continue;
+      if (container.id === shape.id || lift?.ids.has(shape.id)) continue;
       const behavior = extensionManager.get(container.type).behavior.container;
-      if (!behavior?.containsBounds(container, bounds)) continue;
+      const isInside =
+        autoLayout.rootOf(container.id) === root.id
+          ? autoLayout.isInside(shape.id, container.id)
+          : behavior?.containsBounds(container, bounds);
+      if (!isInside) continue;
       const frame = shapeAabb(container);
       clip = clip
         ? (rectIntersection(clip, frame) ?? {
@@ -3184,6 +3608,12 @@ export function createCanvasController(
     return clip;
   }
 
+  /** Null when the shape is clipped away entirely. */
+  function visibleBounds(shape: CanvasShape): Rect | null {
+    const clip = clipRectFor(shape);
+    return clip ? rectIntersection(shapeAabb(shape), clip) : shapeAabb(shape);
+  }
+
   const containedElements = memo(
     contentKey,
     () => new Map<string, { shapes: CanvasShape[]; strokes: CanvasStroke[] }>(),
@@ -3193,12 +3623,16 @@ export function createCanvasController(
     const known = containedElements().get(container.id);
     if (known) return known;
     const behavior = extensionManager.get(container.type).behavior.container;
+    // Children of a layout belong to their container wherever they are.
+    const inside = new Set(autoLayout.descendants(container.id));
+    for (const shape of state.shapes) {
+      if (shape.id === container.id || autoLayout.parentOf(shape.id) !== null) continue;
+      if (!behavior?.containsBounds(container, shapeAabb(shape))) continue;
+      inside.add(shape.id);
+      for (const id of autoLayout.descendants(shape.id)) inside.add(id);
+    }
     const elements = {
-      shapes: state.shapes.filter(
-        (shape) =>
-          shape.id !== container.id &&
-          behavior?.containsBounds(container, shapeAabb(shape)),
-      ),
+      shapes: state.shapes.filter((shape) => inside.has(shape.id)),
       strokes: state.strokes.filter(
         (stroke) =>
           stroke.points.length > 0 &&
@@ -3331,15 +3765,24 @@ export function createCanvasController(
     const currentShape = shapesById().get(id);
     if (!currentShape || !canMoveShape(currentShape)) return;
     const persistsSize = extensionManager.persistsSize(currentShape.type);
-    doc.patchShape(
-      id,
-      "frame",
-      Object.fromEntries(
-        Object.entries(patch).filter(
-          ([key]) => persistsSize || (key !== "width" && key !== "height"),
+    const sizing = sizingOf(currentShape.data);
+    const next = AXES.map((axis) => {
+      const size = axis === 0 ? patch.width : patch.height;
+      const shown = axis === 0 ? currentShape.frame.width : currentShape.frame.height;
+      return size === undefined || Math.abs(size - shown) < 0.5 ? sizing[axis] : "fixed";
+    });
+    doc.transact(() => {
+      if (!sameItems(next, sizing)) doc.patchShape(id, "data", { layoutSize: next });
+      doc.patchShape(
+        id,
+        "frame",
+        Object.fromEntries(
+          Object.entries(patch).filter(
+            ([key]) => persistsSize || (key !== "width" && key !== "height"),
+          ),
         ),
-      ),
-    );
+      );
+    });
   }
 
   function updateShapeStyle(id: string, patch: Partial<CanvasShape["style"]>) {
@@ -3359,7 +3802,7 @@ export function createCanvasController(
   }
 
   function setElementLocked(id: string, locked: boolean) {
-    if (!doc.has(id)) return;
+    if (!host.canEdit || !doc.has(id)) return;
     doc.setLocked(id, locked);
   }
 
@@ -3410,11 +3853,15 @@ export function createCanvasController(
     return order;
   }
 
-  /** Shapes that stack among each other, bottom to top; sections always lie below the rest. */
-  const stackOf = (type: CanvasShapeType) =>
-    state.shapes.filter(
-      (shape) => extensionManager.zOrder(shape.type) === extensionManager.zOrder(type),
-    );
+  /** Children of a layout stack among each other. Of the rest, sections lie at the bottom. */
+  const stackKey = ({ id, type }: CanvasShape) =>
+    autoLayout.parentOf(id) ?? extensionManager.zOrder(type);
+
+  /** The shapes that stack with one, bottom to top. */
+  function stackAround(shape: CanvasShape) {
+    const key = stackKey(shape);
+    return state.shapes.filter((other) => stackKey(other) === key);
+  }
 
   function reorderSelection(to: "front" | "back" | "forward" | "backward") {
     if (!host.canEdit) return;
@@ -3423,7 +3870,7 @@ export function createCanvasController(
     );
     const moved = new Set(shapes.map((shape) => shape.id));
     const stacks = new Map(
-      shapes.map(({ type }) => [extensionManager.zOrder(type), stackOf(type)]),
+      shapes.map((shape) => [stackKey(shape), stackAround(shape)]),
     );
     doc.transact(() => {
       for (const stack of stacks.values()) {
@@ -3448,10 +3895,15 @@ export function createCanvasController(
       const inside = elementsInside(section);
       const ids = [...inside.shapes, ...inside.strokes].map((element) => element.id);
       const outer = withoutContainedIds(new Set(ids));
-      const layers = inside.shapes
-        .filter((shape) => outer.has(shape.id))
-        .reverse()
-        .map(shapeLayer);
+      const stacked = inside.shapes.filter((shape) => outer.has(shape.id)).reverse();
+      // Where a layout gives them places, those say more than what covers what.
+      const placed = autoLayout
+        .childrenOf(section.id)
+        .flatMap((id) => (autoLayout.isPlaced(id) ? (shapesById().get(id) ?? []) : []));
+      const layers = [
+        ...placed,
+        ...stacked.filter((shape) => !placed.includes(shape)),
+      ].map(shapeLayer);
       const strokes = inside.strokes.filter((stroke) => outer.has(stroke.id));
       if (strokes.length > 0) {
         layers.unshift({
@@ -3553,7 +4005,16 @@ export function createCanvasController(
     const target = shapesById().get(targetId);
     if (!host.canEdit || !shape || !target || id === targetId) return;
     if (!canMoveShape(shape)) return;
-    const stack = stackOf(shape.type);
+    const parent = autoLayout.parentOf(id);
+    if (parent !== null && autoLayout.isPlaced(id)) {
+      const siblings = autoLayout.childrenOf(parent).filter((other) => other !== id);
+      const at = siblings.indexOf(targetId);
+      if (at === -1) return;
+      const before = siblings[side === "above" ? at : at + 1] ?? null;
+      doc.transact(() => putInto(parent, before, [id]));
+      return;
+    }
+    const stack = stackAround(shape);
     if (!stack.includes(target)) return;
     const order = stack.filter((other) => other !== shape);
     order.splice(order.indexOf(target) + (side === "above" ? 1 : 0), 0, shape);
@@ -3644,7 +4105,7 @@ export function createCanvasController(
   }
 
   function deleteSelection() {
-    if (state.selectedIds.size === 0) return;
+    if (!host.canEdit || state.selectedIds.size === 0) return;
     const ids = selectionWithContents();
     doc.transact(() => {
       for (const id of ids) {
@@ -3719,6 +4180,79 @@ export function createCanvasController(
     });
   }
 
+  const layoutPanel = createLayoutPanel({
+    autoLayout,
+    selected: () => {
+      const shapes = [...state.selectedIds].map((id) => shapesById().get(id));
+      return shapes.every((shape) => shape !== undefined) ? shapes : [];
+    },
+    shape: (id) => {
+      const shape = shapesById().get(id);
+      if (!shape) throw new Error(`Canvas element ${id} does not exist`);
+      return shape;
+    },
+    bounds: shapeBounds,
+    isContainer: isContainerShape,
+    hasOwnRatio: ({ type }) => {
+      const { aspectLocked, resize } = extensionManager.get(type).behavior.transform;
+      return aspectLocked === true || resize !== "box";
+    },
+    nameOf: (shape) => shapeLayer(shape).name,
+    contents: (section) => {
+      const { shapes } = elementsInside(section);
+      const outer = withoutContainedIds(new Set(shapes.map((shape) => shape.id)));
+      return shapes.filter((shape) => outer.has(shape.id));
+    },
+    createContainer: (frame, data) => {
+      const created = extensionManager.get("section").creation?.create(frame, {
+        color: "transparent",
+        property: (id) => {
+          throw new Error(`Sections have no property ${id}`);
+        },
+      });
+      if (!created) throw new Error("Sections cannot be created");
+      doc.putShape({
+        ...created,
+        frame: { ...created.frame, ...frame },
+        data: { ...created.data, ...data },
+      });
+      return created.id;
+    },
+    select: selectOnly,
+    patch: (id, data) => doc.patchShape(id, "data", data),
+    setFrame: updateShapeFrame,
+    transact: doc.transact,
+  });
+
+  function layoutPanelView(): CanvasLayoutPanel | null {
+    const isBusy =
+      !host.canEdit ||
+      state.activeTool !== "select" ||
+      state.presenting ||
+      state.propertyEdit ||
+      state.editMode ||
+      state.textEdit ||
+      state.activeEditSession ||
+      (dragState?.type === "shape" && dragMoved) ||
+      dragState?.type === "rotate" ||
+      dragState?.type === "marquee" ||
+      dragState?.type === "selection-scale";
+    if (isBusy || [...state.selectedIds].some((id) => !elementHandle(id)?.canMove)) return null;
+    return layoutPanel.describe();
+  }
+
+  /** The selection on the screen. */
+  function layoutPanelAnchor() {
+    const bounds = elementsBounds([...state.selectedIds]);
+    if (!bounds) return null;
+    const { scale } = transform();
+    return {
+      ...worldToScreen(bounds),
+      width: bounds.width * scale,
+      height: bounds.height * scale,
+    };
+  }
+
   function selectionToolbarPosition() {
     const bounds = selectedGroupBounds();
     if (!bounds) return null;
@@ -3759,12 +4293,30 @@ export function createCanvasController(
       }
     }
 
+    const taken = [...withoutContainedIds(state.selectedIds)];
+    const outer = taken.filter((id) => {
+      const moved = moveShapes.get(id);
+      return moved && autoLayout.isArrangeable(moved.original);
+    });
+    const lifted = new Set(
+      outer.flatMap((id) => {
+        const shape = shapesById().get(id);
+        if (!shape || autoLayout.parentOf(id) === null) return [];
+        const inside = isContainerShape(shape) ? elementsInside(shape).shapes : [];
+        return [id, ...inside.map((other) => other.id)];
+      }),
+    );
     return {
       type: "shape",
       pointerId: event.pointerId,
       startPointer: screenToWorld(screenPoint(event)),
       shapes: [...moveShapes.values()],
       strokes: [...moveStrokes.values()],
+      outer,
+      bounds: elementsBounds(
+        taken.filter((id) => moveShapes.has(id) || moveStrokes.has(id)),
+      ),
+      lifted,
     };
   }
 
@@ -3837,7 +4389,8 @@ export function createCanvasController(
     const bounds = shapeBounds(shape);
     const transform = extensionManager.get(shape.type).behavior.transform;
     const usesIntrinsicScale = transform?.resize === "font";
-    const keepAspect = Boolean(transform?.aspectLocked) || usesIntrinsicScale;
+    const keepAspect =
+      Boolean(transform?.aspectLocked) || usesIntrinsicScale || hasFixedRatio(shape);
     dragState = {
       type: "resize",
       pointerId: event.pointerId,
@@ -3858,6 +4411,11 @@ export function createCanvasController(
         initialScale: Number(shape.data.fontScale) || 1,
       },
       snapTargets: snapTargetsExcept(new Set([shape.id])),
+      sizing: sizingOf(shape.data),
+      sizeSnaps:
+        autoLayout.has(shape.id) && !usesIntrinsicScale && !keepAspect
+          ? autoLayout.snaps(shape.id)
+          : [],
     };
     (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
     event.preventDefault();
@@ -4006,6 +4564,8 @@ export function createCanvasController(
       initial: { ...bounds, rotation: 0 },
       target: { store: "stroke", initialPoints: stroke.points.map(cloneFreehandPoint) },
       snapTargets: snapTargetsExcept(new Set([stroke.id])),
+      sizing: [],
+      sizeSnaps: [],
     };
     startStrokeTransformInteraction([stroke]);
     (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
@@ -4079,8 +4639,7 @@ export function createCanvasController(
     const ids = new Set(drag.additive ? drag.baseIds : []);
     for (const shape of state.shapes) {
       if (shape.locked) continue;
-      const clip = clipRectFor(shape);
-      const bounds = clip ? rectIntersection(shapeAabb(shape), clip) : shapeAabb(shape);
+      const bounds = visibleBounds(shape);
       if (!bounds) continue;
       const hit = isContainerShape(shape)
         ? rectContains(worldRect, bounds)
@@ -4599,6 +5158,13 @@ export function createCanvasController(
       const additive = event.shiftKey;
       const worldPoint = screenToWorld(point);
 
+      const zone = event.button === 0 ? spacingZoneAt(worldPoint) : null;
+      if (zone !== null) {
+        startSpacingDrag(spacingZones()[zone], event);
+        event.preventDefault();
+        return;
+      }
+
       const hitStroke = hitTestCanvasStroke(state.strokes, worldPoint, transform().scale);
       if (hitStroke) {
         if (isElementLocked(hitStroke)) {
@@ -4709,28 +5275,80 @@ export function createCanvasController(
     if (type) addShape(type, worldPoint);
   }
 
-  function movingGroupBounds(
-    drag: Extract<DragState, { type: "shape" }>,
-  ): WorldRect | null {
-    const boxes: Rect[] = [];
-    for (const moved of drag.shapes) {
-      const shape = shapesById().get(moved.id);
-      if (!shape) continue;
-      boxes.push(
-        shapeAabb({ ...shape, frame: { ...shape.frame, x: moved.x, y: moved.y } }),
-      );
-    }
-    for (const stroke of drag.strokes) {
-      const bounds = boundsOfPoints(stroke.points);
-      if (bounds) boxes.push(bounds);
-    }
-    return unionBounds(boxes);
+  /** The dragged elements as they were on the screen when let go. */
+  let dropped: CanvasShape[] = [];
+
+  function dropLift(drag: Extract<DragState, { type: "shape" }>) {
+    dropped = drag.shapes.flatMap(({ id }) => shapesById().get(id) ?? []);
+    const lifted = lift;
+    lift = null;
+    return lifted;
   }
 
+  function landingFor(
+    drag: Extract<DragState, { type: "shape" }>,
+    pointer: CanvasPoint,
+    goesInside: boolean,
+  ): Landing | null {
+    const first = drag.shapes.find(({ id }) => id === drag.outer[0]);
+    if (!first) return null;
+    const dragged = new Set(drag.shapes.map((shape) => shape.id));
+    return autoLayout.landing(dragged, first.original, pointer, goesInside);
+  }
+
+  /** Gives the dragged elements their new container, or their place among their siblings. */
+  function land(drag: Extract<DragState, { type: "shape" }>, landing: Landing) {
+    const { parent } = landing;
+    const placed = parent !== null && autoLayout.kindOf(parent)?.kind !== "free";
+    // Several elements keep the order they had.
+    const siblings = drag.outer.toSorted((a, b) => orderIn(a) - orderIn(b));
+    const moved = siblings.filter((id) => autoLayout.parentOf(id) !== parent);
+    for (const id of moved) {
+      const shape = storedShapes.get(id);
+      if (!shape) continue;
+      doc.patchShape(id, "data", {
+        layoutParent: parent,
+        layoutHold: null,
+        // Nothing there gives it the share it had, so it keeps the size it has.
+        layoutSize: sizingOf(shape.data).map((sizing) =>
+          typeof sizing === "number" ? "fixed" : sizing,
+        ),
+      });
+    }
+    if (parent === null) return;
+    const arriving = placed ? siblings : moved;
+    if (arriving.length > 0) putInto(parent, landing.before, arriving);
+  }
+
+  const orderIn = (id: string) => {
+    const parent = autoLayout.parentOf(id);
+    return parent === null ? 0 : autoLayout.childrenOf(parent).indexOf(id);
+  };
+
+  /** The size to snap to on each axis, if one is close. */
+  function nearSizes(
+    { sizeSnaps, handle }: Extract<DragState, { type: "resize" }>,
+    frame: CanvasSize,
+  ) {
+    return AXES.flatMap((axis) => {
+      if ((axis === 0 ? handle.x : handle.y) === 0) return [];
+      const length = axis === 0 ? frame.width : frame.height;
+      const distance = (snap: { size: number }) =>
+        Math.abs(snap.size - length) * transform().scale;
+      return sizeSnaps
+        .filter((snap) => snap.axis === axis && distance(snap) < 8)
+        .sort((a, b) => distance(a) - distance(b))
+        .slice(0, 1);
+    });
+  }
+
+  /** Only what can be seen is worth aligning with. */
   function snapTargetsExcept(excluded: ReadonlySet<string>): SnapTarget[] {
-    return state.shapes
-      .filter((shape) => !excluded.has(shape.id))
-      .map((shape) => ({ id: shape.id, bounds: shapeAabb(shape) }));
+    return state.shapes.flatMap((shape) => {
+      if (excluded.has(shape.id)) return [];
+      const bounds = visibleBounds(shape);
+      return bounds ? [{ id: shape.id, bounds }] : [];
+    });
   }
 
   function snapResize(
@@ -4761,7 +5379,7 @@ export function createCanvasController(
   ): { dx: number; dy: number } {
     const movingIds = new Set(drag.shapes.map((moved) => moved.id));
     const snap = snapDrag({
-      bounds: movingGroupBounds(drag),
+      bounds: drag.bounds,
       dx,
       dy,
       disabled,
@@ -4852,6 +5470,11 @@ export function createCanvasController(
     if (dragState) state.hoveredLockedElement = null;
     else updateHoveredLockedElement(event, hit?.shape ?? null);
     const hover = hoverAt(localPointer, hit);
+    state.spacingZone = dragState ? null : spacingZoneAt(localPointer);
+    if (state.spacingZone !== null) {
+      const { axis } = spacingZones()[state.spacingZone];
+      hover.cursor = axis === 0 ? "ew-resize" : "ns-resize";
+    }
     state.hoverCursor = hover.cursor;
     setHoverRegion(hover.region);
 
@@ -4930,14 +5553,23 @@ export function createCanvasController(
         ) {
           dragMoved = true;
         }
+        const landing = dragMoved ? landingFor(drag, world, event.metaKey) : null;
+        state.landing = landing;
+        extHost.setTargetHighlight(landing?.parent ?? null);
+        const isPlacing = landing?.line != null;
         const { dx, dy } = snapDragOffset(
           drag,
           world.x - drag.startPointer.x,
           world.y - drag.startPointer.y,
-          event.metaKey,
+          event.metaKey || isPlacing,
         );
+        if (dragMoved && drag.lifted.size > 0) {
+          lift = { ids: drag.lifted, dx, dy };
+          showShapes();
+        }
         doc.transact(() => {
           for (const moved of drag.shapes) {
+            if (drag.lifted.has(moved.id)) continue;
             const shape = shapesById().get(moved.id);
             if (!shape || !canMoveShape(shape)) continue;
             translateShape(moved.original, dx, dy);
@@ -4948,15 +5580,35 @@ export function createCanvasController(
       },
       commit(drag) {
         const preview = takeStrokePreview();
-        if (!preview) return;
+        const { landing } = state;
+        const lifted = dropLift(drag);
         doc.transact(() => {
-          for (const stroke of drag.strokes) {
-            translateStroke(stroke.id, stroke.points, preview.dx, preview.dy);
+          for (const { id, original } of drag.shapes) {
+            if (lifted?.ids.has(id)) translateShape(original, lifted.dx, lifted.dy);
           }
+          for (const stroke of preview ? drag.strokes : []) {
+            translateStroke(stroke.id, stroke.points, preview?.dx ?? 0, preview?.dy ?? 0);
+          }
+          if (landing) land(drag, landing);
         });
+      },
+      revert(drag) {
+        cancelStrokeTransformInteraction();
+        dropLift(drag);
       },
       end() {
         strokePreview = null;
+        state.landing = null;
+        extHost.setTargetHighlight(null);
+        // They travel from where they were let go to their place.
+        for (const shape of dropped) {
+          if (!reducedMotion.matches && autoLayout.has(shape.id)) {
+            autoLayout.showAt(shape.id, shapeBounds(shape));
+          }
+        }
+        dropped = [];
+        showShapes();
+        animateLayout();
       },
     },
 
@@ -4973,7 +5625,9 @@ export function createCanvasController(
         };
         // Guides are axis-aligned, and font-sized text only approximates its box.
         const cannotSnap =
-          normalizeRotation(drag.initial.rotation) !== 0 || fontSized;
+          normalizeRotation(drag.initial.rotation) !== 0 ||
+          fontSized ||
+          autoLayout.isPlaced(drag.elementId);
         const box = resizeRotatedShape({
           ...resize,
           pointer: snapResize(resize, drag.snapTargets, event.metaKey || cannotSnap),
@@ -5009,11 +5663,33 @@ export function createCanvasController(
           );
           return;
         }
-        updateShapeFrame(drag.elementId, {
+        const frame = {
           x: Math.round(box.x),
           y: Math.round(box.y),
           width: Math.round(box.width),
           height: Math.round(box.height),
+        };
+        const snapped = event.metaKey ? [] : nearSizes(drag, frame);
+        for (const { axis, size } of snapped) {
+          const [start, length] = (
+            [
+              ["x", "width"],
+              ["y", "height"],
+            ] as const
+          )[axis];
+          if (drag.handle[start] === -1) frame[start] += frame[length] - size;
+          frame[length] = size;
+        }
+        const sizing = drag.sizing.map((before, axis) => {
+          const isResized = (axis === 0 ? drag.handle.x : drag.handle.y) !== 0;
+          if (!isResized && drag.aspect === undefined) return before;
+          return snapped.find((snap) => snap.axis === axis)?.sizing ?? "fixed";
+        });
+        doc.transact(() => {
+          updateShapeFrame(drag.elementId, frame);
+          if (!sameItems(sizing, sizingOf(shape.data))) {
+            doc.patchShape(drag.elementId, "data", { layoutSize: sizing });
+          }
         });
       },
       commit: commitElementTransform,
@@ -5097,8 +5773,12 @@ export function createCanvasController(
           ratioX ?? Number.NEGATIVE_INFINITY,
           ratioY ?? Number.NEGATIVE_INFINITY,
         );
+        const held = heldIds();
         doc.transact(() => {
           for (const shape of drag.shapes) {
+            // Their container puts them in place.
+            if (autoLayout.isPlaced(shape.id) && held.has(autoLayout.parentOf(shape.id) ?? ""))
+              continue;
             const reshape = extensionManager.get(shape.original.type).behavior.reshape;
             if (reshape) {
               updateShapeData(
@@ -5231,6 +5911,7 @@ export function createCanvasController(
   function handlePointerLeave() {
     state.editMode?.mode.onHover?.(null, state.editMode.session);
     state.hoverCursor = null;
+    state.spacingZone = null;
     setHoverRegion(null);
     localPointer = null;
     state.localPointerScreen = null;
@@ -5296,7 +5977,7 @@ export function createCanvasController(
 
     if (state.activeTool === "draw") return;
 
-    dragState = null;
+    if (!cancelTransformDrag()) dragState = null;
     state.isPanning = false;
     selectContextMenuTarget(event);
     const rect = dom.viewport.getBoundingClientRect();
@@ -5524,6 +6205,16 @@ export function createCanvasController(
       }
     });
 
+    watch("layout:fonts", loadedFontCount(), () => {
+      arrangeShapes(new Set());
+      showShapes();
+    });
+
+    watch("layout:sizes", state.intrinsicShapeSizes, () => {
+      arrangeShapes(new Set());
+      showShapes();
+    });
+
     watch("gridType", host.gridType, (value) => applyGridType(value), {
       immediate: true,
     });
@@ -5592,6 +6283,11 @@ export function createCanvasController(
     const keys = shortcuts.filter(Boolean).map((shortcut) => shortcut.toLowerCase());
     for (const shortcut of keys) actionsApi.mapShortcut(shortcut, id);
     if (keys.length > 0) mappedShortcuts.set(id, keys);
+  }
+
+  function activateTool(tool: CanvasToolId) {
+    if (!host.canEdit && tool !== "select") return;
+    state.activeTool = tool;
   }
 
   function registerCanvasActions() {
@@ -5664,7 +6360,7 @@ export function createCanvasController(
         `${t("Tool")}: ${tool.id}`,
         `Activate the ${tool.id} tool`,
         () => {
-          state.activeTool = tool.id;
+          activateTool(tool.id);
           invalidate();
         },
         [tool.shortcut],
@@ -5686,15 +6382,23 @@ export function createCanvasController(
     refreshCssVars();
 
     unsubscribeStore = doc.store.listen((ids, origin) => {
-      syncShapesFromStore(ids);
+      // Strokes come first, since those in a section move along when it is arranged.
       syncStrokesFromStore();
+      syncShapesFromStore(
+        ids,
+        origin === "derived"
+          ? "derived"
+          : origin === "remote" || origin === "internal"
+            ? "settled"
+            : "edit",
+      );
       invalidate();
       if (origin !== "remote") scheduleSave();
       refreshUndoState();
       fitInitialViewIfNeeded(origin === "remote");
     });
 
-    syncShapesFromStore(doc.store.objects.keys());
+    syncShapesFromStore(new Set(doc.store.objects.keys()), "settled");
     syncStrokesFromStore();
     resize();
     loadViewport();
@@ -5711,7 +6415,7 @@ export function createCanvasController(
       getFit: () => FIT_REFERENCE,
       onTouchGestureStart: () => {
         cancelToolPointerGesture("touch-gesture");
-        dragState = null;
+        if (!cancelTransformDrag()) dragState = null;
         state.isPanning = false;
         scheduleInkRender();
       },
@@ -5780,6 +6484,7 @@ export function createCanvasController(
     if (cameraMoveTimer) clearTimeout(cameraMoveTimer);
     if (paintRafId !== null) cancelAnimationFrame(paintRafId);
     if (presenceRafId !== null) cancelAnimationFrame(presenceRafId);
+    if (layoutRafId !== null) cancelAnimationFrame(layoutRafId);
     if (gpu) destroyCanvasGpu(gpu);
     gpu = null;
   }
@@ -5813,6 +6518,8 @@ export function createCanvasController(
     elementEditFrame,
     elementEditAnchor,
     elementEditChips,
+    styleChips,
+    setStyle,
     beginEditHandleDrag,
     openEditInput,
     openEditChip,
@@ -5851,6 +6558,9 @@ export function createCanvasController(
     requestSelectionComment,
     requestCommentAtContextMenu,
     clearSelection,
+    layoutPanel: layoutPanelView,
+    layoutPanelAnchor,
+    layout: layoutPanel.commands,
     layerPanel,
     selectLayer,
     moveLayer,
@@ -5861,9 +6571,7 @@ export function createCanvasController(
     worldToScreen,
     viewportElement: () => dom.viewport,
 
-    setActiveTool: (tool: CanvasToolId) => {
-      state.activeTool = tool;
-    },
+    setActiveTool: activateTool,
     setToolProperty,
     setActiveElementColor,
     setActivePenColor,

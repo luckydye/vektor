@@ -221,6 +221,50 @@ function lineMetrics(
   return { ascent, descent };
 }
 
+export interface TextWidths {
+  /** Without any wrapping. */
+  width: number;
+  /** Of the longest word. */
+  minWidth: number;
+}
+
+export function textWidths(
+  blocks: readonly TextBlock[],
+  fonts: ReadonlyMap<FontFace, Font>,
+): TextWidths {
+  const widest = (runs: readonly TextRun[], preserve: boolean) =>
+    Math.max(
+      ...breakLines(shape(runs, fonts), Number.POSITIVE_INFINITY, preserve).map((line) => line.width),
+    );
+  const measure = (runs: readonly TextRun[], preserve: boolean): TextWidths => {
+    const words = runs.map((run) => ({ ...run, text: run.text.replace(/[ \t-]/g, "$&\n") }));
+    return {
+      width: widest(runs, preserve),
+      minWidth: widest(words, false),
+    };
+  };
+  const result = { width: 0, minWidth: 0 };
+  const include = (extra: number, { width, minWidth }: TextWidths) => {
+    result.width = Math.max(result.width, extra + width);
+    result.minWidth = Math.max(result.minWidth, extra + minWidth);
+  };
+  for (const block of blocks) {
+    const { indent } = block.spacing;
+    if (block.kind === "text") {
+      const padding = (block.box?.padding ?? 0) * 2;
+      include(indent + padding, measure(block.runs, block.preserve === true));
+    } else if (block.kind === "row") {
+      // All cells of a row are as wide as the widest.
+      const cells = block.cells.map((cell) => measure(cell, false));
+      include(indent, {
+        width: cells.length * Math.max(0, ...cells.map((cell) => cell.width + 12)),
+        minWidth: cells.length * Math.max(0, ...cells.map((cell) => cell.minWidth + 12)),
+      });
+    }
+  }
+  return result;
+}
+
 export function layoutText(
   blocks: readonly TextBlock[],
   fonts: ReadonlyMap<FontFace, Font>,

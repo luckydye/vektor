@@ -2,7 +2,7 @@ import { canvasPlatform } from "#canvas-lib/platform.ts";
 import { remembered } from "#canvas-lib/render/lru.ts";
 import type { ScreenQuad } from "#canvas-lib/render/primitives.ts";
 import type { LiveText, RichTextTheme } from "#canvas-lib/render/richText.ts";
-import { richTextLayout } from "#canvas-lib/render/richText.ts";
+import { richTextLayout, richTextWidths } from "#canvas-lib/render/richText.ts";
 import type { TextPlacement } from "#canvas-lib/render/text.ts";
 import type { TextLayout } from "#canvas-lib/render/textLayout.ts";
 import type {
@@ -50,6 +50,11 @@ export function shapeTextLayout(
   live: LiveText | null = null,
 ): TextLayout | null {
   return richTextLayout(live ?? shapeMarkdownHtml(shape), theme, width, invalidate);
+}
+
+/** The widths between which the text can be laid out, or null until its fonts are loaded. */
+export function shapeTextWidths(shape: CanvasShape, theme: RichTextTheme) {
+  return richTextWidths(shapeMarkdownHtml(shape), theme, () => {});
 }
 
 export function shapePlacement(

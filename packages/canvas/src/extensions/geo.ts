@@ -1,9 +1,8 @@
 import { iconMarkup } from "#canvas-lib/icons.ts";
 import type { TranslationKey } from "#canvas-lib/lang.ts";
-import { blurBackdrop } from "#canvas-lib/render/backdrop.ts";
-import { averageFill, fillOpacity, shapeFill } from "#canvas-lib/render/gradient.ts";
+import type { LayoutContent } from "#canvas-lib/layout/element.ts";
+import { averageFill, shapeFill } from "#canvas-lib/render/gradient.ts";
 import { remembered } from "#canvas-lib/render/lru.ts";
-import { fillPath } from "#canvas-lib/render/paths.ts";
 import type { LiveText, RichTextTheme } from "#canvas-lib/render/richText.ts";
 import {
   contrastText,
@@ -11,6 +10,7 @@ import {
   type GeoKind,
   type GeoStyle,
   geoLabelBox,
+  geoSizeAround,
   geoStyle,
   shadowReach,
 } from "#canvas-lib/render/shapeGeometry.ts";
@@ -27,28 +27,23 @@ import type {
 } from "#canvas-lib/runtime/extensionApi.ts";
 import { CanvasElement } from "#canvas-lib/runtime/extensionApi.ts";
 import {
+  blurProperty,
   hitTestOutline,
   outlineHandles,
   outlineProperties,
+  paintSurface,
   SHAPE_KINDS,
-  shadowOutline,
-  shapeOutline,
-  strokeOutline,
 } from "./outline.ts";
 import { beginPointEdit } from "./pointEdit.ts";
-import { editorTheme, shapePlacement, shapeTextLayout } from "./shapePaint.ts";
+import {
+  editorTheme,
+  shapePlacement,
+  shapeTextLayout,
+  shapeTextWidths,
+} from "./shapePaint.ts";
 
 function paintGeo(gpu: CanvasGpu, shape: CanvasShape, helpers: CanvasPaintHelpers) {
-  const outline = shapeOutline(shape, helpers.scale);
-  const fill = shapeFill(shape);
-  const opacity = fillOpacity(fill);
-  shadowOutline(gpu, shape, outline, opacity.max > 0);
-  if (outline.closed) {
-    const { blur } = outline.style;
-    if (blur > 0 && opacity.min < 1) blurBackdrop(gpu, outline.fill, shape.frame, blur);
-    fillPath(gpu, outline.fill, shape.frame, fill);
-  }
-  strokeOutline(gpu, shape, outline);
+  paintSurface(gpu, shape, shapeFill(shape), helpers.scale);
   if (helpers.editing(shape.id)) return;
   const layout = labelLayout(
     shape,
@@ -96,6 +91,33 @@ function labelLayout(
         ? box.y + free
         : box.y + free / 2;
   return { text, at: { x: box.x, y }, width: box.width };
+}
+
+const labelContents = new Map<string, LayoutContent>();
+
+/** The size of a shape that fits its label, for the width it is given. */
+function labelContent(shape: CanvasShape): LayoutContent | null {
+  const style = geoStyle(shape.data);
+  const key = `${style.kind}|${style.padding}|${style.fontSize}|${style.align}|${shape.data.text}`;
+  const known = labelContents.get(key);
+  if (known) return known;
+  const theme = labelTheme(style.fontSize, "#000", style.align);
+  const widths = shapeTextWidths(shape, theme);
+  if (!widths) return null;
+  const widthAround = (width: number) =>
+    Math.ceil(geoSizeAround(style, { width, height: 0 }).width);
+  return remembered(labelContents, key, 4096, () => ({
+    width: widthAround(widths.width),
+    minWidth: widthAround(widths.minWidth),
+    heightAt: (width) => {
+      const box = geoLabelBox(style, { ...shape.frame, width });
+      const text = shapeTextLayout(shape, theme, box.width, () => {});
+      if (!text) throw new Error("The fonts of a measured label are loaded");
+      return Math.ceil(
+        geoSizeAround(style, { width: box.width, height: text.height }).height,
+      );
+    },
+  }));
 }
 
 function geoEditor(shape: CanvasShape, at: CanvasClientPoint | null): CanvasEditSession {
@@ -213,6 +235,7 @@ export const CanvasGeo = CanvasElement.create({
   addBehavior() {
     return {
       transform: { move: true, resize: "box" as const, rotate: true },
+      content: labelContent,
     };
   },
 
@@ -229,17 +252,7 @@ export const CanvasGeo = CanvasElement.create({
   addProperties() {
     return [
       ...outlineProperties("#334155"),
-      {
-        kind: "number",
-        id: "blur",
-        label: "Background blur",
-        icon: iconMarkup("blur"),
-        min: 0,
-        max: 200,
-        unit: "px",
-        default: 0,
-        when: (shape: CanvasShape) => fillOpacity(shapeFill(shape)).min < 1,
-      },
+      blurProperty(shapeFill),
       {
         kind: "number",
         id: "fontSize",
@@ -249,6 +262,45 @@ export const CanvasGeo = CanvasElement.create({
         max: 400,
         unit: "px",
         default: 18,
+        row: "Text",
+      },
+      {
+        kind: "select",
+        id: "align",
+        label: "Text alignment",
+        options: [
+          { value: "start", label: "Left", icon: iconMarkup("text-start") },
+          { value: "center", label: "Center", icon: iconMarkup("text-center") },
+          { value: "end", label: "Right", icon: iconMarkup("text-end") },
+        ],
+        default: "center",
+        panelOnly: true,
+        row: "Text",
+      },
+      {
+        kind: "number",
+        id: "padding",
+        label: "Text padding",
+        icon: iconMarkup("padding-sides"),
+        min: 0,
+        max: 400,
+        unit: "px",
+        default: 12,
+        panelOnly: true,
+        row: "Text",
+      },
+      {
+        kind: "select",
+        id: "valign",
+        label: "Vertical alignment",
+        options: [
+          { value: "top", label: "Top", icon: iconMarkup("text-top") },
+          { value: "middle", label: "Center", icon: iconMarkup("text-middle") },
+          { value: "bottom", label: "Bottom", icon: iconMarkup("text-bottom") },
+        ],
+        default: "middle",
+        panelOnly: true,
+        row: "Text",
       },
     ] as const;
   },

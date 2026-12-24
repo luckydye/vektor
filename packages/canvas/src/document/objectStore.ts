@@ -26,7 +26,11 @@ import type {
   PropertyValue,
 } from "./format/records.ts";
 
-type ChangeOrigin = "local" | "undo" | "remote" | "internal";
+/**
+ * `derived` changes follow from the one that is being reported to the listeners. An abandoned
+ * gesture is reported as `internal`, since the store itself did not change.
+ */
+type ChangeOrigin = "local" | "undo" | "remote" | "internal" | "derived";
 
 interface CanvasStoreOptions {
   bounds(id: string): BBox | null;
@@ -55,6 +59,11 @@ interface PendingObject {
   full: boolean;
 }
 
+type WrittenRecords = Map<
+  string,
+  { group: PropertyGroup | null; body: Uint8Array; full: boolean }
+>;
+
 export type CanvasObjectStore = ReturnType<typeof createCanvasObjectStore>;
 
 export function createCanvasObjectStore(options: CanvasStoreOptions) {
@@ -71,6 +80,8 @@ export function createCanvasObjectStore(options: CanvasStoreOptions) {
   let gestureUndo: UndoEntry | null = null;
   let pending: Map<string, PendingObject> | null = null;
   let pendingOrigin: ChangeOrigin = "local";
+  /** The change being reported: the undo step it belongs to, and what to send after it. */
+  let reported: { step: UndoEntry | null; derived: WrittenRecords[] } | null = null;
   let depth = 0;
 
   function notify(ids: ReadonlySet<string>, origin: ChangeOrigin) {
@@ -133,7 +144,7 @@ export function createCanvasObjectStore(options: CanvasStoreOptions) {
     written: Map<string, PendingObject>,
     origin: ChangeOrigin,
   ): boolean {
-    if (!overlay || origin !== "local") return false;
+    if (!overlay || (origin !== "local" && origin !== "derived")) return false;
     for (const change of written.values()) {
       if (change.full || change.body.length > 0) return false;
     }
@@ -145,7 +156,7 @@ export function createCanvasObjectStore(options: CanvasStoreOptions) {
       }
       for (const [key, value] of change.entries) shown.set(key, value);
     }
-    notify(new Set(written.keys()), "local");
+    notify(new Set(written.keys()), origin);
     return true;
   }
 
@@ -206,10 +217,7 @@ export function createCanvasObjectStore(options: CanvasStoreOptions) {
 
   function commit(written: Map<string, PendingObject>, origin: ChangeOrigin): void {
     const undo: UndoEntry = new Map();
-    const records = new Map<
-      string,
-      { group: PropertyGroup | null; body: Uint8Array; full: boolean }
-    >();
+    const records: WrittenRecords = new Map();
     for (const [id, change] of written) {
       const object = objects.get(id) ?? createObject(id);
       objects.set(id, object);
@@ -268,16 +276,31 @@ export function createCanvasObjectStore(options: CanvasStoreOptions) {
       }
     }
     const changed = new Set(records.keys());
-    notify(changed, origin === "remote" ? "remote" : "local");
-    options.send(buildRecords(records));
+    if (origin === "derived") {
+      if (!reported) throw new Error("A derived change needs one that it follows from");
+      if (reported.step) mergeUndo(reported.step, undo);
+      for (const [id, keys] of undo) {
+        for (const [key, { previousStamp }] of keys) {
+          if (previousStamp) restamp(id, key, previousStamp);
+        }
+      }
+      // Others must know an element before they hear what became of it.
+      reported.derived.push(records);
+      notify(changed, "derived");
+      return;
+    }
+    const step = origin === "local" ? (gestureUndo ?? undo) : undo;
+    const report = { step: undo.size > 0 ? step : null, derived: [] };
+    reported = report;
+    try {
+      notify(changed, origin === "remote" ? "remote" : "local");
+    } finally {
+      reported = null;
+    }
+    for (const written of [records, ...report.derived]) options.send(buildRecords(written));
   }
 
-  function buildRecords(
-    written: Map<
-      string,
-      { group: PropertyGroup | null; body: Uint8Array; full: boolean }
-    >,
-  ): ObjectRecord[] {
+  function buildRecords(written: WrittenRecords): ObjectRecord[] {
     const result: ObjectRecord[] = [];
     for (const [id, write] of written) {
       const object = objects.get(id) as CanvasObject;
@@ -440,7 +463,7 @@ export function createCanvasObjectStore(options: CanvasStoreOptions) {
     try {
       if (!shown || shown.size === 0) return;
       if (!commitIt) {
-        notify(new Set(shown.keys()), "local");
+        notify(new Set(shown.keys()), "internal");
         return;
       }
       transact(() => {
@@ -618,6 +641,7 @@ export function createCanvasObjectStore(options: CanvasStoreOptions) {
     endGesture,
     undo,
     redo,
+    isGesturing: () => overlay !== null,
     canUndo: () => undoStack.length > 0,
     canRedo: () => redoStack.length > 0,
     undoIds,

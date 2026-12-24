@@ -23,6 +23,7 @@ import { ColorPickerPanel } from "#components/ColorPickerPanel.tsx";
 import { Icon } from "#components/Icon.tsx";
 import { SwitchToggle } from "#components/SwitchToggle.tsx";
 import { useTranslation } from "#composeables/useTranslation.ts";
+import { CanvasNumberInput } from "./CanvasNumberInput.tsx";
 import type { CanvasChrome } from "./chrome.ts";
 
 const CHIP_ROW_HEIGHT = 30;
@@ -339,7 +340,7 @@ function NumberChip(props: {
   return (
     <label class="canvas-edit-chip is-number" data-tooltip={props.chip.label}>
       <Icon class="canvas-edit-chip-icon" svg={props.chip.icon ?? ""} />
-      <NumberInput
+      <CanvasNumberInput
         label={props.chip.label}
         value={props.chip.current as number}
         onFocus={props.onFocus}
@@ -350,46 +351,13 @@ function NumberChip(props: {
   );
 }
 
-function NumberInput(props: {
-  label: string;
-  value: number;
-  onFocus?: () => void;
-  /** Returns the value now in effect, which can differ from the one entered. */
-  onChange: (value: number) => number | undefined;
-}) {
-  return (
-    <input
-      class="canvas-edit-chip-number"
-      type="number"
-      aria-label={props.label}
-      value={props.value}
-      onFocus={(event) => {
-        event.currentTarget.select();
-        props.onFocus?.();
-      }}
-      onChange={(event) => {
-        const input = event.currentTarget;
-        input.value = String(props.onChange(input.valueAsNumber) ?? "");
-      }}
-      onKeyDown={(event) => {
-        event.stopPropagation();
-        if (event.key !== "Enter" && event.key !== "Escape") return;
-        event.preventDefault();
-        const input = event.currentTarget;
-        if (event.key === "Escape") input.value = String(props.value);
-        input.blur();
-      }}
-    />
-  );
-}
-
 const FILL_KINDS = [
   { type: null, label: "Solid fill" },
   { type: "linear", label: "Linear" },
   { type: "radial", label: "Radial" },
 ] as const;
 
-function PaletteMenu(props: {
+export function PaletteMenu(props: {
   chip: CanvasEditChipView;
   /** Picks a preset and closes the menu. */
   onChoose: (color: string) => void;
@@ -464,7 +432,7 @@ function PaletteMenu(props: {
             </For>
             <Show when={gradient().type === "linear"}>
               <label class="canvas-edit-shadow-field" data-tooltip={t("Angle")}>
-                <NumberInput
+                <CanvasNumberInput
                   label={t("Angle")}
                   value={gradient().angle}
                   onChange={(angle) => props.onGradient({ angle })?.angle}
@@ -533,7 +501,7 @@ function MenuColorPicker(props: {
   );
 }
 
-function ShadowPanel(props: {
+export function ShadowPanel(props: {
   label: string;
   shadow: ShapeShadow | null;
   /** Null removes the shadow. Returns the shadow now in effect. */
@@ -564,7 +532,7 @@ function ShadowPanel(props: {
                 {(field) => (
                   <label class="canvas-edit-shadow-field" data-tooltip={t(field.label)}>
                     <span>{t(field.short)}</span>
-                    <NumberInput
+                    <CanvasNumberInput
                       label={t(field.label)}
                       value={shadow()[field.key]}
                       onChange={(value) =>
@@ -587,7 +555,7 @@ function ShadowPanel(props: {
   );
 }
 
-function swatchFill({ color, gradient }: CanvasEditChipView) {
+export function swatchFill({ color, gradient }: CanvasEditChipView) {
   if (!gradient) return color;
   return gradient.type === "linear"
     ? `linear-gradient(${gradient.angle}deg in oklab, ${color}, ${gradient.color})`

@@ -38,6 +38,22 @@ export type CanvasIconName =
   | "start-triangle"
   | "start-circle"
   | "text-size"
+  | "layout-free"
+  | "text-start"
+  | "text-center"
+  | "text-end"
+  | "text-top"
+  | "text-middle"
+  | "text-bottom"
+  | "padding-sides"
+  | "layout-row"
+  | "layout-column"
+  | "layout-wrap"
+  | "layout-grid"
+  | "align-start"
+  | "align-center"
+  | "align-end"
+  | "align-stretch"
   | "blur"
   | "shadow"
   | "shapes-tool"
@@ -97,6 +113,22 @@ const icons: Record<string, string> = {
   "text-size": glyph('<path d="M2 19 7.5 5 13 19M4 14.5h7M22 11.5V19M15 15.25a3.5 3.75 0 1 0 7 0a3.5 3.75 0 1 0-7 0" />'),
   "blur": glyph('<path d="M12 3s6.5 6.6 6.5 11.5a6.5 6.5 0 0 1-13 0C5.5 9.6 12 3 12 3Z" /><path d="M12 17.5a3 3 0 0 0 3-3" />'),
   "shadow": glyph('<rect x="3" y="3" width="13" height="13" rx="2" /><path d="M20 8v10a2 2 0 0 1-2 2H8" stroke-width="3" stroke-opacity="0.5" />'),
+  "layout-free": glyph('<rect x="4" y="4" width="7" height="6" rx="1.5" /><rect x="13" y="13" width="7" height="7" rx="1.5" />'),
+  "layout-row": glyph('<rect x="3" y="6" width="4.5" height="12" rx="1.5" /><rect x="9.75" y="6" width="4.5" height="12" rx="1.5" /><rect x="16.5" y="6" width="4.5" height="12" rx="1.5" />'),
+  "layout-column": glyph('<rect x="6" y="3" width="12" height="4.5" rx="1.5" /><rect x="6" y="9.75" width="12" height="4.5" rx="1.5" /><rect x="6" y="16.5" width="12" height="4.5" rx="1.5" />'),
+  "layout-wrap": glyph('<path d="M3 6h9M16 6h5M3 12h5M12 12h9M3 18h11" stroke-width="3" />'),
+  "layout-grid": glyph('<rect x="4" y="4" width="6.5" height="6.5" rx="1.5" /><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5" /><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5" /><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5" />'),
+  "align-start": glyph('<path d="M4 4v16" /><rect x="8" y="8" width="11" height="8" rx="1.5" />'),
+  "align-center": glyph('<path d="M12 3v4M12 17v4" /><rect x="5.5" y="8" width="13" height="8" rx="1.5" />'),
+  "align-end": glyph('<path d="M20 4v16" /><rect x="5" y="8" width="11" height="8" rx="1.5" />'),
+  "align-stretch": glyph('<path d="M3.5 4v16M20.5 4v16M7.5 12h9M9.5 9.5 7 12l2.5 2.5M14.5 9.5 17 12l-2.5 2.5" />'),
+  "text-start": glyph('<path d="M4 6h16M4 12h10M4 18h13" />'),
+  "text-center": glyph('<path d="M4 6h16M7 12h10M5.5 18h13" />'),
+  "text-end": glyph('<path d="M4 6h16M10 12h10M7 18h13" />'),
+  "text-top": glyph('<path d="M4 4h16M12 20V9M8.5 12.5 12 9l3.5 3.5" />'),
+  "text-middle": glyph('<path d="M4 12h16M12 3v5M12 21v-5M9.5 6 12 8.5 14.5 6M9.5 18l2.5-2.5 2.5 2.5" />'),
+  "text-bottom": glyph('<path d="M4 20h16M12 4v11M8.5 11.5 12 15l3.5-3.5" />'),
+  "padding-sides": glyph('<path d="M8 3.5h8M8 20.5h8M3.5 8v8M20.5 8v8" />'),
   "arrow-tool":
     '<svg\n  xmlns="http://www.w3.org/2000/svg"\n  viewBox="0 0 24 24"\n  fill="none"\n  stroke="currentColor"\n  stroke-width="1.8"\n  stroke-linecap="round"\n  stroke-linejoin="round"\n>\n  <path d="M5 19 19 5M10 5h9v9" />\n</svg>',
   "chevron-right-thin":

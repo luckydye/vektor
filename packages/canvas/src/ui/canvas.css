@@ -823,6 +823,345 @@ vektor-canvas {
   color: var(--canvas-tool-active-text);
 }
 
+.canvas-layout-size {
+  padding: 0 8px;
+  color: var(--canvas-muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.canvas-layout-card {
+  position: absolute;
+  z-index: 3;
+  width: 264px;
+  max-height: calc(100% - 100px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  color: var(--canvas-text);
+  font-size: 11px;
+  pointer-events: auto;
+  scrollbar-width: thin;
+}
+
+.canvas-edit-menu.canvas-layout-card {
+  gap: 4px;
+  padding: 8px;
+}
+
+.canvas-layout-card > * {
+  flex-shrink: 0;
+}
+
+.canvas-layout-card .canvas-edit-segments {
+  height: 24px;
+  gap: 1px;
+}
+
+.canvas-layout-card .canvas-edit-segment {
+  min-width: 0;
+  padding: 0 2px;
+}
+
+.canvas-layout-card .canvas-edit-chip-icon {
+  width: 14px;
+  height: 14px;
+}
+
+.canvas-layout-card .canvas-edit-shadow-field {
+  height: 24px;
+  padding: 0 6px;
+}
+
+.canvas-layout-card > .canvas-edit-menu-title:not(:first-child) {
+  margin-top: 6px;
+}
+
+.canvas-layout-card .is-vertical {
+  rotate: 90deg;
+}
+
+.canvas-layout-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.canvas-layout-row > .canvas-edit-shadow-field,
+.canvas-layout-row > .canvas-edit-segments {
+  min-width: 0;
+  flex: 1;
+}
+
+/* A size next to its three modes only needs room for its digits. */
+.canvas-layout-row > .canvas-edit-segments + .canvas-edit-shadow-field {
+  flex: 0 0 46px;
+  justify-content: center;
+}
+
+.canvas-layout-label {
+  width: 52px;
+  flex-shrink: 0;
+  color: var(--canvas-muted);
+}
+
+/* A number takes what is left beside a choice, and two of each make two lines. */
+.canvas-layout-controls {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.canvas-layout-controls > * {
+  min-width: 0;
+  flex: 1 1 40px;
+}
+
+.canvas-layout-controls > .canvas-edit-segments {
+  flex: 2 1 106px;
+}
+
+.canvas-layout-controls > .canvas-layout-color.is-bare {
+  flex: 0 0 24px;
+  justify-content: center;
+  padding: 0;
+}
+
+.canvas-layout-card .canvas-edit-segment[aria-disabled="true"] {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.canvas-edit-menu.canvas-layout-menu {
+  position: absolute;
+  z-index: 4;
+  width: 242px;
+  max-height: calc(100% - 24px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  pointer-events: auto;
+  scrollbar-width: none;
+}
+
+/* The shadow panel brings a frame, for where it stands on its own. */
+.canvas-layout-menu .canvas-edit-menu {
+  border: 0;
+  background: transparent;
+  padding: 0;
+  box-shadow: none;
+}
+
+.canvas-layout-color {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  align-items: center;
+  gap: 8px;
+  border: 1px solid var(--canvas-panel-border);
+  border-radius: 6px;
+  height: 24px;
+  background: transparent;
+  padding: 0 6px;
+  color: var(--canvas-text);
+  font: inherit;
+  cursor: pointer;
+}
+
+.canvas-layout-color:hover,
+.canvas-layout-color[aria-expanded="true"] {
+  border-color: var(--canvas-line-strong);
+}
+
+.canvas-layout-card .canvas-edit-segment {
+  display: grid;
+  place-items: center;
+}
+
+.canvas-layout-align {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  gap: 6px;
+}
+
+.canvas-layout-switch {
+  flex: 1;
+}
+
+.canvas-layout-pad {
+  position: relative;
+  display: grid;
+  height: 52px;
+  flex: 1;
+  grid-template-columns: repeat(3, 1fr);
+  border: 1px solid var(--canvas-panel-border);
+  border-radius: 7px;
+}
+
+.canvas-layout-pad button {
+  display: grid;
+  place-items: center;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  cursor: pointer;
+}
+
+.canvas-layout-pad button::before {
+  width: 3px;
+  height: 3px;
+  border-radius: 999px;
+  background: var(--canvas-line-strong);
+  content: "";
+}
+
+.canvas-layout-pad button:hover::before {
+  width: 6px;
+  height: 6px;
+  background: var(--canvas-accent);
+}
+
+.canvas-layout-preview {
+  position: absolute;
+  inset: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  pointer-events: none;
+}
+
+.canvas-layout-preview.is-row {
+  flex-direction: row;
+}
+
+.canvas-layout-preview span {
+  width: 60%;
+  height: 5px;
+  flex-shrink: 0;
+  border-radius: 2.5px;
+  background: var(--canvas-accent);
+}
+
+.canvas-layout-preview span:nth-child(2) {
+  width: 40%;
+}
+
+.canvas-layout-preview.is-row span {
+  width: 5px;
+  height: 60%;
+}
+
+.canvas-layout-preview.is-row span:nth-child(2) {
+  height: 40%;
+}
+
+.canvas-layout-preview.is-stretched:not(.is-row) span {
+  width: auto;
+}
+
+.canvas-layout-preview.is-stretched.is-row span {
+  height: auto;
+}
+
+.canvas-layout-align-options .canvas-edit-option {
+  padding: 4px 8px;
+  font-size: 11px;
+}
+
+.canvas-layout-align-options {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+
+.canvas-layout-sides {
+  display: grid;
+  min-width: 0;
+  flex: 1;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+
+.canvas-layout-connect {
+  display: flex;
+  justify-content: space-between;
+}
+
+.canvas-layout-relations {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+}
+
+.canvas-layout-expander {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 4px -8px 0;
+  border: 0;
+  border-top: 1px solid var(--canvas-divider-color);
+  background: transparent;
+  padding: 8px 8px 0;
+  color: var(--canvas-muted);
+  font: inherit;
+  font-weight: 550;
+  cursor: pointer;
+}
+
+.canvas-layout-expander:hover {
+  color: var(--canvas-text);
+}
+
+.canvas-layout-expander:focus-visible {
+  outline: 2px solid var(--canvas-accent);
+  outline-offset: -2px;
+}
+
+.canvas-layout-expander[aria-expanded="false"] .canvas-layers-chevron {
+  rotate: -90deg;
+}
+
+.canvas-layout-hint {
+  margin: 0;
+  color: var(--canvas-muted);
+  line-height: 1.4;
+}
+
+.canvas-layout-rules {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.canvas-layout-rules li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  color: var(--canvas-muted);
+}
+
+.canvas-layout-rules li > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.canvas-layout-rules strong {
+  color: var(--canvas-text);
+  font-weight: 550;
+}
+
+.canvas-layout-rules .is-violated,
+.canvas-layout-rules .is-violated strong {
+  color: var(--canvas-danger-text);
+}
+
 .canvas-edit-input {
   position: absolute;
   z-index: 5;

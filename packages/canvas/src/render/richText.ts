@@ -10,6 +10,8 @@ import {
   type TextOrigin,
   type TextRun,
   type TextStyle,
+  type TextWidths,
+  textWidths,
 } from "./textLayout.ts";
 
 export interface RichTextTheme {
@@ -463,6 +465,37 @@ function themeId(theme: RichTextTheme): number {
   return id;
 }
 
+function facesIn(blocks: readonly TextBlock[]): Set<FontFace> {
+  const faces = new Set<FontFace>(["regular"]);
+  for (const block of blocks) {
+    if (block.kind === "text") {
+      for (const run of block.runs) faces.add(run.style.face);
+      if (block.marker?.kind === "text") faces.add(block.marker.style.face);
+      if (block.marker?.kind === "checkbox") faces.add("bold");
+    }
+    if (block.kind === "row") {
+      for (const cell of block.cells) for (const run of cell) faces.add(run.style.face);
+    }
+  }
+  return faces;
+}
+
+const widths = new Map<string, TextWidths>();
+
+/** The widths between which text can be laid out, or null until its fonts are loaded. */
+export function richTextWidths(
+  source: string,
+  theme: RichTextTheme,
+  invalidate: () => void,
+): TextWidths | null {
+  const key = `${themeId(theme)}|${source}`;
+  const known = widths.get(key);
+  if (known) return known;
+  const blocks = richTextBlocks(source, theme);
+  const fonts = fontFaces(facesIn(blocks), invalidate);
+  return fonts && remembered(widths, key, 4096, () => textWidths(blocks, fonts));
+}
+
 export function richTextLayout(
   source: string | LiveText,
   theme: RichTextTheme,
@@ -480,18 +513,7 @@ export function richTextLayout(
   const cached = variants.get(key);
   if (cached) return cached;
   const blocks = richTextBlocks(source, theme);
-  const faces = new Set<FontFace>(["regular"]);
-  for (const block of blocks) {
-    if (block.kind === "text") {
-      for (const run of block.runs) faces.add(run.style.face);
-      if (block.marker?.kind === "text") faces.add(block.marker.style.face);
-      if (block.marker?.kind === "checkbox") faces.add("bold");
-    }
-    if (block.kind === "row") {
-      for (const cell of block.cells) for (const run of cell) faces.add(run.style.face);
-    }
-  }
-  const fonts = fontFaces(faces, invalidate);
+  const fonts = fontFaces(facesIn(blocks), invalidate);
   if (!fonts) return null;
   const layout = layoutText(blocks, fonts, {
     width,
