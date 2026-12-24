@@ -13,6 +13,7 @@ import { TranscriberUnavailableError } from "#transcribe/types.ts";
 import { parsePublicUrl, safeFetch } from "#utils/ssrf.ts";
 import { assertOutsideTransaction } from "#utils/transactionScope.ts";
 import { currentCore } from "./core.ts";
+import { QueryCache } from "./queryCache.ts";
 import { createObjectSpaceDatabase } from "./spaceDatabase.ts";
 
 function unavailable(what: string): never {
@@ -20,7 +21,7 @@ function unavailable(what: string): never {
 }
 
 export function createCloudflareServices(): Services {
-  const authDb = drizzle(env.DB);
+  const authDb = drizzle(env.DB, { cache: new QueryCache() });
 
   const services: Services = {
     authDb,

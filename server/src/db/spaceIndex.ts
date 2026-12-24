@@ -148,7 +148,8 @@ export function getIndexedSpace(
       authDb
         .select()
         .from(spaceIndex)
-        .where(and(eq(spaceIndex.spaceId, spaceId), eq(spaceIndex.status, "active"))),
+        .where(and(eq(spaceIndex.spaceId, spaceId), eq(spaceIndex.status, "active")))
+        .$withCache(),
     );
     const active = asActiveSpace(record);
     if (!active) requestScope.forget(key);
@@ -179,9 +180,21 @@ export async function getIndexedSpaceBySlug(
     authDb
       .select()
       .from(spaceIndex)
-      .where(and(eq(spaceIndex.slug, slug), eq(spaceIndex.status, "active"))),
+      .where(and(eq(spaceIndex.slug, slug), eq(spaceIndex.status, "active")))
+      .$withCache(),
   );
   return asActiveSpace(record);
+}
+
+/** The space a slug belongs to right now; decides whether the slug is free. */
+export async function slugOwner(authDb: Database, slug: string): Promise<string | null> {
+  const owner = await one(
+    authDb
+      .select({ spaceId: spaceIndex.spaceId })
+      .from(spaceIndex)
+      .where(and(eq(spaceIndex.slug, slug), eq(spaceIndex.status, "active"))),
+  );
+  return owner?.spaceId ?? null;
 }
 
 export async function listIndexedSpaces(
@@ -272,25 +285,15 @@ export async function resolveLocalSpaceSlugCollision(
   metadata: IndexedSpaceMetadata,
   rename: (slug: string) => Promise<void>,
 ): Promise<IndexedSpaceMetadata> {
-  const owner = await one(
-    authDb
-      .select({ spaceId: spaceIndex.spaceId })
-      .from(spaceIndex)
-      .where(and(eq(spaceIndex.slug, metadata.slug), eq(spaceIndex.status, "active"))),
-  );
-  if (!owner || owner.spaceId === metadata.id) return metadata;
+  const owner = await slugOwner(authDb, metadata.slug);
+  if (!owner || owner === metadata.id) return metadata;
 
   let counter = 2;
   let slug: string;
   for (;;) {
     slug = `${metadata.slug}-${counter}`;
-    const candidateOwner = await one(
-      authDb
-        .select({ spaceId: spaceIndex.spaceId })
-        .from(spaceIndex)
-        .where(and(eq(spaceIndex.slug, slug), eq(spaceIndex.status, "active"))),
-    );
-    if (!candidateOwner || candidateOwner.spaceId === metadata.id) break;
+    const taken = await slugOwner(authDb, slug);
+    if (!taken || taken === metadata.id) break;
     counter++;
   }
 

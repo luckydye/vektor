@@ -15,6 +15,7 @@ import {
   listDeletedSpaceDatabases,
   listIndexedSpaces,
   markSpaceDeleted,
+  slugOwner,
   updateIndexedSpaceMetadata,
   upsertSpaceIndex,
 } from "#db/spaceIndex.ts";
@@ -66,8 +67,8 @@ async function resolveSpaceSlug(
   if (rejection) throw new InvalidSpaceSlugError(rejection);
 
   const slug = canonicalSpaceSlug(input);
-  const owner = await getIndexedSpaceBySlug(authDb, slug);
-  if (owner && owner.spaceId !== spaceId) throw new SpaceSlugTakenError(slug);
+  const owner = await slugOwner(authDb, slug);
+  if (owner && owner !== spaceId) throw new SpaceSlugTakenError(slug);
 
   return slug;
 }

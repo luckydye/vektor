@@ -34,7 +34,11 @@ function toAccount(row: typeof user.$inferSelect): UserAccount {
 export function createUserDirectory(db: () => Database): UserDirectory {
   return {
     async get(userId) {
-      const [row] = await db().select().from(user).where(eq(user.id, userId));
+      const [row] = await db()
+        .select()
+        .from(user)
+        .where(eq(user.id, userId))
+        .$withCache();
       return row ? toAccount(row) : null;
     },
 
@@ -43,7 +47,8 @@ export function createUserDirectory(db: () => Database): UserDirectory {
       const rows = await db()
         .select()
         .from(user)
-        .where(inArray(user.id, [...userIds]));
+        .where(inArray(user.id, [...userIds]))
+        .$withCache();
       return rows.map(toAccount);
     },
 
@@ -62,7 +67,8 @@ export function createUserDirectory(db: () => Database): UserDirectory {
       const rows = await db()
         .select()
         .from(user)
-        .where(or(...groupIds.map((groupId) => like(user.groups, `%"${groupId}"%`))));
+        .where(or(...groupIds.map((groupId) => like(user.groups, `%"${groupId}"%`))))
+        .$withCache();
       const wanted = new Set(groupIds);
       return rows
         .map(toAccount)

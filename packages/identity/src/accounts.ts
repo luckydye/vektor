@@ -21,7 +21,11 @@ export async function accountFromClaims(
 ): Promise<StoredAccount | null> {
   const sub = claimString(claims, "sub");
   if (!sub) throw new Error("The issuer's token carries no subject");
-  const [existing] = await db().select().from(user).where(eq(user.id, sub));
+  const [existing] = await db()
+    .select()
+    .from(user)
+    .where(eq(user.id, sub))
+    .$withCache();
 
   const email = claimString(claims, "email");
   const groups = sanitizeOAuthGroups(claims[groupsClaim]);
