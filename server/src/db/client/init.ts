@@ -1,5 +1,6 @@
 import * as authSchema from "@vektorapp/identity/schema";
 import { sql } from "drizzle-orm";
+import { cliLogin } from "#db/schema/cliLogin.ts";
 import { spaceIndex } from "#db/schema/spaceIndex.ts";
 import type { Database } from "./connection.ts";
 import { exec } from "./query.ts";
@@ -47,4 +48,5 @@ async function prepareSpaceIndex(authDb: Database) {
 export async function prepareAuthDb(authDb: Database) {
   await prepareIdentityTables(authDb);
   await prepareSpaceIndex(authDb);
+  await exec(authDb, sql.raw(generateCreateTableSQL(cliLogin)));
 }
