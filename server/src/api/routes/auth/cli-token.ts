@@ -7,8 +7,8 @@ import {
   parseJsonBody,
   withApiErrorHandling,
 } from "#api/http.ts";
-import { pendingCliCodes } from "#api/routes/auth/cli.ts";
 import type { ApiRouteHandler } from "#api/server/types.ts";
+import { takeCliLogin } from "#db/cliLogins.ts";
 import { getSpace } from "#spaces/spaces.ts";
 
 const CLI_TOKEN_TTL_DAYS = 30;
@@ -30,18 +30,11 @@ export const POST: ApiRouteHandler = (context) =>
       throw badRequestResponse("code is required");
     }
 
-    const entry = pendingCliCodes.get(code);
-    if (!entry) {
+    const login = await takeCliLogin(context.var.services.authDb, code);
+    if (!login?.spaceId) {
       throw badRequestResponse("Invalid or expired code");
     }
-    if (Date.now() > entry.expiresAt) {
-      pendingCliCodes.delete(code);
-      throw badRequestResponse("Code has expired");
-    }
-
-    pendingCliCodes.delete(code);
-
-    const { userId, spaceId } = entry;
+    const { userId, spaceId } = login;
 
     const space = await getSpace(context.var.services, spaceId);
     if (!space) {
