@@ -88,12 +88,17 @@
     "#dist/*": "./dist/*",
     "#test/*": "./test/*",
     "#build": "./build.ts",
+    "#core/native/addon.ts": {
+      "workerd": "./src/services/cloudflare/core.ts",
+      "default": "./src/core/native/addon.ts"
+    },
     "#core/*": "./src/core/*",
     "#spaces/*": "./src/spaces/*",
     "#canvasPlatform": "./src/canvas/platform.ts",
     "#canvasPlatformNode": "./src/canvas/platform-node.ts"
   },
   "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261217.1",
     "@figma/code-connect": "^1.4.8",
     "@playwright/test": "1.62.1",
     "@solidjs/testing-library": "0.8.10",
@@ -107,6 +112,7 @@
     "happy-dom": "20.11.1",
     "mitata": "^1.0.34",
     "vite-plugin-solid": "2.11.14",
-    "vitest": "4.1.10"
+    "vitest": "4.1.10",
+    "wrangler": "^4.177.0"
   }
 }

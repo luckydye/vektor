@@ -1,3 +1,7 @@
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
 export interface TestServerProcess {
   kill(): void;
 }
@@ -40,6 +44,26 @@ export function testServerCommand(port: number): string[] {
     : ["bun", "./src/server.ts", "--port", String(port)];
 }
 
+/** The same server as a Cloudflare Worker, on a local runtime with storage of its own. */
+function testWorkerCommand(
+  port: number,
+  env: Record<string, string | undefined>,
+): string[] {
+  const vars = Object.entries({ VEKTOR_RATE_LIMIT: "0", ...env }).flatMap(
+    ([name, value]) => (value === undefined ? [] : ["--var", `${name}:${value}`]),
+  );
+  return [
+    "./node_modules/.bin/wrangler",
+    "dev",
+    "--ip=127.0.0.1",
+    `--port=${port}`,
+    "--inspector-port=0",
+    "--show-interactive-dev-session=false",
+    `--persist-to=${mkdtempSync(join(tmpdir(), "vektor-worker-"))}`,
+    ...vars,
+  ];
+}
+
 const VITE_INJECTED = new Set([
   "BASE_URL",
   "DEV",
@@ -75,12 +99,17 @@ export function startTestServer(
   const logPath = process.env.VEKTOR_TEST_SERVER_LOG;
   const sink = logPath ? Bun.file(logPath).writer() : undefined;
 
-  const child = Bun.spawn(testServerCommand(port), {
+  const command =
+    process.env.VEKTOR_TEST_WORKER === "1"
+      ? testWorkerCommand(port, env)
+      : testServerCommand(port);
+  const child = Bun.spawn(command, {
     env: {
       ...childEnv(),
       HOST: "127.0.0.1",
       NODE_ENV: "test",
       VEKTOR_RATE_LIMIT: "0",
+      WRANGLER_SEND_METRICS: "false",
       ...env,
     },
     stdout: sink ? "pipe" : "ignore",

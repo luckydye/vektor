@@ -1,0 +1,17 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "vektor",
+  "main": "src/services/cloudflare/worker.ts",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "rules": [{ "type": "Data", "globs": ["**/*.ttf"], "fallthrough": true }],
+  "define": { "import.meta.env.DEV": "false" },
+  "d1_databases": [
+    { "binding": "DB", "database_name": "vektor", "database_id": "vektor" }
+  ],
+  "r2_buckets": [{ "binding": "FILES", "bucket_name": "vektor" }],
+  "durable_objects": {
+    "bindings": [{ "name": "SPACES", "class_name": "SpaceObject" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["SpaceObject"] }]
+}

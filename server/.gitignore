@@ -15,6 +15,9 @@ native/core/target/
 src/core/native/*.node
 src/core/native/addon.ts
 src/core/native/index.d.ts
+native/core-wasm/target/
+src/core/wasm/
+.wrangler/
 
 # dependencies
 node_modules/
