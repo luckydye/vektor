@@ -1,5 +1,6 @@
 import type { Identity } from "@vektorapp/identity";
 import type * as Y from "yjs";
+import type { AgentWorkerRequest, AgentWorkerResponse } from "#agent/runtime.ts";
 import type { ApiRoute } from "#api/server/types.ts";
 import type { Database } from "#db/client/connection.ts";
 import type { SpaceIndexRecord } from "#db/spaceIndex.ts";
@@ -140,6 +141,17 @@ export interface SpaceHost {
   at(spaceId: string, time: Date): void;
 }
 
+export interface AgentProcess {
+  post(message: AgentWorkerRequest): void;
+  stop(): void;
+}
+
+/** Starts what runs agent turns; `onExit` means the turns it had are lost. */
+export type StartAgent = (events: {
+  onMessage(message: AgentWorkerResponse): void;
+  onExit(reason: string): void;
+}) => AgentProcess;
+
 interface GitHost {
   routes: ApiRoute[];
 }
@@ -159,6 +171,7 @@ export interface Services {
   passwordHasher: PasswordHasher;
   mailer: Mailer;
   spaceHost: SpaceHost;
+  startAgent: StartAgent;
   fetch: SafeFetch;
   git: GitHost | null;
 }

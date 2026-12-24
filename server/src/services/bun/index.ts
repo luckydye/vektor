@@ -14,6 +14,7 @@ import type { Services } from "#services/services.ts";
 import { warmSpeechVoices } from "#speech/piper.ts";
 import { createTranscriber } from "#transcribe/engine.ts";
 import { assertOutsideTransaction } from "#utils/transactionScope.ts";
+import { startAgentWorker } from "./agentProcess.ts";
 import { createDatabase, getAuthDatabaseUrl } from "./database.ts";
 import { createBunFetch } from "./fetch.ts";
 import { createJobEngine } from "./jobEngine.ts";
@@ -88,6 +89,8 @@ export function createBunServices(): Services {
     mailer: smtpMailer,
 
     spaceHost: createTimerSpaceHost(() => services),
+
+    startAgent: startAgentWorker,
 
     fetch: createBunFetch(),
 
