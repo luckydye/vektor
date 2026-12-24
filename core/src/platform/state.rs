@@ -13,14 +13,18 @@ use crate::db::migrate::ensure_space_schema;
 #[cfg(not(target_arch = "wasm32"))]
 use crate::git::GitRepos;
 use crate::space::spaces::Space;
-use crate::db::{ChangeSink, Db, NoopSink, SharedState, SpaceState, SpaceStore};
+#[cfg(not(target_arch = "wasm32"))]
+use crate::db::NoopSink;
+use crate::db::{ChangeSink, Db, SharedState, SpaceState, SpaceStore};
 use crate::params;
 use crate::platform::config::Config;
 use crate::platform::deps::SpaceDeps;
 use crate::search::embedding::embed_search_query;
 #[cfg(not(target_arch = "wasm32"))]
 use crate::platform::job_cache_store::{DiskJobCacheStore, JobCacheStore};
-use crate::platform::locator::{ConnectionKind, LocalSpaces, MemorySpaces, SpaceLocation, SpaceLocator};
+use crate::platform::locator::{ConnectionKind, SpaceLocation, SpaceLocator};
+#[cfg(not(target_arch = "wasm32"))]
+use crate::platform::locator::{LocalSpaces, MemorySpaces};
 #[cfg(not(target_arch = "wasm32"))]
 use crate::platform::s3_blob_store::{create_s3_blob_store, S3StorageOptions};
 use crate::space::SpaceHandle;
