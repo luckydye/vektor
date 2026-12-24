@@ -23,6 +23,15 @@ declare module "cloudflare:workers" {
   }
 }
 
+declare const WebSocketPair: new () => {
+  0: import("@cloudflare/workers-types").WebSocket;
+  1: import("@cloudflare/workers-types").WebSocket;
+};
+
+interface ResponseInit {
+  webSocket?: import("@cloudflare/workers-types").WebSocket;
+}
+
 declare module "*.wasm" {
   const module: WebAssembly.Module;
   export default module;

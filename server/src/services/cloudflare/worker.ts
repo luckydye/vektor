@@ -25,6 +25,7 @@ let databaseReady = false;
 /** What a request calls its space: an ID, a slug, or nothing. */
 function spaceNameIn(request: Request): string | null {
   const { pathname } = new URL(request.url);
+  if (request.headers.get("Upgrade") === "websocket") return pathname.split("/")[2];
   if (pathname.startsWith(SPACE_ROUTE)) {
     return pathname.slice(SPACE_ROUTE.length).split("/")[0];
   }

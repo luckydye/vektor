@@ -29,7 +29,8 @@ export function createCloudflareServices(): Services {
     identity: createIdentity(identityProvider(), {
       db: () => authDb,
       logger: appLogger,
-      onGroupsChanged: (userId) => publishAuthorizationChange({ userId }),
+      // An object cannot use another's sockets; they notice new groups at their next ping.
+      onGroupsChanged: () => {},
     }),
     imageTransformer: {
       transform: async () => null,
