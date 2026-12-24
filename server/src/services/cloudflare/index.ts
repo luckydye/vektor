@@ -60,10 +60,6 @@ export function createCloudflareServices(): Services {
     },
     docSerializer: poolDocSerializer,
     moduleParser: { parse: async () => unavailable("Parsing JavaScript") },
-    passwordHasher: {
-      hash: async () => unavailable("Hashing passwords"),
-      verify: async () => unavailable("Checking passwords"),
-    },
     mailer: {
       available: () => false,
       send: async () => unavailable("Sending email"),

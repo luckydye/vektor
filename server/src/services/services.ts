@@ -127,11 +127,6 @@ export interface ModuleParser {
   parse(source: string): Promise<JsModule | { error: string }>;
 }
 
-export interface PasswordHasher {
-  hash(password: string): Promise<string>;
-  verify(password: string, hash: string): Promise<boolean>;
-}
-
 export interface Mailer {
   available(): boolean;
   send(message: EmailMessage): Promise<void>;
@@ -168,7 +163,6 @@ export interface Services {
   jobs: JobEngine;
   docSerializer: DocSerializer;
   moduleParser: ModuleParser;
-  passwordHasher: PasswordHasher;
   mailer: Mailer;
   spaceHost: SpaceHost;
   startAgent: StartAgent;

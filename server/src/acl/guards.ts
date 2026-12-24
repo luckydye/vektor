@@ -671,7 +671,7 @@ interface ShareLinkAccess {
 }
 
 export async function authenticateShareLink(
-  services: Pick<Services, "authDb" | "passwordHasher">,
+  services: Pick<Services, "authDb">,
   spaceSlug: string,
   linkId: string,
   password: string | null,
@@ -679,14 +679,11 @@ export async function authenticateShareLink(
   const found = await findShareLink(services.authDb, spaceSlug, linkId);
   if (!found) throw new ResourceUnavailableError("Share link");
 
-  if (found.link.secret) {
-    if (
-      password === null ||
-      !(await services.passwordHasher.verify(password, found.link.secret))
-    ) {
-      throw new ShareLinkPasswordRequiredError(found.link.name);
-    }
-  }
+  const admitted = await invoke(found.spaceId, "access.checkShareLinkPassword", {
+    linkId: found.link.userId,
+    password: password ?? undefined,
+  });
+  if (!admitted) throw new ShareLinkPasswordRequiredError(found.link.name);
 
   await invoke(found.spaceId, "access.markShareLinkUsed", {
     linkId: found.link.userId,

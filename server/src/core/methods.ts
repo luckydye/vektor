@@ -221,6 +221,10 @@ interface AgentTriggerInput {
 
 /** Every method the addon dispatches (`server/native/core/src/dispatch`), with its types. */
 export const coreMethods = {
+  "access.checkShareLinkPassword": method<
+    { linkId: string; password?: string },
+    boolean
+  >(),
   "access.createShareLink": method<
     Resource & { name: string; permission: string; expiresAt: Date; password?: string },
     string
