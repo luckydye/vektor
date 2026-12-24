@@ -3,14 +3,12 @@ import { join } from "node:path";
 import { createIdentity } from "@vektorapp/identity";
 import { publishAuthorizationChange } from "#acl/events.ts";
 import { gitRoutes } from "#api/gitRoutes.ts";
-import { type CoreHost, connectCore, invoke } from "#core/client.ts";
+import { connectCore } from "#core/client.ts";
 import { setLocalExtensionProvider } from "#extensions/store.ts";
-import { deleteCachedTransforms } from "#files/imageTransform.ts";
 import { localJobsExtension } from "#jobs/localJobs.ts";
 import { appLogger } from "#observability/logger.ts";
-import { changeToEvents, type SpaceChange } from "#realtime/changes.ts";
-import { sendSyncEvent, setAuthorizationChangeHandler } from "#realtime/events.ts";
-import { realtimeTopics } from "#realtime/protocol.ts";
+import { setAuthorizationChangeHandler } from "#realtime/events.ts";
+import { deliverChanges } from "#services/coreChanges.ts";
 import { identityProvider } from "#services/identityProvider.ts";
 import type { Services } from "#services/services.ts";
 import { warmSpeechVoices } from "#speech/piper.ts";
@@ -101,79 +99,9 @@ export function createBunServices(): Services {
   setLocalExtensionProvider(localJobsExtension(localJobFiles));
   setAuthorizationChangeHandler(publishAuthorizationChange);
 
-  const deliverChanges: CoreHost["onChanges"] = ({ spaceId, changes }) => {
-    for (const raw of changes) {
-      const change = raw as
-        | SpaceChange
-        | { kind: "wake" }
-        | { kind: "searchRefresh"; documentId: string }
-        | { kind: "fileDeleted"; path: string }
-        | { kind: "reloaded" }
-        | {
-            kind: "document";
-            documentId: string;
-            action: "created" | "updated" | "deleted";
-            content: boolean;
-          }
-        | {
-            kind: "series";
-            name: string;
-            documentId: string | null;
-            latestTs: number;
-            count: number;
-            points: unknown[];
-          };
-      switch (change.kind) {
-        case "wake":
-          services.spaceHost.at(spaceId, new Date());
-          break;
-        case "searchRefresh":
-          void invoke(spaceId, "search.updateDocumentEmbedding", {
-            id: change.documentId,
-          }).catch((error: unknown) => {
-            appLogger.error("Indexing a document for search failed", {
-              spaceId,
-              documentId: change.documentId,
-              error,
-            });
-          });
-          break;
-        case "fileDeleted":
-          void deleteCachedTransforms(spaceId, change.path).catch((error: unknown) => {
-            appLogger.error("Failed to delete cached transforms", {
-              spaceId,
-              path: change.path,
-              error,
-            });
-          });
-          break;
-        case "series": {
-          const data = {
-            kind: "series",
-            name: change.name,
-            documentId: change.documentId,
-            latestTs: change.latestTs,
-            count: change.count,
-          };
-          sendSyncEvent(
-            spaceId,
-            { topic: realtimeTopics.series(change.name), data },
-            { topic: realtimeTopics.spaceEvents, data },
-          );
-          break;
-        }
-        case "document":
-        case "reloaded":
-          break;
-        default:
-          sendSyncEvent(spaceId, ...changeToEvents(change));
-      }
-    }
-  };
-
   connectCore({
     locateSpace: (spaceId) => services.spaceDatabase.locate(spaceId),
-    onChanges: deliverChanges,
+    onChanges: (event) => deliverChanges(services, event),
   });
 
   return services;

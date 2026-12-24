@@ -45,7 +45,7 @@ function platformOptions(): string {
   });
 }
 
-interface CoreChangeEvent {
+export interface CoreChangeEvent {
   spaceId: string;
   changes: unknown[];
 }
