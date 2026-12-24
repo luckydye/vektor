@@ -162,18 +162,19 @@ export interface ValidatedUrl {
 
 export type UrlValidator = (url: string) => Promise<ValidatedUrl>;
 
-export async function resolvePublicUrl(url: string): Promise<ValidatedUrl> {
+/** Refuses a URL that names a private host, without looking its name up. */
+export function parsePublicUrl(url: string): URL {
   const parsed = parseHttpUrl(url);
-
   const hostname = urlHostname(parsed);
-  if (isBlockedHostname(hostname)) {
+  if (isBlockedHostname(hostname) || (isIP(hostname) && isPrivateOrBlockedIp(hostname))) {
     throw new SsrfError();
   }
+  return parsed;
+}
 
-  if (isIP(hostname) && isPrivateOrBlockedIp(hostname)) {
-    throw new SsrfError();
-  }
-
+export async function resolvePublicUrl(url: string): Promise<ValidatedUrl> {
+  const parsed = parsePublicUrl(url);
+  const hostname = urlHostname(parsed);
   if (isIP(hostname)) {
     return { url: parsed, addresses: [] };
   }
