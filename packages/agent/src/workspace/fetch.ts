@@ -1,10 +1,11 @@
-import { DefenseInDepthBox, type SecureFetch } from "just-bash";
+import type { SecureFetch } from "just-bash";
 import type { AgentFetch } from "#agent-lib/types.ts";
+import { outsideShellGuard } from "#agent-lib/workspace/shellGuard.ts";
 
 export const shellFetch =
   (fetch: AgentFetch): SecureFetch =>
   (url, options = {}) =>
-    DefenseInDepthBox.runTrustedAsync(async () => {
+    outsideShellGuard(async () => {
       const response = await fetch(url, {
         method: options.method ?? "GET",
         headers: options.headers,

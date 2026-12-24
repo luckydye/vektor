@@ -9,6 +9,10 @@
     "./acp/process": "./src/acp/process.ts"
   },
   "imports": {
+    "#agent-lib/workspace/shellGuard.ts": {
+      "workerd": "./src/workspace/shellGuard.workerd.ts",
+      "default": "./src/workspace/shellGuard.ts"
+    },
     "#agent-lib/*": "./src/*",
     "#agent-example/*": "./example/*"
   },
