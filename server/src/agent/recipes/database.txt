@@ -53,7 +53,8 @@ document tools — there is no dedicated database tool.
     {"documentId":"<rowId>","properties":{"status":"active","priority":"3"}}
 - Edit a cell: `update_document_properties` on the row with only the changed
   columns. Set a value to null to clear a cell.
-- Change many rows: the `javascript` tool loops over them and calls `vektor`:
+- Change many rows: if you have the `javascript` tool, loop over them and call
+  `vektor`; otherwise make one call per row:
     const { results } = await vektor("search_documents", {
       parentId: "<dbId>", limit: 500,
     });

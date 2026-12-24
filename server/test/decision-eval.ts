@@ -7,9 +7,11 @@
  * step would hand them over. Expected verdicts come from the model, not from the
  * tool, so a change in scoring behaviour shows up as a failure here.
  */
+import { fetchApiByUrl } from "#agent/toolkit/api.ts";
 import { callTool } from "#agent/tools/index.ts";
 
 const config = {
+  fetchApi: fetchApiByUrl,
   apiUrl: "https://vektor.example.test",
   spaceId: "space-test",
   jobToken: `header.${Buffer.from(JSON.stringify({ user_id: "bot:jobs" })).toString("base64url")}.sig`,

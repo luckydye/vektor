@@ -5,7 +5,8 @@ import { callTool } from "#agent/tools/index.ts";
 
 export const javascript = javascriptTool(
   "`vektor(name, args)` calls any Vektor tool; prefer it over `input` for data that is already in " +
-    "Vektor. The `code` recipe has examples.",
+    "Vektor. Use it when one result feeds many calls (every row of a database, each uploaded file). " +
+    "The `code` recipe has examples.",
 );
 
 type ScriptFunctions = NonNullable<

@@ -9,8 +9,11 @@ import { createProductionSource } from "#web/production.ts";
 import { registerWebRoutes } from "#web/routes.ts";
 import { createWebRuntime } from "#web/runtime.ts";
 import { createCloudflareServices } from "./index.ts";
+import { route } from "./routing.ts";
 
-export const services = createCloudflareServices();
+export const services = createCloudflareServices((url, init) =>
+  fetchFromSpace(new Request(url, init)),
+);
 await corePlatform();
 
 const app = new Hono<ApiBindings>({ strict: false });
@@ -35,4 +38,9 @@ export async function answer(request: Request): Promise<Response> {
   return app.fetch(request, {
     clientAddress: request.headers.get("cf-connecting-ip"),
   });
+}
+
+/** Answers from wherever the space of the request is. */
+export function fetchFromSpace(request: Request): Promise<Response> {
+  return route(services.authDb, request, answer);
 }

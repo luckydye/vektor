@@ -21,8 +21,7 @@
 
 ## Runtime
 - Use the Vektor tools directly; never call them through `bash` for single
-  actions. When one result feeds many calls (every row of a database, each
-  uploaded file), script it with the `javascript` tool.
+  actions.
 - Write text files with a quoted heredoc (`cat > notes.md <<'EOF'`), which needs
   no escaping.
 - The shell has no PDF utilities (no `pdftotext`, `pdfinfo` or `pdffonts`);

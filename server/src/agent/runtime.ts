@@ -10,7 +10,7 @@ import {
 } from "@vektorapp/agent";
 import type { AgentEvent } from "#agent/agent.ts";
 import { prepareVektorTurn, vektorWorkspace } from "#agent/setup.ts";
-import type { AgentSpace, ToolConfig } from "#agent/toolkit/config.ts";
+import type { AgentSpace, FetchApi, ToolConfig } from "#agent/toolkit/config.ts";
 import type { ConnectOffer } from "#agent/tools/connectIntegration.ts";
 import type { ScreenContext } from "#agent/tools/readScreen.ts";
 import type { AskApproval } from "#agent/tools/requestApproval.ts";
@@ -117,12 +117,13 @@ const STEP_SNAPSHOT_INTERVAL_MS = 60_000;
 /** Runs agent turns, apart from the server or beside it; returns what takes the server's messages. */
 export function createAgentRuntime(options: {
   fetch: SafeFetch;
+  fetchApi: FetchApi;
   pdf: PdfReader;
-  /** Runs the scripts agents write. */
-  vm: () => Promise<ScriptVm>;
+  /** Runs the scripts agents write; null where nothing can, which leaves out the tool. */
+  vm: (() => Promise<ScriptVm>) | null;
   post(message: AgentWorkerResponse): void;
 }): (message: AgentWorkerRequest) => void {
-  const { fetch, pdf, vm, post } = options;
+  const { fetch, fetchApi, pdf, vm, post } = options;
   const chats = new Map<string, ChatWorkspace>();
 
   function dropIdleChats(now: number) {
@@ -182,6 +183,7 @@ export function createAgentRuntime(options: {
       : null;
     const config = {
       fetch,
+      fetchApi,
       pdf,
       apiUrl: request.apiUrl,
       spaceId: request.spaceId,
@@ -205,6 +207,7 @@ export function createAgentRuntime(options: {
       ...(await prepareVektorTurn({
         ...request,
         config,
+        canRunScripts: vm !== null,
         imageProvider: getImageProvider(provider),
         integrationInstructions: [
           ...integrationSurface.instructions,

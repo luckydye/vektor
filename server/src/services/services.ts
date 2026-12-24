@@ -1,6 +1,7 @@
 import type { Identity } from "@vektorapp/identity";
 import type * as Y from "yjs";
 import type { AgentWorkerRequest, AgentWorkerResponse } from "#agent/runtime.ts";
+import type { FetchApi } from "#agent/toolkit/config.ts";
 import type { ApiRoute } from "#api/server/types.ts";
 import type { Database } from "#db/client/connection.ts";
 import type { SpaceIndexRecord } from "#db/spaceIndex.ts";
@@ -167,6 +168,8 @@ export interface Services {
   spaceHost: SpaceHost;
   startAgent: StartAgent;
   fetch: SafeFetch;
+  /** Reaches the server's own API. */
+  fetchApi: FetchApi;
   git: GitHost | null;
 }
 

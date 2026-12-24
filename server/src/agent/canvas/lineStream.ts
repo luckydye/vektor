@@ -37,16 +37,17 @@ export class CanvasLineStream {
       config,
       `/documents/${encodeURIComponent(documentId)}/canvas/lines`,
     );
-    void fetch(new URL(path, config.apiUrl), {
-      method: "POST",
-      headers: apiHeaders(config, {
-        "Content-Type": "application/x-ndjson",
-        Accept: "application/x-ndjson",
-      }),
-      body,
-      duplex: "half",
-      signal,
-    } as RequestInit & { duplex: "half" })
+    void config
+      .fetchApi(new URL(path, config.apiUrl), {
+        method: "POST",
+        headers: apiHeaders(config, {
+          "Content-Type": "application/x-ndjson",
+          Accept: "application/x-ndjson",
+        }),
+        body,
+        duplex: "half",
+        signal,
+      } as RequestInit & { duplex: "half" })
       .then(assertApiResponse)
       .then((response) => this.read(response))
       .catch((error) => this.fail(error));

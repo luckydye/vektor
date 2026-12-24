@@ -1,4 +1,7 @@
-import type { ApiConfig } from "#agent/toolkit/config.ts";
+import type { ApiConfig, FetchApi } from "#agent/toolkit/config.ts";
+
+/** For whoever has to go over the network to reach the API. */
+export const fetchApiByUrl: FetchApi = (url, init) => fetch(url, init);
 
 export function apiHeaders(config: ApiConfig, init?: HeadersInit): Headers {
   const headers = new Headers(init);
@@ -28,7 +31,7 @@ export async function apiResponse(
   init: RequestInit = {},
 ): Promise<Response> {
   return await assertApiResponse(
-    await fetch(new URL(path, config.apiUrl), {
+    await config.fetchApi(new URL(path, config.apiUrl), {
       ...init,
       headers: apiHeaders(config, init.headers),
     }),

@@ -4,6 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createJobToken } from "#acl/jobToken.ts";
 import { botPrincipal } from "#acl/permissions.ts";
 import { StreamedCanvasEdit } from "#agent/canvas/streamedEdit.ts";
+import { fetchApiByUrl } from "#agent/toolkit/api.ts";
 import type { ToolConfig } from "#agent/toolkit/config.ts";
 import { bashCommands } from "#agent/tools/bash.ts";
 import { callTool } from "#agent/tools/index.ts";
@@ -59,6 +60,7 @@ beforeAll(async () => {
     }),
   });
   config = {
+    fetchApi: fetchApiByUrl,
     apiUrl: BASE_URL,
     spaceId: space.id,
     fetch: async () => {

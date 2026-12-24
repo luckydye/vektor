@@ -1,4 +1,5 @@
 import type { ChatImage } from "@vektorapp/agent";
+import { fetchApiByUrl } from "#agent/toolkit/api.ts";
 import type { AgentSpace } from "#agent/toolkit/config.ts";
 import { uploadFile } from "#agent/toolkit/uploads.ts";
 import { getLocalOrigin } from "#config";
@@ -112,7 +113,12 @@ async function upload(
   contentType: string,
 ): Promise<string> {
   const { url } = await uploadFile(
-    { apiUrl: getLocalOrigin(), spaceId: space.id, jobToken: space.jobToken },
+    {
+      fetchApi: fetchApiByUrl,
+      apiUrl: getLocalOrigin(),
+      spaceId: space.id,
+      jobToken: space.jobToken,
+    },
     { filename, bytes, contentType },
   );
   return url;

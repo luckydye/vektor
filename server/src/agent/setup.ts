@@ -9,7 +9,10 @@ import { getRecipe } from "#agent/recipes/recipes.ts";
 import { spaceRequest } from "#agent/toolkit/api.ts";
 import type { ToolConfig } from "#agent/toolkit/config.ts";
 import { bash, bashCommands } from "#agent/tools/bash.ts";
-import { type ConnectOffer, connectIntegration } from "#agent/tools/connectIntegration.ts";
+import {
+  type ConnectOffer,
+  connectIntegration,
+} from "#agent/tools/connectIntegration.ts";
 import { endVoiceSession } from "#agent/tools/endVoiceSession.ts";
 import { generateImage } from "#agent/tools/generateImage.ts";
 import { agentTools } from "#agent/tools/index.ts";
@@ -26,6 +29,7 @@ import systemPromptRaw from "./system-prompt.txt" with { type: "text" };
 export async function prepareVektorTurn(options: {
   config: ToolConfig;
   messages: ChatMessage[];
+  canRunScripts: boolean;
   imageProvider: ImageProvider | null;
   skipDocumentContext?: boolean;
   userProfile?: string;
@@ -50,9 +54,13 @@ export async function prepareVektorTurn(options: {
     fetchSpaceDatabases(config),
   ]);
   const tools: AgentTool[] = [
-    ...[javascript, bash, recipes, webSearch, ...mcpTools].filter(
-      (tool) => !allowedTools || allowedTools.includes(tool.name),
-    ),
+    ...[
+      ...(options.canRunScripts ? [javascript] : []),
+      bash,
+      recipes,
+      webSearch,
+      ...mcpTools,
+    ].filter((tool) => !allowedTools || allowedTools.includes(tool.name)),
     ...(askApproval && !allowedTools ? [requestApproval(askApproval)] : []),
     ...(connectOffers.length && !allowedTools ? [connectIntegration(connectOffers)] : []),
     ...(options.voiceTurn ? [endVoiceSession] : []),
@@ -100,7 +108,7 @@ export function vektorWorkspace(
   options: {
     fetch: SafeFetch;
     /** Runs the scripts agents write. */
-    vm: () => Promise<ScriptVm>;
+    vm: (() => Promise<ScriptVm>) | null;
     host: Pick<AgentHost, "runIntegrationCommand">;
     userId: string | null;
     integrationCommands: IntegrationAgentCommand[];
@@ -109,7 +117,9 @@ export function vektorWorkspace(
   return {
     fetch: options.fetch,
     commands: bashCommands(configRef, options),
-    javascript: { vm: options.vm, functions: javascriptFunctions(configRef) },
+    ...(options.vm
+      ? { javascript: { vm: options.vm, functions: javascriptFunctions(configRef) } }
+      : {}),
   };
 }
 

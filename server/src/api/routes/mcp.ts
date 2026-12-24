@@ -90,6 +90,7 @@ export const POST: ApiRouteHandler = (context) =>
 
     const mcpConfig: ToolConfig = {
       fetch: context.var.services.fetch,
+      fetchApi: context.var.services.fetchApi,
       pdf: context.var.services.pdf,
       apiUrl: getLocalOrigin(),
       spaceId,

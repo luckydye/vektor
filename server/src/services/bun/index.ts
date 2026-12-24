@@ -2,6 +2,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { createIdentity } from "@vektorapp/identity";
 import { publishAuthorizationChange } from "#acl/events.ts";
+import { fetchApiByUrl } from "#agent/toolkit/api.ts";
 import { gitRoutes } from "#api/gitRoutes.ts";
 import { connectCore } from "#core/client.ts";
 import { setLocalExtensionProvider } from "#extensions/store.ts";
@@ -88,6 +89,7 @@ export function createBunServices(): Services {
     startAgent: startAgentWorker,
 
     fetch: createBunFetch(),
+    fetchApi: fetchApiByUrl,
 
     git: { routes: gitRoutes },
   };

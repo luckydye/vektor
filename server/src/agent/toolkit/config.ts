@@ -3,7 +3,11 @@ import type { SafeFetch } from "#utils/ssrf.ts";
 
 export type AgentSpace = { id: string; name: string; jobToken: string };
 
+export type FetchApi = (url: URL, init?: RequestInit) => Promise<Response>;
+
 export type ApiConfig = {
+  /** How requests to `apiUrl`, Vektor's own API, get there. */
+  fetchApi: FetchApi;
   apiUrl: string;
   spaceId: string;
   jobToken?: string;

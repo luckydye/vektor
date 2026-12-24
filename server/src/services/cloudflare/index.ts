@@ -2,6 +2,7 @@ import { env } from "cloudflare:workers";
 import { createIdentity } from "@vektorapp/identity";
 import { drizzle } from "drizzle-orm/d1";
 import { publishAuthorizationChange } from "#acl/events.ts";
+import type { FetchApi } from "#agent/toolkit/config.ts";
 import { connectCore } from "#core/client.ts";
 import { appLogger } from "#observability/logger.ts";
 import { setAuthorizationChangeHandler } from "#realtime/events.ts";
@@ -22,7 +23,7 @@ function unavailable(what: string): never {
   throw new Error(`${what} is not available on Cloudflare yet`);
 }
 
-export function createCloudflareServices(): Services {
+export function createCloudflareServices(fetchApi: FetchApi): Services {
   const authDb = drizzle(env.DB, { cache: new QueryCache() });
 
   const services: Services = {
@@ -72,6 +73,7 @@ export function createCloudflareServices(): Services {
       },
     },
     startAgent: () => unavailable("The built-in agent"),
+    fetchApi,
     // Workers cannot reach private networks, so a host needs no lookup before it is called.
     fetch: (
       url,

@@ -65,7 +65,6 @@ const ALLOWED: Record<string, { calls: number; why: string }> = {
   },
 
   "src/agent/toolkit/api.ts": { calls: 1, why: "own API by configured apiUrl" },
-  "src/agent/canvas/lineStream.ts": { calls: 1, why: "own API by configured apiUrl" },
   "src/jobs/runtime/capabilities.ts": {
     calls: 2,
     why: "own API for the space and job-token capabilities; the job `fetch` capability uses services.fetch",

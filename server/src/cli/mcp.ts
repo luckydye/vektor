@@ -1,4 +1,5 @@
 import { isToolImage } from "@vektorapp/agent";
+import { fetchApiByUrl } from "#agent/toolkit/api.ts";
 import { assertObject, expectString } from "#agent/toolkit/arguments.ts";
 import type { ToolConfig } from "#agent/toolkit/config.ts";
 import { callTool, listTools } from "#agent/tools/index.ts";
@@ -343,6 +344,7 @@ export async function commandMcp(fetch: SafeFetch, pdf: PdfReader): Promise<void
   const { host, token, spaceId } = await resolveConfig();
   const mcpConfig: ToolConfig = {
     fetch,
+    fetchApi: fetchApiByUrl,
     pdf,
     apiUrl: host,
     spaceId,
