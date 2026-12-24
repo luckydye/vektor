@@ -326,6 +326,23 @@ export function UserPreferencesPanel(props: Props) {
     }
   };
 
+  const loadAssistantVoice = async () => {
+    const spaceId = currentSpace()?.id;
+    if (!spaceId) return;
+
+    setAssistantVoiceError(null);
+    try {
+      const { userPreferences } = await api.space.get(spaceId);
+      if (currentSpace()?.id !== spaceId || isUpdatingAssistantVoice()) return;
+      const stored = userPreferences?.[ASSISTANT_VOICE_PREFERENCE];
+      setAssistantVoice(isAssistantVoiceId(stored) ? stored : DEFAULT_ASSISTANT_VOICE);
+    } catch (error) {
+      setAssistantVoiceError(
+        error instanceof Error ? error.message : t("Failed to load assistant voice"),
+      );
+    }
+  };
+
   const chooseAssistantVoice = async (voice: string) => {
     const spaceId = currentSpace()?.id;
     if (!spaceId || isUpdatingAssistantVoice()) return;
@@ -427,6 +444,7 @@ export function UserPreferencesPanel(props: Props) {
 
     void loadIntegrations();
     void loadNotificationPreference();
+    void loadAssistantVoice();
   });
 
   createEffect(() => {
@@ -441,17 +459,7 @@ export function UserPreferencesPanel(props: Props) {
       () => {
         void loadIntegrations();
         void loadNotificationPreference();
-      },
-      { defer: true },
-    ),
-  );
-
-  createEffect(
-    on(
-      currentSpace,
-      (space) => {
-        const stored = space?.userPreferences?.[ASSISTANT_VOICE_PREFERENCE];
-        setAssistantVoice(isAssistantVoiceId(stored) ? stored : DEFAULT_ASSISTANT_VOICE);
+        void loadAssistantVoice();
       },
       { defer: true },
     ),

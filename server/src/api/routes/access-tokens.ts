@@ -69,11 +69,7 @@ export const POST: ApiRouteHandler = (context) =>
       throw notFoundResponse("Space");
     }
 
-    const permission = await getUserSpaceRole(
-      context.var.services.identity,
-      space,
-      user.id,
-    );
+    const permission = await getUserSpaceRole(context.var.services, space, user.id);
     if (!isPermission(permission)) {
       throw forbiddenResponse("You do not hold a role on this space");
     }

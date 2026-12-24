@@ -17,7 +17,7 @@ API, pages, sign-in, share links, public spaces, live editing, image resizing, P
         ▼                             ▼
  ┌─────────────────────┐ rarely ┌──────────────────┐
  │ SpaceObject         │───────►│ D1               │
- │ one per space:      │  SQL   │ users,           │
+ │ one per space:      │  SQL   │ users, roles,    │
  │ Hono API, pages,    │        │ space index      │
  │ core (wasm), SQLite,│        └──────────────────┘
  │ WebSockets, alarm   │───────► R2, Workers AI, email
@@ -26,7 +26,8 @@ API, pages, sign-in, share links, public spaces, live editing, image resizing, P
 
 - **The app runs inside the `SpaceObject`,** next to its database. Running it in the Worker would make every query a network call.
 - **Requests without a space** (`/spaces`, `/api/v1/users`, cross-space search) run the same app in the Worker, which reaches spaces over RPC.
-- **ACLs stay in each space's database.** Listing and searching across spaces ask every `SpaceObject`, as today's loop does. There is no mirrored membership index.
+- **Who may enter a space is in D1,** on every host: the roles of users and groups, and who is a guest because of a grant inside. Listing spaces asks no `SpaceObject`, and searching asks only those the person can view. Finer grants, tokens, share links and bots stay in the space's database.
+- **A role is written by the space's own object,** so a role taken away stops working there at once. Lists of spaces read D1 directly.
 - **The global database is D1.** The server opens no transactions on it, so Drizzle's D1 driver can take the place of `authDb` as it is.
 
 ### Routing
@@ -43,7 +44,7 @@ A request goes from the Worker straight to its space's object. No shared object 
 
 `services.fetchApi` follows the same rules, so an agent's call to its own space stays inside the object (`routing.ts`).
 
-**D1 stays off the hot path.** It has one primary, so each isolate keeps the space index and user rows it has read for 30 seconds (`queryCache.ts`). Signed in, 20 reads, 20 page views and 20 saves together cost one query. A change made in another isolate, such as a renamed space or a user's groups, can take that long to arrive. If reads still get slow far from the primary, read replicas cost nothing extra but need D1's Sessions API.
+**D1 stays off the hot path.** It has one primary, so each isolate keeps the space index, role and user rows it has read for 30 seconds (`queryCache.ts`). A change made in another isolate, such as a renamed space or a user's groups, can take that long to arrive. If reads still get slow far from the primary, read replicas cost nothing extra but need D1's Sessions API.
 
 ## Work
 
@@ -58,7 +59,7 @@ A request goes from the Worker straight to its space's object. No shared object 
 
 `server/src/services/cloudflare/worker.ts` answers the API and pages, and a cron trigger purges expired spaces. Still to do:
 
-- `initializeDatabases` runs once per isolate, about 15 queries. Make it a step of the deployment.
+- `initializeDatabases` runs once per isolate, about 23 queries. Make it a step of the deployment.
 - `/metrics` and process signals have no counterpart. Logs go to the console.
 
 ### 3. Services

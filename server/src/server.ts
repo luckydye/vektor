@@ -12,7 +12,7 @@ import { createBunServices } from "#services/bun/index.ts";
 import { attachNodeWebSocketServer } from "#services/bun/nodeServer.ts";
 import { attachRealtimeWebSocketServer } from "#services/bun/realtimeServer.ts";
 import { stopSerializationPool } from "#services/bun/serializationPool.ts";
-import { purgeExpiredSpaces } from "#spaces/spaces.ts";
+import { adoptSpace, purgeExpiredSpaces } from "#spaces/spaces.ts";
 import { prepareSpace, startSpace } from "#spaces/startup.ts";
 import { stopAgent } from "./agent/agent.ts";
 import { apiRoutes } from "./api/routes.ts";
@@ -191,6 +191,7 @@ export async function startServer(services: Services): Promise<void> {
 
   const interruptedTurns = new Map<string, string[]>();
   for (const spaceId of await listActiveSpaceIds(services.authDb)) {
+    await adoptSpace(services, spaceId);
     interruptedTurns.set(spaceId, await prepareSpace(spaceId));
   }
 

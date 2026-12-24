@@ -1,4 +1,6 @@
 import type { Database } from "@vektorapp/identity";
+import { Permission } from "#acl/permissions.ts";
+import { grantSpaceRole } from "#acl/spaceRoles.ts";
 import { corePlatform } from "#core/client.ts";
 import { listActiveSpaceIds, listSpaceDatabaseRecords } from "#db/spaceIndex.ts";
 import {
@@ -7,8 +9,8 @@ import {
   registerAvailableSpaceDatabase,
   setSpaceDatabaseAuthToken,
 } from "#services/bun/spaceDatabase.ts";
-import type { Services } from "#services/services.ts";
-import { purgeExpiredSpaces, purgeSpace } from "#spaces/spaces.ts";
+import type { AccessServices, Services } from "#services/services.ts";
+import { adoptSpace, purgeExpiredSpaces, purgeSpace } from "#spaces/spaces.ts";
 
 export async function commandSpaceRegister(
   authDb: Database,
@@ -29,19 +31,32 @@ export async function commandSpaceList(authDb: Database): Promise<void> {
 }
 
 export async function commandSpaceAttach(
-  authDb: Database,
+  services: AccessServices,
   databaseUrl: string,
+  ownerEmail: string,
   authToken?: string,
 ): Promise<void> {
-  const space = await attachExistingSpaceDatabase(authDb, databaseUrl, authToken);
+  const [userId] = await services.identity.users.idsByEmail([ownerEmail]);
+  if (!userId) throw new Error(`No user found with email "${ownerEmail}"`);
+
+  const space = await attachExistingSpaceDatabase(
+    services.authDb,
+    databaseUrl,
+    authToken,
+  );
+  await adoptSpace(services, space.spaceId);
+  await grantSpaceRole(services.authDb, space.spaceId, { userId }, Permission.OWNER, {});
   process.stdout.write(`${space.spaceId}\t${space.slug}\t${space.name}\n`);
 }
 
 export async function commandSpaceEnable(
-  authDb: Database,
+  services: AccessServices,
   databaseId: string,
 ): Promise<void> {
-  const database = await enableSpaceDatabase(authDb, databaseId);
+  const database = await enableSpaceDatabase(services.authDb, databaseId);
+  if (database.status === "active" && database.spaceId) {
+    await adoptSpace(services, database.spaceId);
+  }
   process.stdout.write(`${database.id}\t${database.status}\t${database.location}\n`);
 }
 

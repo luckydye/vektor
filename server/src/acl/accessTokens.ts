@@ -1,9 +1,9 @@
-import type { Identity } from "@vektorapp/identity";
 import { resolveIdentity } from "#acl/identity.ts";
 import { Permission, ResourceType } from "#acl/permissions.ts";
 import { hasPermission } from "#acl/store.ts";
 import { invoke } from "#core/client.ts";
 import type { AccessTokenSummary, CredentialRow, TokenResource } from "#core/types.ts";
+import type { AccessServices } from "#services/services.ts";
 
 export const MAX_ACCESS_TOKEN_EXPIRY_DAYS = 3650;
 
@@ -57,7 +57,7 @@ export async function listTokenResources(
 }
 
 export async function validateAccessToken(
-  identity: Identity,
+  services: AccessServices,
   spaceId: string,
   token: string,
 ): Promise<ValidateTokenResult | null> {
@@ -67,13 +67,13 @@ export async function validateAccessToken(
   if (!createdBy) throw new Error("Validated access token has no issuer");
 
   const creatorStillBelongsToSpace = await hasPermission(
-    identity,
+    services,
     spaceId,
     ResourceType.SPACE,
     spaceId,
     createdBy,
     Permission.VIEWER,
-    (await resolveIdentity(identity, createdBy)).groups,
+    (await resolveIdentity(services.identity, createdBy)).groups,
   );
   if (!creatorStillBelongsToSpace) {
     await revokeAccessToken(spaceId, result.tokenId);

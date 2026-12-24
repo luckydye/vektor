@@ -1,4 +1,3 @@
-import type { Identity } from "@vektorapp/identity";
 import {
   authenticateJobTokenOrSpaceRole,
   authenticateSpaceAccess,
@@ -20,9 +19,10 @@ import { withBodySource } from "#core/streams.ts";
 import { blobs } from "#files/blobs.ts";
 import type { StoredUpload } from "#files/storage.ts";
 import { appLogger } from "#observability/logger.ts";
+import type { AccessServices } from "#services/services.ts";
 
 async function filterAccessibleFiles<T extends { documentId: string | null }>(
-  identity: Identity,
+  services: AccessServices,
   spaceId: string,
   files: T[],
   viewer: AclViewer | null,
@@ -37,7 +37,7 @@ async function filterAccessibleFiles<T extends { documentId: string | null }>(
     ),
   ];
   const readableParentIds = await filterReadableResources(
-    identity,
+    services,
     spaceId,
     ResourceType.DOCUMENT,
     parentIds,
@@ -87,7 +87,7 @@ export const GET: ApiRouteHandler = (context) =>
         paths: files.map((f) => f.key),
       });
       const visible = await filterAccessibleFiles(
-        context.var.services.identity,
+        context.var.services,
         spaceId,
         files.map((f) => {
           const entry = index[f.key];

@@ -253,6 +253,7 @@ export async function attachExistingSpaceDatabase(
         location: sanitizedUrl,
         status: "claimed",
         spaceId: metadata.id,
+        preferences: null,
         ...tokenColumns,
         updatedAt: new Date(),
       })
@@ -372,6 +373,7 @@ export async function enableSpaceDatabase(
         name: null,
         slug: null,
         createdBy: null,
+        preferences: null,
         createdAt: new Date(),
         updatedAt: new Date(),
       })
@@ -501,6 +503,7 @@ async function recycleSpaceDatabase(authDb: Database, recordId: string): Promise
       name: null,
       slug: null,
       createdBy: null,
+      preferences: null,
       deletedAt: null,
       createdAt: now,
       updatedAt: now,

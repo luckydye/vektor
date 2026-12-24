@@ -60,7 +60,7 @@ export const GET: ApiRouteHandler = (context) =>
         access.resourceScope ??
         (userId?.startsWith("token_")
           ? await listAccessibleResources(
-              context.var.services.identity,
+              context.var.services,
               spaceId,
               await resolveIdentity(context.var.services.identity, userId),
               ResourceType.DOCUMENT,

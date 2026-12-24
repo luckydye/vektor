@@ -44,7 +44,7 @@ export const GET: ApiRouteHandler = (context) =>
       const spaceId = requireSpaceQuery(context);
       if (!(await isActiveSpace(context.var.services.authDb, spaceId)))
         return jsonResponse([]);
-      if (!(await validateAccessToken(context.var.services.identity, spaceId, rawToken)))
+      if (!(await validateAccessToken(context.var.services, spaceId, rawToken)))
         return jsonResponse([]);
       const space = await getSpace(context.var.services, spaceId);
       return jsonResponse(space ? [space] : []);
@@ -109,7 +109,7 @@ export const POST: ApiRouteHandler = (context) =>
       return createdResponse({
         space: {
           ...space,
-          userRole: await getUserSpaceRole(context.var.services.identity, space, user.id),
+          userRole: await getUserSpaceRole(context.var.services, space, user.id),
           userPreferences,
         },
       });

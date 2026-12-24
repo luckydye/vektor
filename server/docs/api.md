@@ -607,7 +607,9 @@ curl -sS -b "$COOKIE" "$VEKTOR/users/suggestions?q=grace"
   token is checked in that space only; returns that space, or `[]`; else if a session exists, returns all spaces the user belongs
   to (`listUserSpaces`) — every space on the instance, as `owner`, for a member of
   `VEKTOR_ADMIN_GROUPS`; else returns spaces with `public` viewer access.
-- **Returns**: `200` array of space objects.
+- **Returns**: `200` array of space objects. `userRole` is missing where the caller holds
+  only grants inside the space. `userPreferences` are left out: they come with
+  `GET /spaces/:spaceId`.
 
 ```bash
 curl -sS -H "Authorization: Bearer $TOKEN" "$VEKTOR/spaces?space=$SPACE"

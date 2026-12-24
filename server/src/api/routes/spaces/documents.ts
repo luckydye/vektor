@@ -133,7 +133,7 @@ export const GET: ApiRouteHandler = (context) =>
       : [];
 
     const readable = await readableDocumentIds(
-      context.var.services.identity,
+      context.var.services,
       spaceId,
       viewer,
       archived ? Permission.EDITOR : Permission.VIEWER,

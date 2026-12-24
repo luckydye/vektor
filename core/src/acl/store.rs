@@ -286,6 +286,37 @@ pub(crate) async fn grant_permission(
     })
 }
 
+/// Records who holds which role on the space, or that they lost it when `permission` is missing.
+pub(crate) async fn log_space_role(
+    s: &SpaceStore,
+    grantee: &AclGrantee,
+    permission: Option<&str>,
+    previous: Option<&str>,
+) -> Result<()> {
+    log_acl_change(
+        s,
+        &AclChangeLog {
+            event: if permission.is_some() { AclEvent::Grant } else { AclEvent::Revoke },
+            resource_type: resource::SPACE.to_owned(),
+            resource_id: s.space_id.clone(),
+            user_id: grantee.user_str().map(str::to_owned),
+            group_id: grantee.group_str().map(str::to_owned),
+            permission: permission.map(str::to_owned),
+            previous_permission: previous.map(str::to_owned),
+            kind: None,
+            target_name: grantee.target_name.clone(),
+        },
+    )
+    .await
+}
+
+/// Deprecated: removes the roles that spaces held before the auth database did.
+pub(crate) async fn drop_space_roles(s: &SpaceStore) -> Result<()> {
+    s.db.execute("DELETE FROM acl WHERE resource_type = 'space' AND kind IS NULL", crate::params![])
+        .await?;
+    Ok(())
+}
+
 pub(crate) async fn revoke_all_user_grants(
     s: &SpaceStore,
     user_id: &str,
@@ -692,7 +723,7 @@ pub(crate) async fn get_resource_scoped_grantees(
     let rows = s
         .db
         .query_all(
-            "SELECT DISTINCT user_id, group_id FROM acl WHERE resource_type IN ('document', 'document_tree', 'category')",
+            "SELECT DISTINCT user_id, group_id FROM acl WHERE resource_type IN ('document', 'document_tree', 'category') AND kind IS NULL",
             crate::params![],
             |r| Ok((r.opt_string(0)?, r.opt_string(1)?)),
         )
@@ -745,11 +776,10 @@ pub(crate) async fn list_document_access(
             &format!(
                 "SELECT {} FROM acl WHERE (resource_type = 'document' AND resource_id = ?) \
                  OR (resource_type = 'document_tree' AND resource_id IN ({LISTED})) \
-                 OR (resource_type = 'space' AND resource_id = ?) \
                  OR (resource_type = 'category' AND resource_id IN ({LISTED}))",
                 AclRow::COLUMNS
             ),
-            crate::params![document_id, json_list(&tree_ids), s.space_id.as_str(), json_list(&category_ids)],
+            crate::params![document_id, json_list(&tree_ids), json_list(&category_ids)],
             AclRow::from_row,
         )
         .await?;

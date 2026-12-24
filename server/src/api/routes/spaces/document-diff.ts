@@ -70,9 +70,7 @@ export const GET: ApiRouteHandler = (context) =>
       Permission.VIEWER,
     );
 
-    await verifyRevisionAccess(context.var.services.identity, spaceId, id, aclUserId, [
-      rev,
-    ]);
+    await verifyRevisionAccess(context.var.services, spaceId, id, aclUserId, [rev]);
 
     const revisionContent = await getRevision(rev, spaceId, id);
     const document = await invoke(spaceId, "documents.get", { id });
@@ -83,7 +81,7 @@ export const GET: ApiRouteHandler = (context) =>
     if (!compareBaseRev) {
       throw badRequestResponse("Document has no comparable base revision");
     }
-    await verifyRevisionAccess(context.var.services.identity, spaceId, id, aclUserId, [
+    await verifyRevisionAccess(context.var.services, spaceId, id, aclUserId, [
       compareBaseRev,
     ]);
 

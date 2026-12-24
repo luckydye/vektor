@@ -134,7 +134,7 @@ export const POST: ApiRouteHandler = (context) =>
     }
 
     const cap = await issuerRole(
-      context.var.services.identity,
+      context.var.services,
       spaceId,
       await resolveIdentity(context.var.services.identity, user.id),
       grant.resourceType,

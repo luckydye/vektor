@@ -1,5 +1,5 @@
-import type { Identity } from "@vektorapp/identity";
 import { resolveGranteeName } from "#acl/directory.ts";
+import { InvalidAclRequestError } from "#acl/errors.ts";
 import { resolveIdentity } from "#acl/identity.ts";
 import {
   highestPermission,
@@ -9,9 +9,17 @@ import {
   permissionLevel,
   ResourceType,
 } from "#acl/permissions.ts";
+import {
+  grantSpaceRole,
+  listSpaceRoles,
+  revokeSpaceRole,
+  rolesHeldBy,
+  syncSpaceGuests,
+} from "#acl/spaceRoles.ts";
 import { listUserPermissions } from "#acl/store.ts";
-import { type CoreTxInvoke, coreTx } from "#core/client.ts";
-import type { AclEntry } from "#core/types.ts";
+import { type CoreTxInvoke, coreTx, invoke } from "#core/client.ts";
+import type { AclEntry, AclGrantee } from "#core/types.ts";
+import type { AccessServices } from "#services/services.ts";
 
 type AclTx = CoreTxInvoke;
 
@@ -100,50 +108,44 @@ async function requiredRoleForRoleWrite(
   return Permission.EDITOR;
 }
 
-async function removesLastOwner(
-  tx: AclTx,
-  spaceId: string,
-  resourceType: ResourceType,
-  resourceId: string,
-  grantee: RoleGrantee,
-  resultingRole: Permission | undefined,
-): Promise<boolean> {
-  if (
-    resourceType !== ResourceType.SPACE ||
-    resourceId !== spaceId ||
-    resultingRole === Permission.OWNER
-  ) {
-    return false;
-  }
-
-  const ownerEntries = (
-    await tx("access.list", {
-      resourceType: ResourceType.SPACE,
-      resourceId: spaceId,
-    })
-  ).filter((entry) => entry.permission === Permission.OWNER && !entry.kind);
-  const targetsOwner = (entry: (typeof ownerEntries)[number]) => {
-    if (resultingRole === undefined) {
-      return (
-        (grantee.userId === undefined || entry.userId === grantee.userId) &&
-        (grantee.groupId === undefined || entry.groupId === grantee.groupId)
-      );
-    }
-    if (grantee.userId !== undefined) {
-      return entry.userId === grantee.userId && entry.groupId === undefined;
-    }
-    return entry.groupId === grantee.groupId && entry.userId === undefined;
-  };
-
-  return ownerEntries.some(targetsOwner) && ownerEntries.every(targetsOwner);
-}
-
 export async function writeRolePermission(
-  identity: Identity,
+  services: AccessServices,
   write: RoleWrite,
 ): Promise<RoleWriteResult> {
-  const targetName = await resolveGranteeName(identity, write.grantee.userId);
+  const targetName = await resolveGranteeName(services.identity, write.grantee.userId);
+  const grantee = { ...write.grantee, targetName };
 
+  if (write.resourceType === ResourceType.SPACE) {
+    return writeSpaceRole(services, write, grantee);
+  }
+
+  const result = await writeResourceRole(write, grantee);
+  if (result.outcome !== "needs-owner") {
+    await syncSpaceGuests(services.authDb, write.spaceId);
+  }
+  return result;
+}
+
+async function writeSpaceRole(
+  { authDb }: AccessServices,
+  { spaceId, resourceId, role, actorUserId, actorIsOwner }: RoleWrite,
+  grantee: AclGrantee,
+): Promise<RoleWriteResult> {
+  if (resourceId !== spaceId) {
+    throw new InvalidAclRequestError("A space role can only be written on its own space");
+  }
+  if (!actorIsOwner) return { outcome: "needs-owner" };
+
+  const actor = { userId: actorUserId };
+  return role
+    ? grantSpaceRole(authDb, spaceId, grantee, role, actor)
+    : revokeSpaceRole(authDb, spaceId, grantee, actor);
+}
+
+async function writeResourceRole(
+  write: RoleWrite,
+  grantee: AclGrantee,
+): Promise<RoleWriteResult> {
   return coreTx<RoleWriteResult>(
     write.spaceId,
     { userId: write.actorUserId },
@@ -159,20 +161,6 @@ export async function writeRolePermission(
         return { outcome: "needs-owner" };
       }
 
-      if (
-        await removesLastOwner(
-          tx,
-          write.spaceId,
-          write.resourceType,
-          write.resourceId,
-          write.grantee,
-          write.role,
-        )
-      ) {
-        return { outcome: "last-owner" };
-      }
-
-      const grantee = { ...write.grantee, targetName };
       if (write.role) {
         const entry = await tx("acl.grant", {
           resourceType: write.resourceType,
@@ -200,25 +188,23 @@ type LeaveSpaceResult =
   | { outcome: "not-a-member" };
 
 export async function leaveSpace(
-  identity: Identity,
+  { authDb, identity }: AccessServices,
   spaceId: string,
   userId: string,
 ): Promise<LeaveSpaceResult> {
   const caller = await resolveIdentity(identity, userId);
   const targetName = await resolveGranteeName(identity, userId);
-  const grants = (await listUserPermissions(spaceId, userId, caller.groups)).filter(
-    (entry) => entry.resourceType !== ResourceType.FEATURE,
-  );
+  const roles = rolesHeldBy(await listSpaceRoles(authDb, spaceId), userId, caller.groups);
+  if (highestPermission(roles.map((role) => role.permission)) === Permission.OWNER) {
+    return { outcome: "owner" };
+  }
 
-  const spaceRole = highestPermission(
-    grants
-      .filter(
-        (entry) =>
-          entry.resourceType === ResourceType.SPACE && entry.resourceId === spaceId,
-      )
-      .map((entry) => entry.permission),
-  );
-  if (spaceRole === Permission.OWNER) return { outcome: "owner" };
+  const grants = [
+    ...roles,
+    ...(await listUserPermissions(spaceId, userId, caller.groups)).filter(
+      (entry) => entry.resourceType !== ResourceType.FEATURE,
+    ),
+  ];
 
   if (grants.some((entry) => entry.groupId && entry.groupId !== PUBLIC_GROUP)) {
     return { outcome: "group-member" };
@@ -228,8 +214,9 @@ export async function leaveSpace(
     return { outcome: "not-a-member" };
   }
 
-  await coreTx(spaceId, { userId }, async (tx) => {
-    await tx("acl.revokeAllUserGrants", { userId, targetName });
-  });
+  const left = await revokeSpaceRole(authDb, spaceId, { userId, targetName }, { userId });
+  if (left.outcome === "last-owner") return { outcome: "owner" };
+  await invoke(spaceId, "acl.revokeAllUserGrants", { userId, targetName }, { userId });
+  await syncSpaceGuests(authDb, spaceId);
   return { outcome: "left" };
 }

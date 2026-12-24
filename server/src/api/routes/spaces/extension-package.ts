@@ -35,7 +35,7 @@ export const GET: ApiRouteHandler = (context) =>
     );
     if (auth.type === "user") {
       await verifyFeatureAccess(
-        context.var.services.identity,
+        context.var.services,
         spaceId,
         Feature.MANAGE_EXTENSIONS,
         auth.user.id,

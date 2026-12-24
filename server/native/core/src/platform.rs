@@ -308,7 +308,6 @@ impl CorePlatform {
         slug: String,
         location: String,
         actor: String,
-        grants: Option<String>,
         preferences: Option<String>,
     ) -> Result<String> {
         let location = location_from(&location)?;
@@ -317,7 +316,6 @@ impl CorePlatform {
             name: &name,
             slug: &slug,
             actor: &actor,
-            grants: grants.as_deref(),
             preferences: preferences.as_deref(),
         };
         calls::create_space(&self.inner, &location, new).await.map_err(napi_err)

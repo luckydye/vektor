@@ -76,7 +76,7 @@ export const PATCH: ApiRouteHandler = (context) =>
     const extensionId = requireParam(context.var.params, "extensionId");
 
     await verifyFeatureAccess(
-      context.var.services.identity,
+      context.var.services,
       spaceId,
       Feature.MANAGE_EXTENSIONS,
       user.id,
@@ -111,7 +111,7 @@ export const DELETE: ApiRouteHandler = (context) =>
     const extensionId = requireParam(context.var.params, "extensionId");
 
     await verifyFeatureAccess(
-      context.var.services.identity,
+      context.var.services,
       spaceId,
       Feature.MANAGE_EXTENSIONS,
       user.id,

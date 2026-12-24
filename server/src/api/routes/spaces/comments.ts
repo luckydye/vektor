@@ -129,7 +129,7 @@ export const POST: ApiRouteHandler = (context) =>
     );
 
     await verifyFeatureAccess(
-      context.var.services.identity,
+      context.var.services,
       spaceId,
       Feature.COMMENT,
       user.id,
@@ -298,7 +298,7 @@ export const PATCH: ApiRouteHandler = (context) =>
       Permission.VIEWER,
     );
     await verifyFeatureAccess(
-      context.var.services.identity,
+      context.var.services,
       spaceId,
       Feature.COMMENT,
       user.id,
@@ -396,7 +396,7 @@ export const DELETE: ApiRouteHandler = (context) =>
       Permission.VIEWER,
     );
     await verifyFeatureAccess(
-      context.var.services.identity,
+      context.var.services,
       spaceId,
       Feature.COMMENT,
       user.id,

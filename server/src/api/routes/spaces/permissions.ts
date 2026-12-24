@@ -61,8 +61,8 @@ export const GET: ApiRouteHandler = (context) =>
 
     if (typeFilter === "all" || typeFilter === "role") {
       const rolePermissions = allResources
-        ? await listAllRolePermissions(spaceId)
-        : await listPermissions(spaceId, resourceType, resourceId);
+        ? await listAllRolePermissions(context.var.services, spaceId)
+        : await listPermissions(context.var.services, spaceId, resourceType, resourceId);
       permissions.push(
         ...rolePermissions.map((p) => ({
           type: "role" as const,
@@ -193,7 +193,7 @@ export const POST: ApiRouteHandler = (context) =>
         throw badRequestResponse("owner can only be granted on the space itself");
       }
 
-      const result = await writeRolePermission(context.var.services.identity, {
+      const result = await writeRolePermission(context.var.services, {
         spaceId,
         resourceType: targetResourceType,
         resourceId: targetResourceId,

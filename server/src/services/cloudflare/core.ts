@@ -123,9 +123,8 @@ const platform = {
     slug: string,
     _location: string,
     actor: string,
-    grants?: string,
     preferences?: string,
-  ) => env.SPACES.getByName(spaceId).createSpace(name, slug, actor, grants, preferences),
+  ) => env.SPACES.getByName(spaceId).createSpace(name, slug, actor, preferences),
 
   embedQuery: async (query: string) =>
     (await currentCore().platform.embedQuery(query)) ?? null,

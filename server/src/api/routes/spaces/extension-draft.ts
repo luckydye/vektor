@@ -28,7 +28,7 @@ async function authorizeApply(context: ApiContext) {
   const spaceId = requireParam(context.var.params, "spaceId");
   const extensionId = requireParam(context.var.params, "extensionId");
   await verifyFeatureAccess(
-    context.var.services.identity,
+    context.var.services,
     spaceId,
     Feature.MANAGE_EXTENSIONS,
     user.id,
@@ -65,7 +65,7 @@ export const GET: ApiRouteHandler = (context) =>
     const bundle = draft && readAppBundle(draft);
     if (!bundle) return notFoundResponse("Draft");
     const canApply = await hasFeature(
-      services.identity,
+      services,
       spaceId,
       Feature.MANAGE_EXTENSIONS,
       await toIdentity(services.identity, user.id),

@@ -4,7 +4,7 @@ use std::future::Future;
 use serde_json::{Map, Value};
 
 use crate::acl::actor::Actor;
-use crate::acl::{access_tokens as tokens, directory, share_links as links, store as acl};
+use crate::acl::{access_tokens as tokens, share_links as links, store as acl};
 use crate::ai::{chat_sessions as chats, usage};
 use crate::blob::ByteStream;
 use crate::canvas::{migrate, snapshot, store as canvases};
@@ -289,12 +289,15 @@ facade! {
         /// Resource id and permission of every live grant on a resource type.
         levels(resource_type: &str, user_id: &str, groups: &[String]) -> Vec<(String, String)> = acl::list_grant_levels;
         of_user(user_id: &str, groups: &[String], resource_type: Option<&str>) -> Vec<acl::AclEntry> = acl::list_user_permissions;
-        /// Everyone with access to a document, directly or through its tree, category or space.
+        /// Everyone with access to a document, directly or through its tree or category.
         document(document_id: &str) -> Vec<acl::DocumentAccessEntry> = acl::list_document_access;
         /// Any live grant on a single document, tree or category.
         resource_scoped_grant(user_id: &str, groups: &[String]) -> Option<(String, String)> = acl::find_resource_scoped_grant;
         resource_scoped_grantees() -> (HashSet<String>, HashSet<String>) = acl::get_resource_scoped_grantees;
-        space_grantees() -> directory::SpaceGrantees = directory::space_grantees;
+        /// Records a change to a role on the whole space. Those are kept by the caller, not here.
+        log_space_role(grantee: &acl::AclGrantee, permission: Option<&str>, previous: Option<&str>) -> () = acl::log_space_role;
+        /// Deprecated: only databases from before the caller kept the roles hold any.
+        drop_space_roles() -> () = acl::drop_space_roles;
         features() -> Vec<acl::AclEntry> = acl::list_feature_permissions;
         feature_grants(feature: &str, user_id: &str, groups: &[String]) -> acl::FeatureGrants = acl::list_live_feature_grants;
         tokens() -> Vec<tokens::AccessTokenSummary> = tokens::list_access_tokens;

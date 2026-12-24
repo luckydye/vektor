@@ -275,6 +275,8 @@ export const coreMethods = {
   "acl.documentDescendantIds": method<{ rootIds: string[] }, string[]>(),
   "acl.documentIdsForCategoryRoots": method<{ categoryIds: string[] }, string[]>(),
   "acl.documentParentMap": method<NoArgs, Record<string, string | null>>(),
+  /** @deprecated Only databases from before `space_role` hold any. */
+  "acl.dropSpaceRoles": method<NoArgs, null>(),
   "acl.findResourceScopedGrant": method<Principal, Resource | null>(),
   "acl.getResourceScopedGrantees": method<NoArgs, Grantees>(),
   "acl.grant": method<Resource & AclGrantee & { permission: string }, AclEntry>(aclEntry),
@@ -299,11 +301,14 @@ export const coreMethods = {
   "acl.listUserPermissions": method<Principal & { resourceType?: string }, AclEntry[]>(
     each(aclEntry),
   ),
+  "acl.logSpaceRole": method<
+    AclGrantee & { permission?: string; previousPermission?: string },
+    null
+  >(),
   "acl.revoke": method<Resource & AclGrantee, boolean>(),
   "acl.revokeAllUserGrants": method<{ userId: string; targetName?: string }, AclEntry[]>(
     each(aclEntry),
   ),
-  "acl.spaceGrantees": method<NoArgs, Grantees>(),
   "acl.tokenIssuerId": method<{ principalId: string }, string | null>(),
 
   "ai.reserveTokens": method<{ inputTokens: number }, { id: number }>(),

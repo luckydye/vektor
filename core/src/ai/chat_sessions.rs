@@ -506,19 +506,6 @@ pub(crate) async fn create_chat_session(s: &SpaceStore, session: NewChatSession)
             .ok_or_else(|| Error::other("Failed to create chat session"))?;
 
         if session.visibility == ChatVisibility::Space && session.parent_session_id.is_none() {
-            tx.db
-                .execute(
-                    "INSERT OR IGNORE INTO chat_read_state (user_id, session_id, last_read_seq, updated_at) \
-                     SELECT DISTINCT user_id, ?, 0, ? FROM acl WHERE resource_type = 'space' AND resource_id = ? AND user_id IS NOT NULL AND revoked_at IS NULL AND coalesce(kind, '') NOT IN ('bot', 'token', 'link')",
-                    params![created.id.clone(), now, space_id.clone()],
-                )
-                .await?;
-            tx.db
-                .execute(
-                    "INSERT OR IGNORE INTO chat_read_state (user_id, session_id, last_read_seq, updated_at) VALUES (?, ?, 0, ?)",
-                    params![created.created_by.clone(), created.id.clone(), now],
-                )
-                .await?;
             let principal = bot_principal(&created.id);
             tx.db
                 .execute(

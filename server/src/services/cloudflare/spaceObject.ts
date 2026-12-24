@@ -139,12 +139,11 @@ export class SpaceObject extends DurableObject {
     name: string,
     slug: string,
     actor: string,
-    grants?: string,
     preferences?: string,
   ): Promise<string> {
     if (this.holdsSpace()) throw new Error(`Space ${this.spaceId} already exists`);
     const { platform } = this.core;
-    return platform.createSpace(this.spaceId, name, slug, actor, grants, preferences);
+    return platform.createSpace(this.spaceId, name, slug, actor, preferences);
   }
 
   async openSpace(actor?: string) {
