@@ -2,7 +2,7 @@
 
 The plan for running Vektor as a Cloudflare Worker with one Durable Object per space, with sign-in through Cloudflare Access. The self-hosted `vektor` binary stays a first-class target. Cloudflare instances start empty; existing instances are not migrated.
 
-API, pages, sign-in, share links and public spaces answer from `workerd`, with the core as WebAssembly in the space's object, D1 and R2. `task dev:worker` starts it. It has not been deployed yet, and live editing does not work until realtime is built.
+API, pages, sign-in, share links, public spaces and live editing work on `workerd`, with the core as WebAssembly in the space's object, D1 and R2. `task dev:worker` starts it. It has not been deployed yet.
 
 ## Shape
 
@@ -41,7 +41,7 @@ A request goes from the Worker straight to its space's object. No shared object 
 | `/api/v1/access-tokens` | `?space=` |
 | `/api/v1/auth/cli` and its token exchange | none needed; the login is kept in D1 |
 
-The routes for `/events`, sockets and `?space=` are not built yet; requests for them are answered by the Worker, which holds no space.
+`?space=` is not read yet, so those requests are answered by the Worker, which holds no space.
 
 **D1 stays off the hot path.** It has one primary, so each isolate keeps the space index and user rows it has read for 30 seconds (`queryCache.ts`). Signed in, 20 reads, 20 page views and 20 saves together cost one query. A change made in another isolate, such as a renamed space or a user's groups, can take that long to arrive. If reads still get slow far from the primary, read replicas cost nothing extra but need D1's Sessions API.
 
@@ -58,7 +58,7 @@ The routes for `/events`, sockets and `?space=` are not built yet; requests for 
 
 `server/src/services/cloudflare/worker.ts` answers the API and pages, and a cron trigger purges expired spaces. Still to do:
 
-- `/events/[spaceId]`, node and screen sockets, and `/api/v1/access-tokens?space=` in the routing.
+- `/api/v1/access-tokens?space=` in the routing.
 - `initializeDatabases` runs once per isolate, about 15 queries. Make it a step of the deployment.
 - `/metrics` and process signals have no counterpart. Logs go to the console.
 
@@ -97,12 +97,16 @@ To check with a real Access application:
 
 ### 5. Realtime
 
-`SpaceSync` already groups live state by space, and `acceptRealtimeConnection` takes any socket with `send` and `close`.
+Documents, canvases, presence and change events work over `/events/[spaceId]`, served by the space's object. Still to do:
 
-- Replace `realtimeServer.ts` and `nodeServer.ts` with `WebSocketPair`.
-- `acl/events.ts` reaches listeners in one process, which is enough for changes to a space. A change to a user's groups reaches other spaces with the next ping, which rechecks access: within 25 seconds.
-- Rooms are written within about 5 seconds of an edit. A deploy or eviction can drop what came after; clients then resync. Test this case.
+- Node and screen sockets (`nodeServer.ts`). They already reach the object; they belong to the runners' step.
+- After a restart the server rebuilds a document with a new history, and an open editor is mounted again. Edits already made are kept, but keys pressed in that moment are lost. The Bun server does the same, but here every deploy restarts every object. Storing the Yjs state would avoid it.
+
+To know:
+
+- A change to a user's groups reaches open connections with their next ping, within 25 seconds, plus up to 30 for the cached user row.
 - No hibernation at first. A space with an open tab is then billed all the time, about 330,000 GB-s a month. The paid plan includes 400,000; beyond that it is about $4 per space and month.
+- Workers runs a stream's `pull` outside the request's async context. Code in one that needs the core binds the context first, as `canvasStore.ts` does.
 
 ### 6. Agent
 
@@ -141,7 +145,7 @@ Each step ends when the server specs named for it pass against the Worker. `VEKT
 
 1. **Proof.** Written, and tried by hand: spaces, documents, search across spaces, uploads, transactions, 200 parallel writes and a restart. While a transaction is open, other requests to the object wait for it. Spec: `document-types-api`.
 2. **Many spaces, signed in.** Written, and tried by hand. Left: the first real deployment, with a real Access application. Specs: `acl`, `frontend-acl`, `route-access-matrix`.
-3. **Editing together.** Realtime, and a test that alarms do a space's work; they are set, but nothing has checked what they run.
+3. **Editing together.** Written, and tried by hand: two browsers on a document and on a canvas, restarts in between, access taken away while connected, 100 connections, and an alarm doing a space's work. Spec: `realtime-websocket`, the parts that go over a socket.
 4. **Files and search.** Uploads in R2, embeddings, email.
 5. **Runners.** Jobs, workflows and agents on runners. Specs: `job-runners`, `workflow`.
 6. **The built-in agent.** Specs: `chat-restart-resume`, `bot-channels`.
