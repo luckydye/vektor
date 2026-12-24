@@ -1,6 +1,8 @@
 import * as authSchema from "@vektorapp/identity/schema";
 import { sql } from "drizzle-orm";
+import { getTableConfig } from "drizzle-orm/sqlite-core";
 import { cliLogin } from "#db/schema/cliLogin.ts";
+import { spaceGuest, spaceRole } from "#db/schema/spaceAccess.ts";
 import { spaceIndex } from "#db/schema/spaceIndex.ts";
 import type { Database } from "./connection.ts";
 import { exec } from "./query.ts";
@@ -33,6 +35,7 @@ async function prepareSpaceIndex(authDb: Database) {
   await addColumnIfMissing(authDb, spaceIndex.authTokenIv);
   await addColumnIfMissing(authDb, spaceIndex.authTokenAuthTag);
   await addColumnIfMissing(authDb, spaceIndex.deletedAt);
+  await addColumnIfMissing(authDb, spaceIndex.preferences);
   await exec(
     authDb,
     sql.raw(
@@ -45,8 +48,22 @@ async function prepareSpaceIndex(authDb: Database) {
   );
 }
 
+async function prepareSpaceAccess(authDb: Database) {
+  for (const table of [spaceRole, spaceGuest]) {
+    await exec(authDb, sql.raw(generateCreateTableSQL(table)));
+    const { name } = getTableConfig(table);
+    await exec(
+      authDb,
+      sql.raw(
+        `CREATE INDEX IF NOT EXISTS ${name}_grantee ON ${name} (grantee_type, grantee_id)`,
+      ),
+    );
+  }
+}
+
 export async function prepareAuthDb(authDb: Database) {
   await prepareIdentityTables(authDb);
   await prepareSpaceIndex(authDb);
+  await prepareSpaceAccess(authDb);
   await exec(authDb, sql.raw(generateCreateTableSQL(cliLogin)));
 }

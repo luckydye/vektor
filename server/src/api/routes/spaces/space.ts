@@ -60,7 +60,7 @@ export const GET: ApiRouteHandler = (context) =>
     if (!space) return jsonResponse(space);
     return jsonResponse({
       ...space,
-      userRole: await getUserSpaceRole(context.var.services.identity, space, user.id),
+      userRole: await getUserSpaceRole(context.var.services, space, user.id),
       userPreferences: await invoke(spaceId, "preferences.user", { userId: user.id }),
     });
   }, "Failed to get space");
@@ -150,7 +150,7 @@ export const PATCH: ApiRouteHandler = (context) =>
 
       return jsonResponse({
         ...updated,
-        userRole: await getUserSpaceRole(context.var.services.identity, updated, user.id),
+        userRole: await getUserSpaceRole(context.var.services, updated, user.id),
         userPreferences: await invoke(spaceId, "preferences.user", { userId: user.id }),
       });
     },

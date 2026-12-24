@@ -14,6 +14,16 @@ VEKTOR_DATABASE_URL='file:./data/auth.db' vektor serve
 VEKTOR_DATABASE_URL='libsql://auth.example.com?authToken=TOKEN' vektor serve
 ```
 
+The auth database also says who may enter a space: `space_role` holds the roles of
+users and groups, and `space_guest` names who holds a grant only on something inside,
+so that the space is listed for them. Grants on documents, categories, extensions and
+features, access tokens, share links and bots are in the space's own database. A space
+database copied without the auth database has no members.
+
+A space database from before `space_role` still holds its roles. The server moves them
+into the auth database when it starts, once; an older version of Vektor does not find
+them there.
+
 The auth database contains one `space_index` table. Each row represents a space
 database and gains its space metadata when it is claimed; there is no separate
 database-pool table. In local mode Vektor reconciles existing
@@ -112,11 +122,14 @@ be enabled.
 
 To attach a space database that already contains Vektor data (for example one
 created by importing an existing `data/spaces/<space-id>.db`), use `attach`
-instead. Vektor reads its `space_metadata` and preserves the existing space ID:
+instead. Vektor reads its `space_metadata` and preserves the existing space ID. The
+database does not say who its members are, so `--owner` names, by email, a user of this
+instance who becomes an owner:
 
 ```sh
 VEKTOR_DATABASE_URL='libsql://auth.example.com?authToken=TOKEN' \
-  vektor space attach 'libsql://imported-space.example.com' --token 'IMPORTED_TOKEN'
+  vektor space attach 'libsql://imported-space.example.com' \
+  --owner 'ann@example.com' --token 'IMPORTED_TOKEN'
 ```
 
 `attach` requires `--token` (or a token in the URL) for the same reason.

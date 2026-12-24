@@ -3,6 +3,9 @@ import { GROUP_NAME_PATTERN, PUBLIC_GROUP } from "./groups.ts";
 import { user } from "./schema.ts";
 import type { Database, UserAccount, UserDirectory } from "./types.ts";
 
+/** D1 takes 100 parameters in a statement, and each group is one. */
+const GROUPS_PER_QUERY = 50;
+
 function parseGroups(stored: string | null): string[] {
   if (!stored) return [];
   try {
@@ -64,13 +67,18 @@ export function createUserDirectory(db: () => Database): UserDirectory {
 
     async inGroups(groupIds) {
       if (groupIds.length === 0) return [];
-      const rows = await db()
-        .select()
-        .from(user)
-        .where(or(...groupIds.map((groupId) => like(user.groups, `%"${groupId}"%`))))
-        .$withCache();
+      const rows = new Map<string, typeof user.$inferSelect>();
+      for (let start = 0; start < groupIds.length; start += GROUPS_PER_QUERY) {
+        const some = groupIds.slice(start, start + GROUPS_PER_QUERY);
+        const found = await db()
+          .select()
+          .from(user)
+          .where(or(...some.map((groupId) => like(user.groups, `%"${groupId}"%`))))
+          .$withCache();
+        for (const row of found) rows.set(row.id, row);
+      }
       const wanted = new Set(groupIds);
-      return rows
+      return [...rows.values()]
         .map(toAccount)
         .map((account) => ({
           ...account,

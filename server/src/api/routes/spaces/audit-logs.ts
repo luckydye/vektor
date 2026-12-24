@@ -47,12 +47,7 @@ export const GET: ApiRouteHandler = (context) =>
       );
     }
 
-    await verifyFeatureAccess(
-      context.var.services.identity,
-      spaceId,
-      Feature.VIEW_AUDIT,
-      user.id,
-    );
+    await verifyFeatureAccess(context.var.services, spaceId, Feature.VIEW_AUDIT, user.id);
 
     const { limit, cursor } = parsePaginationParams(
       new URL(context.req.url).searchParams,

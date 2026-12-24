@@ -143,12 +143,20 @@ pub async fn dispatch(space: &SpaceHandle, method: &str, args: &Args) -> Result<
                 "groupIds": sorted(group_ids.into_iter().collect()),
             })
         }
-        "acl.spaceGrantees" => {
-            let grantees = space.access().space_grantees().await?;
-            json!({
-                "userIds": sorted(grantees.user_ids.into_iter().collect()),
-                "groupIds": sorted(grantees.group_ids),
-            })
+        "acl.logSpaceRole" => {
+            space
+                .access()
+                .log_space_role(
+                    &grantee(args),
+                    args.opt_str("permission"),
+                    args.opt_str("previousPermission"),
+                )
+                .await?;
+            Value::Null
+        }
+        "acl.dropSpaceRoles" => {
+            space.access().drop_space_roles().await?;
+            Value::Null
         }
         _ => return Ok(None),
     };

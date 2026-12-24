@@ -115,7 +115,6 @@ impl CorePlatform {
         name: String,
         slug: String,
         actor: String,
-        grants: Option<String>,
         preferences: Option<String>,
     ) -> Js<String> {
         let sql = self.sql.clone().ok_or_else(|| {
@@ -126,7 +125,6 @@ impl CorePlatform {
             name: &name,
             slug: &slug,
             actor: &actor,
-            grants: grants.as_deref(),
             preferences: preferences.as_deref(),
         };
         calls::create_space(&self.inner, &SpaceLocation::Durable(sql), new).await.map_err(js_err)

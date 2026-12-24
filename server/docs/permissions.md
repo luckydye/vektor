@@ -1,14 +1,21 @@
 # Permissions
 
-Every read and write in Vektor is decided by one access-control list per space. A grant
-in that list says: *this identity* holds *this role* on *this resource*. Nothing else
+Every read and write in Vektor is decided by an access-control list. A grant in it says:
+*this identity* holds *this role* on *this resource*. Nothing else
 confers access — there is no admin flag, no ambient superuser, and no role that is
 implied by having created something.
 
-Three files carry the model. `src/acl/permissions.ts` holds the vocabulary and every
+The list is kept in two places. Roles that users and groups hold on a whole space are in
+the auth database, so finding someone's spaces opens none of them. Everything finer is in
+the space's own database: grants on documents, trees, categories, extensions and
+features, and every access token, share link and bot. A grant inside a space also leaves a
+row in `space_guest`, which lists the space for its holder and opens nothing.
+
+Four files carry the model. `src/acl/permissions.ts` holds the vocabulary and every
 decision that can be made from a role alone, and is the one piece the browser also
 imports, so the UI reaches the same verdict for the role the server handed it.
-`src/acl/store.ts` resolves a grant out of the ACL table. `src/acl/guards.ts` enforces
+`src/acl/spaceRoles.ts` keeps the roles on whole spaces, and
+`src/acl/store.ts` resolves a grant out of both places. `src/acl/guards.ts` enforces
 it at the edge of a route, throwing a `401`/`403`/`404` response rather than returning a
 verdict, so a route that forgets the failure path fails closed.
 
@@ -109,6 +116,7 @@ authorization is considered, on this endpoint and on access-token resource grant
 
 Two invariants sit underneath all of it. A space always keeps at least one owner — the
 write that would remove the last one is a `400`, whether it is a revoke or a demotion.
+The check is part of the statement that writes, so two owners cannot remove each other.
 And no one can raise themselves: the caller's own role is read before the write, so a
 grant is always evaluated against the privilege the caller already held.
 

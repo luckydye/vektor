@@ -130,8 +130,8 @@ describe("opening a space by its id alone", () => {
         .set({ location: `file:${to}` })
         .where(byId);
 
-      const grantees = await invoke(space.id, "acl.spaceGrantees");
-      expect(JSON.stringify(grantees)).toContain("mover");
+      const stored = await invoke(space.id, "spaces.read");
+      expect(stored?.createdBy).toBe("mover");
       core.closeSpace(space.id);
     } finally {
       await services.authDb.delete(spaceIndex).where(eq(spaceIndex.spaceId, space.id));
@@ -140,7 +140,7 @@ describe("opening a space by its id alone", () => {
   });
 
   it("refuses a space that has no database", async () => {
-    await expect(invoke("space_nowhere", "acl.spaceGrantees")).rejects.toThrow(
+    await expect(invoke("space_nowhere", "spaces.read")).rejects.toThrow(
       "Space database not found",
     );
   });

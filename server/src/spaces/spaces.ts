@@ -1,6 +1,12 @@
-import type { Database, Identity } from "@vektorapp/identity";
+import type { Database } from "@vektorapp/identity";
 import { countSpaceMembers, resolveGranteeName } from "#acl/directory.ts";
 import { Permission } from "#acl/permissions.ts";
+import {
+  forgetSpaceAccess,
+  moveSpaceRoles,
+  putSpaceRole,
+  syncSpaceGuests,
+} from "#acl/spaceRoles.ts";
 import { config } from "#config";
 import { corePlatform, invoke } from "#core/client.ts";
 import type { StoredSpace } from "#core/types.ts";
@@ -13,7 +19,6 @@ import {
   getSpaceDatabaseRecord,
   isActiveSpace,
   listDeletedSpaceDatabases,
-  listIndexedSpaces,
   markSpaceDeleted,
   slugOwner,
   updateIndexedSpaceMetadata,
@@ -25,6 +30,7 @@ import type { AccessServices, Services } from "#services/services.ts";
 import { canonicalSpaceSlug, spaceSlugRejection } from "#utils/slug.ts";
 
 const DEFAULT_SPACE_RETENTION_DAYS = 30;
+const DEFAULT_BRAND_COLOR = "#1e293b";
 
 function retentionMs(): number {
   const configured = config().SPACE_RETENTION_DAYS?.trim();
@@ -94,7 +100,8 @@ export async function createSpace(
       throw new Error(`Space ${id} has no database location`);
     }
 
-    const targetName = await resolveGranteeName(services.identity, createdBy);
+    // Before the space exists, so that one whose creation broke off still has its owner.
+    await putSpaceRole(services.authDb, id, { userId: createdBy }, Permission.OWNER);
     const space = JSON.parse(
       await core.createSpace(
         id,
@@ -102,8 +109,9 @@ export async function createSpace(
         slug,
         location,
         JSON.stringify({ userId: createdBy }),
-        JSON.stringify([{ userId: createdBy, targetName, permission: Permission.OWNER }]),
-        JSON.stringify(Object.entries(preferences ?? {})),
+        JSON.stringify(
+          Object.entries({ brandColor: DEFAULT_BRAND_COLOR, ...preferences }),
+        ),
       ),
     ) as {
       name: string;
@@ -113,6 +121,14 @@ export async function createSpace(
       updatedAt: number;
     };
 
+    const targetName = await resolveGranteeName(services.identity, createdBy);
+    await invoke(
+      id,
+      "acl.logSpaceRole",
+      { userId: createdBy, targetName, permission: Permission.OWNER },
+      { userId: createdBy },
+    );
+
     await upsertSpaceIndex(
       services.authDb,
       {
@@ -120,6 +136,7 @@ export async function createSpace(
         name: space.name,
         slug: space.slug,
         createdBy,
+        preferences: space.preferences,
         createdAt: now,
         updatedAt: now,
       },
@@ -147,11 +164,11 @@ export async function getSpace(
   id: string,
 ): Promise<Space | null> {
   if (!(await isActiveSpace(services.authDb, id))) return null;
-  return await readSpace(services.identity, id);
+  return await readSpace(services, id);
 }
 
 export async function readSpace(
-  identity: Identity,
+  services: AccessServices,
   spaceId: string,
 ): Promise<Space | null> {
   const id = spaceId;
@@ -161,14 +178,17 @@ export async function readSpace(
 
   const preferences = { ...row.preferences };
   if (!("brandColor" in preferences)) {
-    preferences.brandColor = "#1e293b";
-    await invoke(spaceId, "preferences.set", { key: "brandColor", value: "#1e293b" });
+    preferences.brandColor = DEFAULT_BRAND_COLOR;
+    await invoke(spaceId, "preferences.set", {
+      key: "brandColor",
+      value: DEFAULT_BRAND_COLOR,
+    });
   }
 
   return {
     ...row,
     preferences,
-    memberCount: await countSpaceMembers(identity, id),
+    memberCount: await countSpaceMembers(services, id),
   };
 }
 
@@ -179,23 +199,40 @@ export async function getSpaceBySlug(
   const indexed =
     (await getIndexedSpaceBySlug(services.authDb, slug)) ??
     (await getIndexedSpace(services.authDb, slug));
-  return indexed ? readSpace(services.identity, indexed.spaceId) : null;
+  return indexed ? readSpace(services, indexed.spaceId) : null;
 }
 
-export async function readIndexedSpaces(
-  authDb: Database,
-  read: (spaceId: string) => Promise<Space | null>,
-): Promise<Space[]> {
-  const spaces = await Promise.all(
-    (await listIndexedSpaces(authDb)).map(async ({ spaceId }) => read(spaceId)),
-  );
-  return spaces.filter((space): space is Space => space !== null);
+/** Copies the space's preferences to where spaces are listed from. */
+export async function indexSpacePreferences(
+  services: AccessServices,
+  spaceId: string,
+): Promise<void> {
+  const space = await readSpace(services, spaceId);
+  if (!space) throw new Error(`Space ${spaceId} has no metadata`);
+  await updateIndexedSpaceMetadata(services.authDb, spaceId, {
+    preferences: space.preferences,
+  });
+}
+
+/** Brings the auth database in line with a space whose own database may come from elsewhere. */
+export async function adoptSpace(
+  services: AccessServices,
+  spaceId: string,
+): Promise<void> {
+  await moveSpaceRoles(services.authDb, spaceId);
+  await syncSpaceGuests(services.authDb, spaceId);
+  await indexSpacePreferences(services, spaceId);
 }
 
 async function writeIndexedSpaceMetadata(
   authDb: Database,
   spaceId: string,
-  values: { name: string; slug: string; updatedAt: Date },
+  values: {
+    name: string;
+    slug: string;
+    preferences: Record<string, string>;
+    updatedAt: Date;
+  },
 ): Promise<void> {
   try {
     await updateIndexedSpaceMetadata(authDb, spaceId, values);
@@ -224,7 +261,12 @@ export async function updateSpace(
   }
 
   const now = new Date();
-  await writeIndexedSpaceMetadata(services.authDb, id, { name, slug, updatedAt: now });
+  await writeIndexedSpaceMetadata(services.authDb, id, {
+    name,
+    slug,
+    preferences: { ...existing.preferences, ...preferences },
+    updatedAt: now,
+  });
   let updated: StoredSpace | null;
   try {
     updated = await invoke(spaceId, "spaces.update", { name, slug, preferences });
@@ -232,6 +274,7 @@ export async function updateSpace(
     await updateIndexedSpaceMetadata(services.authDb, id, {
       name: existing.name,
       slug: existing.slug,
+      preferences: existing.preferences,
       updatedAt: existing.updatedAt,
     });
     throw error;
@@ -240,6 +283,7 @@ export async function updateSpace(
     await updateIndexedSpaceMetadata(services.authDb, id, {
       name: existing.name,
       slug: existing.slug,
+      preferences: existing.preferences,
       updatedAt: existing.updatedAt,
     });
     return null;
@@ -306,6 +350,7 @@ export async function purgeSpace(
   await transformCache.deleteAll(spaceId);
 
   await services.spaceDatabase.purge(spaceId);
+  await forgetSpaceAccess(services.authDb, spaceId);
   if (!record) return;
 
   appLogger.info("Purged a deleted space", { spaceId, record: record.id });

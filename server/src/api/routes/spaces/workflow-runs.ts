@@ -49,7 +49,7 @@ export const GET: ApiRouteHandler = (context) =>
     const readableDocuments = async (docIds: string[]): Promise<Set<string>> => {
       if (!aclUserId) return new Set(docIds);
       return await filterReadableResources(
-        context.var.services.identity,
+        context.var.services,
         spaceId,
         ResourceType.DOCUMENT,
         [...new Set(docIds)],

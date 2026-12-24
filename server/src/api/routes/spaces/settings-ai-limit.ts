@@ -10,8 +10,8 @@ import {
 } from "#api/http.ts";
 import type { ApiRouteHandler } from "#api/server/types.ts";
 import { invoke } from "#core/client.ts";
-
 import { maxWeeklyAITokens } from "#integrations/aiConfig.ts";
+import { indexSpacePreferences } from "#spaces/spaces.ts";
 
 /** Read this space's current UTC-week estimated token usage and limits.
  * @tag AI
@@ -60,5 +60,6 @@ export const PUT: ApiRouteHandler = (context) =>
       );
     }
     await invoke(spaceId, "ai.setWeeklyTokenLimit", { limit });
+    await indexSpacePreferences(context.var.services, spaceId);
     return jsonResponse(await invoke(spaceId, "ai.usage"));
   }, "Failed to update AI limit");

@@ -1,6 +1,6 @@
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, sql } from "drizzle-orm";
 import { type Database } from "#db/client/connection.ts";
-import { many, one } from "#db/client/query.ts";
+import { inList, many, one } from "#db/client/query.ts";
 import { spaceIndex } from "#db/schema/spaceIndex.ts";
 import { appLogger } from "#observability/logger.ts";
 import { requestScope } from "#utils/requestScope.ts";
@@ -13,11 +13,16 @@ export type ActiveSpaceIndexRecord = SpaceIndexRecord & {
   createdBy: string;
 };
 
+export type ListedSpaceRecord = ActiveSpaceIndexRecord & {
+  preferences: Record<string, string>;
+};
+
 export interface IndexedSpaceMetadata {
   id: string;
   name: string;
   slug: string;
   createdBy: string;
+  preferences?: Record<string, string>;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -99,6 +104,7 @@ export async function upsertSpaceIndex(
         name: metadata.name,
         slug: metadata.slug,
         createdBy: metadata.createdBy,
+        preferences: metadata.preferences,
         status: "active",
         createdAt: metadata.createdAt,
         updatedAt: metadata.updatedAt,
@@ -122,7 +128,12 @@ export async function upsertSpaceIndex(
 export async function updateIndexedSpaceMetadata(
   authDb: Database,
   spaceId: string,
-  values: { name: string; slug: string; updatedAt: Date },
+  values: {
+    name?: string;
+    slug?: string;
+    preferences?: Record<string, string>;
+    updatedAt?: Date;
+  },
 ): Promise<void> {
   const updated = await one(
     authDb
@@ -197,15 +208,24 @@ export async function slugOwner(authDb: Database, slug: string): Promise<string 
   return owner?.spaceId ?? null;
 }
 
+/** The active spaces, or those among `spaceIds`; one still being attached has no preferences yet. */
 export async function listIndexedSpaces(
   authDb: Database,
-): Promise<ActiveSpaceIndexRecord[]> {
+  spaceIds?: string[],
+): Promise<ListedSpaceRecord[]> {
   const records = await many(
-    authDb.select().from(spaceIndex).where(eq(spaceIndex.status, "active")),
+    authDb
+      .select()
+      .from(spaceIndex)
+      .where(
+        and(
+          eq(spaceIndex.status, "active"),
+          isNotNull(spaceIndex.preferences),
+          spaceIds && inList(spaceIndex.spaceId, spaceIds),
+        ),
+      ),
   );
-  return records
-    .map((record) => asActiveSpace(record))
-    .filter((record): record is ActiveSpaceIndexRecord => record !== null);
+  return records as ListedSpaceRecord[];
 }
 
 export async function countSpacesCreatedBy(
@@ -237,7 +257,10 @@ export async function countActiveSpaces(authDb: Database): Promise<number> {
 }
 
 export async function listActiveSpaceIds(authDb: Database): Promise<string[]> {
-  return (await listIndexedSpaces(authDb)).map(({ spaceId }) => spaceId);
+  const records = await many(
+    authDb.select().from(spaceIndex).where(eq(spaceIndex.status, "active")),
+  );
+  return records.flatMap((record) => asActiveSpace(record)?.spaceId ?? []);
 }
 
 export async function markSpaceDeleted(authDb: Database, spaceId: string): Promise<void> {

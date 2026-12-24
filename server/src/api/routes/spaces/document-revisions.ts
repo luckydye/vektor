@@ -41,12 +41,7 @@ export const GET: ApiRouteHandler = (context) =>
       Permission.VIEWER,
     );
 
-    await verifyRevisionAccess(
-      context.var.services.identity,
-      spaceId,
-      documentId,
-      user.id,
-    );
+    await verifyRevisionAccess(context.var.services, spaceId, documentId, user.id);
 
     const revisions = await invoke(spaceId, "revisions.list", { documentId });
 

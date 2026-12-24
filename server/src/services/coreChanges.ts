@@ -1,3 +1,4 @@
+import { syncSpaceGuests } from "#acl/spaceRoles.ts";
 import { type CoreChangeEvent, invoke } from "#core/client.ts";
 import { deleteCachedTransforms } from "#files/imageTransform.ts";
 import { appLogger } from "#observability/logger.ts";
@@ -8,7 +9,7 @@ import type { Services } from "#services/services.ts";
 
 /** Passes what core changed on to everything in the server that follows a space. */
 export function deliverChanges(
-  services: Pick<Services, "spaceHost">,
+  services: Pick<Services, "authDb" | "spaceHost">,
   { spaceId, changes }: CoreChangeEvent,
 ): void {
   for (const raw of changes) {
@@ -72,6 +73,11 @@ export function deliverChanges(
         break;
       }
       case "document":
+        if (change.action !== "deleted") break;
+        void syncSpaceGuests(services.authDb, spaceId).catch((error: unknown) => {
+          appLogger.error("Updating who may open a space failed", { spaceId, error });
+        });
+        break;
       case "reloaded":
         break;
       default:

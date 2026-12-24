@@ -18,7 +18,7 @@ async function authorize(context: ApiContext) {
   const spaceId = requireParam(context.var.params, "spaceId");
   const extensionId = requireParam(context.var.params, "extensionId");
   await verifyFeatureAccess(
-    context.var.services.identity,
+    context.var.services,
     spaceId,
     Feature.MANAGE_EXTENSIONS,
     user.id,

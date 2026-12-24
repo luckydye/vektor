@@ -109,7 +109,6 @@ async fn document_access_includes_what_is_inherited() {
     access.grant(DOCUMENT, &child, &AclGrantee::user("direct"), "editor").await.unwrap();
     access.grant(DOCUMENT_TREE, &parent, &AclGrantee::user("tree"), "viewer").await.unwrap();
     access.grant(CATEGORY, &category, &group("category"), "viewer").await.unwrap();
-    access.grant(SPACE, space.id(), &AclGrantee::user("space"), "owner").await.unwrap();
     access.grant(DOCUMENT, &parent, &AclGrantee::user("parent-only"), "viewer").await.unwrap();
 
     let mut found: Vec<_> = access
@@ -127,7 +126,6 @@ async fn document_access_includes_what_is_inherited() {
     assert_eq!(found, [
         ("category".to_owned(), true, label("Team")),
         ("direct".to_owned(), false, label("child")),
-        ("space".to_owned(), true, None),
         ("tree".to_owned(), true, label("Handbook")),
     ]);
 
@@ -135,7 +133,7 @@ async fn document_access_includes_what_is_inherited() {
         access.resource_scoped_grant("tree", &[]).await.unwrap(),
         Some((DOCUMENT_TREE.to_owned(), parent))
     );
-    assert_eq!(access.resource_scoped_grant("space", &[]).await.unwrap(), None);
+    assert_eq!(access.resource_scoped_grant("nobody", &[]).await.unwrap(), None);
     let (users, groups) = access.resource_scoped_grantees().await.unwrap();
     assert_eq!(users, HashSet::from(["direct", "tree", "parent-only"].map(str::to_owned)));
     assert_eq!(groups, HashSet::from(["category".to_owned()]));
@@ -177,13 +175,33 @@ async fn a_token_works_until_it_expires() {
 }
 
 #[tokio::test]
+async fn roles_on_the_space_are_logged_and_old_ones_dropped() {
+    let space = TestSpace::new().await;
+    let access = space.access();
+    let user = AclGrantee { target_name: Some("Ann".into()), ..AclGrantee::user("user_2") };
+    access.log_space_role(&user, Some("editor"), Some("viewer")).await.unwrap();
+    access.log_space_role(&user, None, Some("editor")).await.unwrap();
+    let logged = space.audit().list(None, None).await.unwrap();
+    let logged = serde_json::to_string(&logged).unwrap();
+    assert!(logged.contains("Granted editor permission on the space to user Ann"));
+    assert!(logged.contains("Revoked permission on the space from user Ann"));
+
+    let created = access.create_token(&token(SPACE, space.id(), None)).await.unwrap();
+    access.grant(SPACE, space.id(), &user, "owner").await.unwrap();
+    access.drop_space_roles().await.unwrap();
+    let left = access.list(SPACE, space.id()).await.unwrap();
+    assert_eq!(left.len(), 1);
+    assert_eq!(left[0].user_id.as_ref(), Some(&created.id), "tokens stay in the space");
+}
+
+#[tokio::test]
 async fn revoked_tokens_stay_listed_until_deleted() {
     let space = TestSpace::new().await;
     let access = space.access();
     let created = access.create_token(&token(SPACE, space.id(), None)).await.unwrap();
-    access.grant(SPACE, space.id(), &AclGrantee::user("user_2"), "viewer").await.unwrap();
-    let grantees = access.space_grantees().await.unwrap();
-    assert_eq!(grantees.user_ids, HashSet::from(["user_2".to_owned()]), "a token is no member");
+    let on_document = access.create_token(&token(DOCUMENT, "doc_1", None)).await.unwrap();
+    assert!(access.resource_scoped_grantees().await.unwrap().0.is_empty(), "a token is no guest");
+    assert!(access.delete_token(&on_document.id).await.unwrap());
     assert_eq!(access.token_resources(&created.id, Some(SPACE)).await.unwrap().len(), 1);
     assert!(access.token_resources(&created.id, Some(DOCUMENT)).await.unwrap().is_empty());
 

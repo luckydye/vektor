@@ -52,7 +52,7 @@ export const GET: ApiRouteHandler = (context) =>
     const aclUserId = auth.type === "user" ? auth.user.id : auth.userId;
     if (aclUserId) {
       const readable = await filterReadableResources(
-        context.var.services.identity,
+        context.var.services,
         spaceId,
         ResourceType.DOCUMENT,
         [found.documentId],

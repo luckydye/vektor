@@ -113,9 +113,8 @@ describe("in-memory server — spaces", () => {
     expect(space.preferences["user:sidebar"]).toBeUndefined();
     expect(space.userPreferences["user:sidebar"]).toBe("collapsed");
 
-    const spaces =
-      await apiJson<{ userPreferences: Record<string, string> }[]>("/api/v1/spaces");
-    expect(spaces[0].userPreferences["user:sidebar"]).toBe("collapsed");
+    const [listed] = await apiJson<object[]>("/api/v1/spaces");
+    expect(listed).not.toHaveProperty("userPreferences");
   });
 
   it("returns 404 for a non-existent space", async () => {
