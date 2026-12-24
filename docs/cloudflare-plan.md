@@ -2,19 +2,6 @@
 
 The plan for running Vektor as a Cloudflare Worker with one Durable Object per space, behind Cloudflare Access. The self-hosted `vektor` binary stays a first-class target. Cloudflare instances start empty; existing instances are not migrated.
 
-## Status
-
-| | |
-|---|---|
-| Core compiles to wasm, with its own SQL and R2 backends | done (`core/src/db/conn_do.rs`, `core/src/blob/r2.rs`) |
-| Core owns the space schema and its migrations | done (`core/src/db/migrate.rs`) |
-| Host-specific code behind `Services` | done, except the agent (see below) |
-| Sign-in behind `Identity`, with helpers for signed tokens | done (`packages/identity`) |
-| Runner callbacks name their space | done (`/api/v1/spaces/[spaceId]/runs/[runId]/call`) |
-| Wasm binding, Worker, Durable Objects, Access provider | not started |
-
-Checked on 2026-12-24 with a throwaway binding: the dispatch table of `server/native/core` compiles to wasm after changing two lines of error mapping. Against a mock of `ctx.storage.sql` (Bun's SQLite, refusing `BEGIN` and more than 100 parameters) it created a space, wrote and read documents, searched, and published changes. Nothing has run on the real Workers runtime, and R2 has not been tried.
-
 ## Shape
 
 ```
@@ -55,11 +42,11 @@ Checked on 2026-12-24 with a throwaway binding: the dispatch table of `server/na
 
 ### 1. Core binding
 
-A wasm sibling of `server/native/core` that shares its `dispatch/`.
+A wasm sibling of `server/native/core` that shares its `dispatch/`. A throwaway version of it worked against a mock of `ctx.storage.sql`; the real Workers runtime and R2 are untried.
 
 - Take `napi::Error` out of `dispatch/mod.rs`. `platform.rs`, `space.rs`, `body.rs` and `files.rs` need `wasm-bindgen` versions with the same method names, so that `server/src/core/client.ts` works with either.
 - Leave out git and the job cache, which the core does not build for wasm.
-- Write the JS side of `JsSql` (`rows`, `begin`, `finish`) and `JsBucket` (`put`, `get`, `open`, `head`, `delete`, `copy`, `list`, `create_upload`). `begin`/`finish` have to hold a `ctx.storage.transaction()` callback open between them.
+- Write the JS side of `JsSql` in `core/src/db/conn_do.rs` (`rows`, `begin`, `finish`) and `JsBucket` in `core/src/blob/r2.rs` (`put`, `get`, `open`, `head`, `delete`, `copy`, `list`, `create_upload`). `begin`/`finish` have to hold a `ctx.storage.transaction()` callback open between them.
 - A space other than the object's own is an RPC stub with the same `invoke(method, args)`, which already takes and returns strings. `coreTx` works only on the object's own space; its two callers (`chat/turns.ts`, `acl/roleWrites.ts`) need no more than that.
 - Implement the core's `Embedder` on Workers AI. The native build uses `LocalEmbedder` (ONNX), which does not exist on wasm.
 
@@ -146,7 +133,6 @@ From Cloudflare's documentation, December 2026, paid plan:
 | CPU per request | 30 s, up to 5 min | |
 | Database per object | 10 GB | files are in R2 |
 | Row or blob | 8 MB | check canvas and revision snapshots |
-| Bound parameters | 100 | the core binds lists as one JSON parameter |
 | Request body | 100 MB on Free and Pro domains | caps upload size |
 
 ## Order
