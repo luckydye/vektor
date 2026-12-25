@@ -2,6 +2,7 @@ import { For, Show } from "solid-js";
 import { cn } from "#utils/cn.ts";
 import type { ChatSession } from "#api/client.ts";
 import { BotAvatar } from "./AIChatMessages.tsx";
+import { Icon } from "./Icon.tsx";
 import { MenuLink } from "./MenuLink.tsx";
 import { SectionLabel } from "./SectionLabel.tsx";
 
@@ -47,6 +48,14 @@ export function BotChannelList(props: Props) {
                   <span class="sidebar-label-fade min-w-0 flex-1 truncate">
                     {channel.title}
                   </span>
+                  <Show when={channel.visibility === "space"}>
+                    <span
+                      class="@max-rail:hidden inline-flex shrink-0 items-center text-ink-subtle"
+                      title="Shared with everyone in this space"
+                    >
+                      <Icon name="users" class="!h-3.5 !w-3.5" />
+                    </span>
+                  </Show>
                   <Show when={channel.managedBy}>
                     <span
                       class="@max-rail:hidden ml-1.5 shrink-0 rounded-pill bg-surface-sunken px-1.5 py-0.5 font-medium text-ink-subtle text-ui-xs"
