@@ -304,24 +304,27 @@ async function newSession(
   const parentSessionId = optionalStringParam(params, "parentSessionId");
 
   if (parentSessionId) {
-    if (visibility !== "space") {
-      throw badRequestResponse('A thread needs params.visibility "space"');
-    }
     const rootSeq = params.threadRootSeq;
     if (typeof rootSeq !== "number" || !Number.isSafeInteger(rootSeq)) {
       throw badRequestResponse("params.threadRootSeq is required for a thread");
     }
     const parent = await invoke(spaceId, "chat.get", { sessionId: parentSessionId });
-    if (!parent || parent.visibility !== "space" || parent.parentSessionId) {
+    if (!parent || parent.parentSessionId) {
       throw badRequestResponse("A thread's parent must be a bot's channel");
     }
-    await verifyAccess(
-      services,
-      spaceId,
-      { type: ResourceType.SPACE, id: spaceId },
-      userId,
-      chatRoleNeeded(parent, "post"),
-    );
+    if (parent.visibility === "private") {
+      if (parent.createdBy !== userId) {
+        throw badRequestResponse("A thread's parent must be a bot's channel");
+      }
+    } else {
+      await verifyAccess(
+        services,
+        spaceId,
+        { type: ResourceType.SPACE, id: spaceId },
+        userId,
+        chatRoleNeeded(parent, "post"),
+      );
+    }
     const root = await invoke(spaceId, "chat.message", {
       sessionId: parent.id,
       seq: rootSeq,
@@ -340,7 +343,7 @@ async function newSession(
         session: {
           title: mentionsToText(root.content).trim().slice(0, 60) || "Thread",
           source,
-          visibility: "space",
+          visibility: parent.visibility,
           access: parent.access,
           rolePrompt: null,
           avatar: null,
@@ -353,10 +356,12 @@ async function newSession(
       },
       { userId },
     );
-    sendSyncEvent(spaceId, {
-      topic: realtimeTopics.chat,
-      data: { sessionId: thread.id, parentSessionId: parent.id, state: "created" },
-    });
+    if (parent.visibility === "space") {
+      sendSyncEvent(spaceId, {
+        topic: realtimeTopics.chat,
+        data: { sessionId: thread.id, parentSessionId: parent.id, state: "created" },
+      });
+    }
     return thread.id;
   }
 
@@ -374,11 +379,6 @@ async function newSession(
     : null;
 
   if (visibility === "private") {
-    for (const name of ["rolePrompt", "avatar", "access"]) {
-      if (params[name] !== undefined) {
-        throw badRequestResponse(`params.${name} is only for a bot's channel`);
-      }
-    }
     const session = await invoke(
       spaceId,
       "chat.create",
@@ -388,8 +388,8 @@ async function newSession(
           source,
           visibility,
           access: "editor",
-          rolePrompt: null,
-          avatar: null,
+          rolePrompt: optionalStringParam(params, "rolePrompt")?.trim() || null,
+          avatar: optionalStringParam(params, "avatar")?.trim() || null,
           node,
           nodeAgent,
           managedBy: null,

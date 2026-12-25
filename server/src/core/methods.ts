@@ -389,6 +389,7 @@ export const coreMethods = {
       title?: string;
       rolePrompt?: string | null;
       avatar?: string | null;
+      visibility?: ChatVisibility;
       access?: ChatAccess;
       archived?: boolean;
     },

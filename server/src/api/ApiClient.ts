@@ -756,7 +756,7 @@ export interface ChatMessageRow {
 
 type NewChatSession =
   | {
-      visibility: "space";
+      visibility: "space" | "private";
       title: string;
       avatar?: string;
       rolePrompt?: string;
@@ -764,7 +764,11 @@ type NewChatSession =
       node?: string | null;
       nodeAgent?: string | null;
     }
-  | { visibility: "space"; parentSessionId: string; threadRootSeq: number };
+  | {
+      visibility?: "space" | "private";
+      parentSessionId: string;
+      threadRootSeq: number;
+    };
 
 const REALTIME_IDLE_GRACE_MS = 2_000;
 
@@ -3261,6 +3265,7 @@ export class ApiClient {
         title?: string;
         avatar?: string | null;
         rolePrompt?: string | null;
+        visibility?: "space" | "private";
         access?: "viewer" | "editor";
         archived?: boolean;
       },

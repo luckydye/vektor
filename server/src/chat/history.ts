@@ -13,6 +13,7 @@ import {
 } from "#acl/permissions.ts";
 import type { AgentEvent } from "#agent/agent.ts";
 import { reserveAITokens } from "#ai/usage.ts";
+import { CANVAS_COMMENT_SESSION_TITLE } from "#canvas/comments.ts";
 import { invoke } from "#core/client.ts";
 import type {
   NewChatMessage,
@@ -63,22 +64,33 @@ export async function roundContext(
   session: StoredChatSession,
   jobToken: string | null,
 ): Promise<RoundContext> {
+  const channel = session.parentSessionId
+    ? await invoke(spaceId, "chat.get", { sessionId: session.parentSessionId })
+    : session;
+  if (!channel) throw new Error(`Channel ${session.parentSessionId} was deleted`);
+  const root =
+    session.threadRootSeq === null
+      ? null
+      : await invoke(spaceId, "chat.message", {
+          sessionId: channel.id,
+          seq: session.threadRootSeq,
+        });
+
   let context: Omit<RoundContext, "machine">;
   if (session.visibility === "private") {
     if (!jobToken) throw new Error("A private round needs its poster's job token");
+    const isCanvasComment = channel.title === CANVAS_COMMENT_SESSION_TITLE;
     context = {
-      channel: session,
-      ownerId: session.createdBy,
-      principal: session.createdBy,
+      channel,
+      ownerId: channel.createdBy,
+      principal: channel.createdBy,
       jobToken,
-      bot: null,
-      root: null,
+      bot: isCanvasComment
+        ? null
+        : { name: channel.title, rolePrompt: channel.rolePrompt },
+      root,
     };
   } else {
-    const channel = session.parentSessionId
-      ? await invoke(spaceId, "chat.get", { sessionId: session.parentSessionId })
-      : session;
-    if (!channel) throw new Error(`Channel ${session.parentSessionId} was deleted`);
     const owner = channel.createdBy;
     if (
       !(await canAccess(
@@ -92,13 +104,6 @@ export async function roundContext(
       throw new Error("This bot's owner is no longer an editor of the space.");
     }
     const principal = botPrincipal(channel.id);
-    const root =
-      session.threadRootSeq === null
-        ? null
-        : await invoke(spaceId, "chat.message", {
-            sessionId: channel.id,
-            seq: session.threadRootSeq,
-          });
     context = {
       channel,
       ownerId: owner,

@@ -100,7 +100,7 @@ export type BotDraft = {
   title: string;
   avatar: string;
   rolePrompt: string;
-  access: "viewer" | "editor";
+  visibility: "space" | "private";
   node: string | null;
   nodeAgent: string | null;
 };
@@ -121,11 +121,10 @@ export function useBotActions() {
   return {
     async create(draft: BotDraft): Promise<string> {
       const id = await api.chatSessions.create(spaceId(), {
-        visibility: "space",
+        visibility: draft.visibility,
         title: draft.title,
         avatar: draft.avatar || undefined,
         rolePrompt: draft.rolePrompt || undefined,
-        access: draft.access,
         node: draft.node,
         nodeAgent: draft.nodeAgent,
       });
@@ -137,7 +136,7 @@ export function useBotActions() {
         title: draft.title,
         avatar: draft.avatar || null,
         rolePrompt: draft.rolePrompt || null,
-        access: draft.access,
+        visibility: draft.visibility,
       });
       refresh();
     },
@@ -166,7 +165,6 @@ export function useBotActions() {
     },
     async openThread(channelId: string, rootSeq: number): Promise<string> {
       const id = await api.chatSessions.create(spaceId(), {
-        visibility: "space",
         parentSessionId: channelId,
         threadRootSeq: rootSeq,
       });

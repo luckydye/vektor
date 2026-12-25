@@ -34,7 +34,7 @@ export function BotEditorDialog(props: Props) {
   const [title, setTitle] = createSignal("");
   const [avatar, setAvatar] = createSignal("");
   const [rolePrompt, setRolePrompt] = createSignal("");
-  const [access, setAccess] = createSignal<"viewer" | "editor">("editor");
+  const [visibility, setVisibility] = createSignal<"space" | "private">("space");
   const [target, setTarget] = createSignal(SERVER);
   const [formError, setFormError] = createSignal("");
   const [pending, setPending] = createSignal(false);
@@ -82,7 +82,7 @@ export function BotEditorDialog(props: Props) {
         setTitle(bot?.title ?? "");
         setAvatar(bot?.avatar ?? "");
         setRolePrompt(bot?.rolePrompt ?? "");
-        setAccess(bot?.access ?? "editor");
+        setVisibility(bot?.visibility ?? "space");
         setTarget(targetValue(bot?.node ?? null, bot?.nodeAgent ?? null));
         setFormError("");
       },
@@ -91,7 +91,6 @@ export function BotEditorDialog(props: Props) {
 
   function chooseTarget(value: string) {
     setTarget(value);
-    if (value !== SERVER) setAccess("editor");
   }
 
   async function handleSubmit(event: Event) {
@@ -105,7 +104,7 @@ export function BotEditorDialog(props: Props) {
         title: title().trim(),
         avatar: avatar().trim(),
         rolePrompt: rolePrompt().trim(),
-        access: access(),
+        visibility: visibility(),
         node: node(),
         nodeAgent: nodeAgent(),
       });
@@ -204,20 +203,19 @@ export function BotEditorDialog(props: Props) {
               </select>
             </div>
             <div>
-              <label for={`${id}-access`} class="form-label">
-                Who can post
+              <label for={`${id}-visibility`} class="form-label">
+                Visibility
               </label>
               <select
-                id={`${id}-access`}
+                id={`${id}-visibility`}
                 class="form-control"
-                value={access()}
-                disabled={!!node()}
+                value={visibility()}
                 onChange={(event) =>
-                  setAccess(event.currentTarget.value as "viewer" | "editor")
+                  setVisibility(event.currentTarget.value as "space" | "private")
                 }
               >
-                <option value="editor">Editors</option>
-                <option value="viewer">Everyone</option>
+                <option value="space">Shared</option>
+                <option value="private">Private</option>
               </select>
             </div>
           </div>
@@ -225,15 +223,17 @@ export function BotEditorDialog(props: Props) {
             <Show
               when={node()}
               fallback={
-                access() === "editor"
-                  ? "The bot can read and change the space, like an editor."
-                  : "The bot can only read the space, like a viewer."
+                visibility() === "space"
+                  ? "Everyone in the space can see and use this chat."
+                  : "Only you can see and use this chat."
               }
             >
               {selectedTarget()?.facts.join(" · ")}
               {selectedTarget()?.facts.length ? ". " : ""}
-              Every editor runs commands on {node()} through this bot. Where a bot runs is
-              fixed once it exists.
+              {visibility() === "space"
+                ? `Everyone in the space can use this chat on ${node()}.`
+                : `Only you can use this chat on ${node()}.`}{" "}
+              Where a bot runs is fixed once it exists.
             </Show>
           </p>
         </div>

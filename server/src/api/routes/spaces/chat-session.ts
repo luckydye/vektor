@@ -1,5 +1,6 @@
 import { appOfPrincipal } from "#acl/apps.ts";
-import { channelOfBotPrincipal } from "#acl/permissions.ts";
+import { verifyAccess } from "#acl/guards.ts";
+import { channelOfBotPrincipal, Permission, ResourceType } from "#acl/permissions.ts";
 import {
   badRequestResponse,
   jsonResponse,
@@ -13,7 +14,7 @@ import { requireChatSession, toChatSessionSummary } from "#chat/access.ts";
 import { invalidateEventTriggers } from "#chat/eventTriggers.ts";
 import { cancelChatRound, withRunning } from "#chat/turns.ts";
 import { invoke } from "#core/client.ts";
-import type { ChatAccess, StoredChatSession } from "#core/types.ts";
+import type { ChatAccess, ChatVisibility, StoredChatSession } from "#core/types.ts";
 import { sendSyncEvent } from "#realtime/events.ts";
 import { realtimeTopics } from "#realtime/protocol.ts";
 import { closeChat } from "#runners/agents.ts";
@@ -76,19 +77,33 @@ export const PATCH: ApiRouteHandler = (context) =>
       sessionId,
       "edit",
     );
-    if (session.visibility !== "space" || session.parentSessionId) {
+    if (session.parentSessionId) {
       throw badRequestResponse("Only a bot's channel can be edited");
     }
 
     const body = await parseJsonBody<Record<string, unknown>>(context.req.raw);
     const title = optionalText(body, "title");
     if (title === null) throw badRequestResponse("title must not be empty");
+    const visibility = body.visibility;
+    if (
+      visibility !== undefined &&
+      visibility !== "space" &&
+      visibility !== "private"
+    ) {
+      throw badRequestResponse("visibility must be space or private");
+    }
+    if (visibility === "space" && session.visibility !== "space") {
+      await verifyAccess(
+        services,
+        spaceId,
+        { type: ResourceType.SPACE, id: spaceId },
+        userId,
+        Permission.EDITOR,
+      );
+    }
     const access = body.access;
     if (access !== undefined && access !== "viewer" && access !== "editor") {
       throw badRequestResponse("access must be viewer or editor");
-    }
-    if (access === "viewer" && session.node) {
-      throw badRequestResponse("A bot on a node takes posts from editors only");
     }
     const archived = body.archived;
     if (archived !== undefined && typeof archived !== "boolean") {
@@ -104,6 +119,7 @@ export const PATCH: ApiRouteHandler = (context) =>
         title,
         rolePrompt: optionalText(body, "rolePrompt"),
         avatar: optionalText(body, "avatar"),
+        visibility: visibility as ChatVisibility | undefined,
         access: access as ChatAccess | undefined,
         archived: archived as boolean | undefined,
       },
@@ -118,10 +134,12 @@ export const PATCH: ApiRouteHandler = (context) =>
         closeChat({ spaceId, chatId: id });
       }
     }
-    sendSyncEvent(spaceId, {
-      topic: realtimeTopics.chat,
-      data: { sessionId, parentSessionId: null, state: "updated" },
-    });
+    if (session.visibility === "space" || visibility === "space") {
+      sendSyncEvent(spaceId, {
+        topic: realtimeTopics.chat,
+        data: { sessionId, parentSessionId: null, state: "updated" },
+      });
+    }
     return jsonResponse({ success: true });
   }, "Failed to update chat session");
 

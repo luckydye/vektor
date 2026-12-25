@@ -90,13 +90,19 @@ export function BotChannelView() {
       null,
   );
   const role = () => currentSpace()?.userRole;
-  const mayEdit = () => canEdit(role());
+  const mayEdit = () => {
+    const current = channel();
+    if (!current) return false;
+    if (current.visibility === "private") {
+      return current.createdBy === people.currentUserId();
+    }
+    return canEdit(role());
+  };
   const readonlyReason = () => {
     const current = channel();
     if (!current) return undefined;
     if (current.archived) return "This bot is archived. Restore it to post.";
-    if (current.access === "viewer" || mayEdit()) return undefined;
-    return "Only editors can post to this bot.";
+    return undefined;
   };
   const bot = () => {
     const current = channel();
@@ -370,6 +376,14 @@ export function BotChannelView() {
                       <span class="min-w-0 truncate font-semibold text-neutral-900">
                         {current().title}
                       </span>
+                      <Show when={current().visibility === "private"}>
+                        <span
+                          class="shrink-0 rounded-full bg-neutral-200/70 px-1.5 py-0.5 font-medium text-neutral-600 text-size-extra-small"
+                          title="Only you can see and use this chat"
+                        >
+                          Private
+                        </span>
+                      </Show>
                       <Show when={current().managedBy}>
                         <span
                           class="shrink-0 rounded-full bg-neutral-200/70 px-1.5 py-0.5 font-medium text-neutral-600 text-size-extra-small"
@@ -492,7 +506,9 @@ export function BotChannelView() {
                       emptyTitle={`This is ${current().title}'s channel`}
                       emptyHint={
                         current().rolePrompt ??
-                        "Ask anything; everyone in the space sees the conversation."
+                        (current().visibility === "private"
+                          ? "Only you can see this conversation."
+                          : "Ask anything; everyone in the space sees the conversation.")
                       }
                       readonlyReason={readonlyReason()}
                       typing={

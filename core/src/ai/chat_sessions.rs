@@ -142,6 +142,7 @@ pub struct ChannelPatch {
     pub title: Option<String>,
     pub role_prompt: Option<Option<String>>,
     pub avatar: Option<Option<String>>,
+    pub visibility: Option<ChatVisibility>,
     pub access: Option<ChatAccess>,
     pub archived: Option<bool>,
 }
@@ -398,11 +399,13 @@ pub(crate) async fn list_channels(
              LEFT JOIN chat_message last ON last.seq = (SELECT MAX(m.seq) FROM chat_message m WHERE m.session_id = cs.id AND m.reverted = 0 AND m.pending = 0 AND m.visible = 1) \
              LEFT JOIN (SELECT parent_session_id AS parent_id, count(*) AS thread_count FROM chat_session WHERE {} GROUP BY parent_session_id) threads \
              ON threads.parent_id = cs.id \
-             WHERE cs.visibility = 'space' AND cs.parent_session_id IS NULL ORDER BY cs.title ASC",
+             WHERE cs.parent_session_id IS NULL \
+               AND (cs.visibility = 'space' OR (cs.visibility = 'private' AND cs.created_by = ? AND cs.source = 'chat' AND cs.title <> 'Canvas comment reply')) \
+             ORDER BY cs.title ASC",
             StoredChatSession::columns_of("cs"),
             root_not_reverted("chat_session"),
         ),
-        params![viewer_id, viewer_id],
+        params![viewer_id, viewer_id, viewer_id],
         |r| {
             Ok(ChannelListing {
                 session: StoredChatSession::from_row(r, &space_id)?,
@@ -576,6 +579,10 @@ pub(crate) async fn update_channel(
             sets.push("avatar = ?");
             p.push(avatar.clone().into_value());
         }
+        if let Some(visibility) = patch.visibility {
+            sets.push("visibility = ?");
+            p.push(visibility.as_str().into_value());
+        }
         if let Some(access) = patch.access {
             sets.push("access = ?");
             p.push(access.as_str().into_value());
@@ -589,6 +596,101 @@ pub(crate) async fn update_channel(
 
         let principal = bot_principal(&channel_id);
         let grant = "user_id = ? AND kind = ?";
+        if let Some(visibility) = patch.visibility {
+            tx.db
+                .execute(
+                    "UPDATE chat_session SET visibility = ?, updated_at = ? WHERE parent_session_id = ?",
+                    params![visibility.as_str(), now, channel_id.clone()],
+                )
+                .await?;
+            match visibility {
+                ChatVisibility::Space => {
+                    let existing = tx
+                        .db
+                        .query_opt(
+                            &format!("SELECT {} FROM acl WHERE {grant}", AclRow::COLUMNS),
+                            params![principal.clone(), BOT_ACL_KIND],
+                            AclRow::from_row,
+                        )
+                        .await?;
+                    if existing.is_none() {
+                        let title = match &patch.title {
+                            Some(t) => t.clone(),
+                            None => tx
+                                .db
+                                .query_opt(
+                                    "SELECT title FROM chat_session WHERE id = ?",
+                                    params![channel_id.clone()],
+                                    |r| r.string(0),
+                                )
+                                .await?
+                                .unwrap_or_default(),
+                        };
+                        let perm = patch.access.unwrap_or(ChatAccess::Editor).as_str();
+                        tx.db
+                            .execute(
+                                "INSERT INTO acl (resource_type, resource_id, user_id, group_id, permission, created_at, updated_at, name, kind) VALUES (?, ?, ?, NULL, ?, ?, ?, ?, ?)",
+                                params![
+                                    resource_type::SPACE,
+                                    tx.space_id.clone(),
+                                    principal.clone(),
+                                    perm,
+                                    now,
+                                    now,
+                                    title,
+                                    BOT_ACL_KIND
+                                ],
+                            )
+                            .await?;
+                        log_acl_change(
+                            &tx,
+                            &AclChangeLog {
+                                event: AclEvent::Grant,
+                                resource_type: resource_type::SPACE.to_owned(),
+                                resource_id: tx.space_id.clone(),
+                                user_id: Some(principal.clone()),
+                                permission: Some(perm.to_owned()),
+                                kind: Some(BOT_ACL_KIND.to_owned()),
+                                ..Default::default()
+                            },
+                        )
+                        .await?;
+                    }
+                    tx.db
+                        .execute(
+                            "INSERT OR IGNORE INTO chat_read_state (user_id, session_id, last_read_seq, updated_at) \
+                             SELECT DISTINCT user_id, ?, 0, ? FROM acl WHERE resource_type = 'space' AND resource_id = ? AND user_id IS NOT NULL AND revoked_at IS NULL AND coalesce(kind, '') NOT IN ('bot', 'token', 'link')",
+                            params![channel_id.clone(), now, tx.space_id.clone()],
+                        )
+                        .await?;
+                }
+                ChatVisibility::Private => {
+                    let removed = tx
+                        .db
+                        .query_all(
+                            &format!("DELETE FROM acl WHERE {grant} RETURNING {}", AclRow::COLUMNS),
+                            params![principal.clone(), BOT_ACL_KIND],
+                            AclRow::from_row,
+                        )
+                        .await?;
+                    for grant_row in removed {
+                        log_acl_change(
+                            &tx,
+                            &AclChangeLog {
+                                event: AclEvent::Revoke,
+                                resource_type: resource_type::SPACE.to_owned(),
+                                resource_id: tx.space_id.clone(),
+                                user_id: grant_row.user_id,
+                                previous_permission: Some(grant_row.permission),
+                                kind: Some(BOT_ACL_KIND.to_owned()),
+                                ..Default::default()
+                            },
+                        )
+                        .await?;
+                    }
+                }
+            }
+        }
         if let Some(title) = &patch.title {
             tx.db
                 .execute(
@@ -598,7 +700,7 @@ pub(crate) async fn update_channel(
                 .await?;
         }
         if let Some(access) = patch.access {
-            let previous = tx
+            if let Some(previous) = tx
                 .db
                 .query_opt(
                     &format!("SELECT {} FROM acl WHERE {grant}", AclRow::COLUMNS),
@@ -606,30 +708,31 @@ pub(crate) async fn update_channel(
                     AclRow::from_row,
                 )
                 .await?
-                .ok_or_else(|| Error::NotFound(format!("Bot {channel_id} has no grant")))?;
-            if previous.permission == access.as_str() {
-                return Ok(());
-            }
-            tx.db
-                .execute(
-                    &format!("UPDATE acl SET permission = ?, updated_at = ? WHERE {grant}"),
-                    params![access.as_str(), now, principal.clone(), BOT_ACL_KIND],
+            {
+                if previous.permission == access.as_str() {
+                    return Ok(());
+                }
+                tx.db
+                    .execute(
+                        &format!("UPDATE acl SET permission = ?, updated_at = ? WHERE {grant}"),
+                        params![access.as_str(), now, principal.clone(), BOT_ACL_KIND],
+                    )
+                    .await?;
+                log_acl_change(
+                    &tx,
+                    &AclChangeLog {
+                        event: AclEvent::Grant,
+                        resource_type: resource_type::SPACE.to_owned(),
+                        resource_id: tx.space_id.clone(),
+                        user_id: Some(principal),
+                        permission: Some(access.as_str().to_owned()),
+                        previous_permission: Some(previous.permission),
+                        kind: Some(BOT_ACL_KIND.to_owned()),
+                        ..Default::default()
+                    },
                 )
                 .await?;
-            log_acl_change(
-                &tx,
-                &AclChangeLog {
-                    event: AclEvent::Grant,
-                    resource_type: resource_type::SPACE.to_owned(),
-                    resource_id: tx.space_id.clone(),
-                    user_id: Some(principal),
-                    permission: Some(access.as_str().to_owned()),
-                    previous_permission: Some(previous.permission),
-                    kind: Some(BOT_ACL_KIND.to_owned()),
-                    ..Default::default()
-                },
-            )
-            .await?;
+            }
         }
         Ok(())
     })
