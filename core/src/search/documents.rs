@@ -11,7 +11,9 @@ use crate::documents::store::{
     fetch_metas_with_properties, fetch_properties_by_document as read_properties,
     file_row_to_document, DocumentMetaRow,
 };
-use crate::files::store::filter_accessible_files;
+use crate::files::store::{
+    filter_accessible_files, is_file_accessible, readable_chat_session_ids,
+};
 use crate::params;
 use crate::documents::properties::{DocumentProperties, DATE_FILTER_KEY, DOCUMENT_TYPE_FILTER_KEY};
 use crate::documents::stored_content::read_document_content;
@@ -185,7 +187,7 @@ pub(crate) async fn read_document_index_source(
     let files = s
         .db
         .query_all(
-            &format!("SELECT {} FROM file WHERE document_id = ?", FileRow::COLUMNS),
+            &format!("SELECT {} FROM file WHERE reference_id = ?", FileRow::COLUMNS),
             params![document_id],
             FileRow::from_row,
         )
@@ -553,13 +555,14 @@ async fn filter_files(s: &SpaceStore, search: &FilterSearch<'_>) -> Result<Vec<R
     let rows = s
         .db
         .query_all(
-            "SELECT path, document_id, original_name, mime_type, size, width, height, url, updated_at, NULL FROM file",
+            "SELECT path, reference_id, original_name, mime_type, size, width, height, url, updated_at, NULL FROM file",
             params![],
             FileRow::from_row,
         )
         .await?;
+    let readable_chats = readable_chat_session_ids(s, true).await?;
     let mut results: Vec<RawResult> = Vec::new();
-    for f in filter_accessible_files(rows, search.readable, true) {
+    for f in filter_accessible_files(rows, search.readable, Some(&readable_chats), true) {
         let updated = f.updated_at.unwrap_or(0);
         if !in_date_windows(updated as f64 * 1000.0, search.date_windows) {
             continue;
@@ -784,7 +787,7 @@ pub(crate) async fn search_documents(
         let indexed_files = s
             .db
             .query_all(
-                "SELECT path, document_id, original_name, mime_type, size, width, height, url, updated_at, substr(extracted_text, 1, ?) FROM file",
+                "SELECT path, reference_id, original_name, mime_type, size, width, height, url, updated_at, substr(extracted_text, 1, ?) FROM file",
                 params![SCORING_TEXT_LIMIT],
                 FileRow::from_row,
             )
@@ -822,19 +825,14 @@ pub(crate) async fn search_documents(
         all_raw.sort_by(|a, b| a.rank.partial_cmp(&b.rank).unwrap_or(std::cmp::Ordering::Equal));
     }
 
-    let mut accessible: Vec<RawResult> = match &readable {
-        None => all_raw,
-        Some(set) => all_raw
-            .into_iter()
-            .filter(|r| match &r.file {
-                Some(file) => match &file.document_id {
-                    None => true,
-                    Some(document_id) => set.contains(document_id),
-                },
-                None => set.contains(&r.id),
-            })
-            .collect(),
-    };
+    let readable_chats = readable_chat_session_ids(s, true).await?;
+    let mut accessible: Vec<RawResult> = all_raw
+        .into_iter()
+        .filter(|r| match &r.file {
+            Some(file) => is_file_accessible(file, readable.as_ref(), Some(&readable_chats), true),
+            None => readable.as_ref().map_or(true, |set| set.contains(&r.id)),
+        })
+        .collect();
 
     if let Some(parent_id) = parent_id {
         accessible.retain(|r| r.parent_id.as_deref() == Some(parent_id));

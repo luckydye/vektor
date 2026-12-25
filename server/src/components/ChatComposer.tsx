@@ -2,6 +2,8 @@ import { createEffect, createSignal, onCleanup, onMount } from "solid-js";
 import type { SpaceMember } from "#api/ApiClient.ts";
 import { api } from "#api/client.ts";
 import type { ChatAttachment } from "#composeables/useAIChat.ts";
+import { useQueryClient } from "#composeables/query.ts";
+import { referenceUploadsQueryKey } from "#composeables/useReferenceUploads.ts";
 import { useToast } from "#composeables/useToast.ts";
 import { type UploadResult, useUploads } from "#composeables/useUploads.ts";
 import { config } from "#config";
@@ -143,6 +145,8 @@ interface Props {
   dictation?: boolean;
   /** Hide this document from the @ menu (comments on it). */
   excludeDocumentId?: string;
+  /** Reference ID (e.g. chat session or document) to link uploaded files to. */
+  referenceId?: string;
   onSubmit: (payload: ComposerPayload) => void;
   onStop?: () => void;
   ref?: (handle: ChatComposerHandle) => void;
@@ -152,6 +156,7 @@ export function ChatComposer(props: Props) {
   let host: HTMLDivElement | undefined;
   const [element, setElement] = createSignal<HearthComposer | null>(null);
   const { uploadFile } = useUploads();
+  const queryClient = useQueryClient();
   const uploaded = new Map<string, UploadResult>();
 
   function toChatAttachment(attachment: {
@@ -210,9 +215,11 @@ export function ChatComposer(props: Props) {
       element.upload = async (file, { onProgress, signal }) => {
         const spaceId = props.spaceId; // solid-reactivity-ok: handler, re-reads per call
         if (!spaceId) throw new Error("This chat is not part of a space.");
+        const referenceId = props.referenceId; // solid-reactivity-ok: handler, re-reads per call
 
         const result = await uploadFile(file, {
           spaceId,
+          referenceId,
           label: file.name,
           progressToast: false,
           errorToast: false,
@@ -221,6 +228,11 @@ export function ChatComposer(props: Props) {
         });
         if (!result.url) throw new Error("The upload did not return a URL.");
         uploaded.set(result.url, result);
+        if (referenceId) {
+          queryClient.invalidateQueries({
+            queryKey: referenceUploadsQueryKey(spaceId, referenceId),
+          });
+        }
         return { url: result.url };
       };
       element.addEventListener("composer-send", (event) => {

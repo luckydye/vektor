@@ -4,16 +4,16 @@ use vektor_core::Error;
 
 use crate::{strings, TestSpace};
 
-fn upload(name: &str, document_id: Option<&str>) -> NewUpload {
+fn upload(name: &str, reference_id: Option<&str>) -> NewUpload {
     NewUpload {
         original_name: name.to_owned(),
-        document_id: document_id.map(str::to_owned),
+        reference_id: reference_id.map(str::to_owned),
         mime_type: Some("text/plain".to_owned()),
     }
 }
 
-async fn store(space: &TestSpace, name: &str, document_id: Option<&str>, data: &[u8]) -> IndexedUpload {
-    space.files().store_upload(upload(name, document_id), bytes_stream(data.to_vec())).await.unwrap()
+async fn store(space: &TestSpace, name: &str, reference_id: Option<&str>, data: &[u8]) -> IndexedUpload {
+    space.files().store_upload(upload(name, reference_id), bytes_stream(data.to_vec())).await.unwrap()
 }
 
 /// The part of a PNG that carries its size.
@@ -36,12 +36,12 @@ async fn an_upload_is_stored_by_content_and_indexed() {
     assert_eq!(&bytes[..], b"hello");
     let entry = space.files().get(&stored.key).await.unwrap().unwrap();
     assert_eq!(entry.original_name.as_deref(), Some("Notes.TXT"));
-    assert_eq!(entry.document_id.as_ref(), Some(&id));
+    assert_eq!(entry.reference_id.as_ref(), Some(&id));
 
     let again = store(&space, "copy.txt", None, b"hello").await;
     assert_eq!(again.key, stored.key);
     let entry = space.files().get(&stored.key).await.unwrap().unwrap();
-    assert_eq!(entry.document_id, Some(id), "the first document keeps the file");
+    assert_eq!(entry.reference_id, Some(id), "the first reference keeps the file");
     let many = space.files().get_many(&[stored.key.clone(), "missing.txt".into()]).await.unwrap();
     assert_eq!(many.into_keys().collect::<Vec<_>>(), [stored.key]);
 }
@@ -105,4 +105,28 @@ async fn text_the_core_cannot_read_is_left_to_the_consumer() {
 
     space.files().store_upload(upload(), bytes_stream(scan)).await.unwrap();
     assert!(space.files().next_text_at().await.unwrap().is_none(), "the same content keeps its text");
+}
+
+#[tokio::test]
+async fn deleting_a_chat_session_removes_its_referenced_files() {
+    use vektor_core::ai::chat_sessions::{ChatSessionSource, NewChatSession};
+
+    let space = TestSpace::new().await;
+    let session = space
+        .chat()
+        .create(NewChatSession {
+            title: "Bot".into(),
+            source: ChatSessionSource::Chat,
+            ..Default::default()
+        })
+        .await
+        .unwrap();
+    let attached = store(&space, "chat-photo.png", Some(&session.id), &png_header(10, 10)).await;
+    let listed = space.files().list_by_reference(&session.id).await.unwrap();
+    assert_eq!(listed.len(), 1);
+    assert_eq!(listed[0].path, attached.key);
+
+    space.chat().delete(&session.id).await.unwrap();
+    assert!(!space.blob_path(&attached.key).exists());
+    assert!(space.files().get(&attached.key).await.unwrap().is_none());
 }

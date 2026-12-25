@@ -474,7 +474,8 @@ async function main(): Promise<void> {
     await commandUploadFile({
       source: positional[0],
       filename: flags.filename,
-      documentId: flags.document ?? flags["document-id"],
+      referenceId:
+        flags.reference ?? flags["reference-id"] ?? flags.document ?? flags["document-id"],
       contentType: flags["content-type"],
       json: "json" in flags,
     });

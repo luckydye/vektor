@@ -316,9 +316,22 @@ export interface SeriesRow {
 }
 
 export interface FileIndexEntry {
-  documentId: string | null;
+  referenceId: string | null;
   originalName: string | null;
   mimeType: string | null;
+}
+
+export interface FileRow {
+  path: string;
+  referenceId: string | null;
+  originalName: string | null;
+  mimeType: string | null;
+  size: number | null;
+  width: number | null;
+  height: number | null;
+  url: string | null;
+  updatedAt: number | null;
+  extractedText: string | null;
 }
 
 export interface PendingFileText {

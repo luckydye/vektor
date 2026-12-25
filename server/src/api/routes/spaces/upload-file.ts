@@ -1,11 +1,5 @@
 import type { Database } from "@vektorapp/identity";
-import {
-  authenticateDocumentAccess,
-  authenticateJobTokenOrSpaceRole,
-  authenticateSpaceAccess,
-  requireSpace,
-} from "#acl/guards.ts";
-import { Permission, ResourceType } from "#acl/permissions.ts";
+import { requireSpace } from "#acl/guards.ts";
 import { matchesWeak } from "#api/conditional.ts";
 import { requireParam, withApiErrorHandling } from "#api/http.ts";
 import type { ApiRouteHandler } from "#api/server/types.ts";
@@ -21,6 +15,11 @@ import {
 } from "#files/fileTypes.ts";
 import { serveTransformed } from "#files/imageTransform.ts";
 import { isModelPreviewRequest, serveModelPreview } from "#files/modelPreview.ts";
+import {
+  authorizeReferenceDelete,
+  authorizeReferenceRead,
+  isChatReference,
+} from "#files/reference.ts";
 import { appLogger } from "#observability/logger.ts";
 import { EXTENSION_ASSET_CSP, servedFileSecurityHeaders } from "#utils/csp.ts";
 
@@ -64,27 +63,17 @@ export const GET: ApiRouteHandler = (context) =>
       const mimeType = mimeTypeForExtension(extension);
 
       const indexed = await getFileIndexEntry(context.var.services.authDb, spaceId, path);
-      if (isMediaExtension(extension)) {
+      const referenceId = indexed?.referenceId ?? null;
+      if (isMediaExtension(extension) && !(referenceId && isChatReference(referenceId))) {
         await requireSpace(context.var.services.authDb, spaceId);
       } else {
-        const documentId = indexed?.documentId ?? null;
-        if (documentId) {
-          await authenticateDocumentAccess(
-            context.var.services,
-            context.var.credentials,
-            spaceId,
-            documentId,
-            Permission.VIEWER,
-            { shareLinks: true },
-          );
-        } else {
-          await authenticateSpaceAccess(
-            context.var.services,
-            context.var.credentials,
-            spaceId,
-            Permission.VIEWER,
-          );
-        }
+        await authorizeReferenceRead(
+          context.var.services,
+          context.var.credentials,
+          spaceId,
+          referenceId,
+          { shareLinks: true },
+        );
       }
 
       const searchParams = new URL(context.req.url).searchParams;
@@ -225,15 +214,14 @@ export const DELETE: ApiRouteHandler = (context) =>
         return new Response("Invalid path", { status: 400 });
       }
 
-      const documentId =
+      const referenceId =
         (await getFileIndexEntry(context.var.services.authDb, spaceId, path))
-          ?.documentId ?? null;
-      await authenticateJobTokenOrSpaceRole(
+          ?.referenceId ?? null;
+      await authorizeReferenceDelete(
         context.var.services,
         context.var.credentials,
         spaceId,
-        Permission.EDITOR,
-        documentId ? { type: ResourceType.DOCUMENT, id: documentId } : undefined,
+        referenceId,
       );
 
       await invoke(spaceId, "files.delete", { path });

@@ -114,7 +114,7 @@ async fn the_text_of_uploads_is_searchable() {
     let id = space.document("page").await;
     let upload = NewUpload {
         original_name: "terms.txt".into(),
-        document_id: Some(id.clone()),
+        reference_id: Some(id.clone()),
         mime_type: Some("text/plain".into()),
     };
     let body = bytes_stream(b"The warranty lasts two years".to_vec());

@@ -653,16 +653,21 @@ pub(crate) async fn save_shell_snapshot(s: &SpaceStore, session_id: &str, snapsh
     s.blobs.put(&s.space_id, &shell_snapshot_key(session_id), snapshot.into()).await
 }
 
-/// Deletes the session with its threads, managed bots and shell snapshots; returns the deleted ids.
+/// Deletes the session with its threads, managed bots, shell snapshots and attached files; returns the deleted ids.
 pub(crate) async fn delete_chat_session(s: &SpaceStore, session_id: &str) -> Result<Vec<String>> {
-    let deleted = delete_session_rows(s, session_id).await?;
+    let (deleted, stored_files) = delete_session_rows(s, session_id).await?;
     for id in &deleted {
         s.blobs.delete(&s.space_id, &shell_snapshot_key(id)).await?;
+    }
+    for path in stored_files {
+        if let Err(error) = crate::files::ingest::delete_upload(s, &path).await {
+            eprintln!("warn: failed to delete upload {path} of session {session_id}: {error}");
+        }
     }
     Ok(deleted)
 }
 
-async fn delete_session_rows(s: &SpaceStore, session_id: &str) -> Result<Vec<String>> {
+async fn delete_session_rows(s: &SpaceStore, session_id: &str) -> Result<(Vec<String>, Vec<String>)> {
     let session_id = session_id.to_owned();
     s.tx(|tx| async move {
         let mut all: Vec<String> = Vec::new();
@@ -694,6 +699,7 @@ async fn delete_session_rows(s: &SpaceStore, session_id: &str) -> Result<Vec<Str
 
         let principals: Vec<String> = all.iter().map(|id| bot_principal(id)).collect();
         let p = params![json_list(&all)];
+        let stored_files = crate::files::store::delete_files_for_references_tx(&tx, &all).await?;
         tx.db.execute(&format!("DELETE FROM chat_read_state WHERE session_id IN ({LISTED})"), p.clone()).await?;
         tx.db.execute(&format!("DELETE FROM chat_message WHERE session_id IN ({LISTED})"), p.clone()).await?;
         tx.db.execute(&format!("DELETE FROM chat_session WHERE id IN ({LISTED})"), p).await?;
@@ -733,7 +739,7 @@ async fn delete_session_rows(s: &SpaceStore, session_id: &str) -> Result<Vec<Str
             )
             .await?;
         }
-        Ok(all)
+        Ok((all, stored_files))
     })
     .await
 }

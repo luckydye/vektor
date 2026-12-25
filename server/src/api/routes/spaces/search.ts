@@ -71,12 +71,18 @@ export const GET: ApiRouteHandler = (context) =>
         scheduleStaleIndexRefresh(spaceId);
       }
 
-      const { results, nextCursor } = await searchDocuments(spaceId, docIds, query, {
-        limit,
-        cursor,
-        filters,
-        parentId,
-      });
+      const { results, nextCursor } = await searchDocuments(
+        spaceId,
+        docIds,
+        query,
+        {
+          limit,
+          cursor,
+          filters,
+          parentId,
+        },
+        userId ? { userId } : undefined,
+      );
 
       return jsonResponse({
         results,

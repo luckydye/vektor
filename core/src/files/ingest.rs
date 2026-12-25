@@ -3,7 +3,9 @@ use bytes::Bytes;
 use super::extract_text::{extract_file_text_from_buffer, text_source, TextSource};
 use super::file_types::extension_of;
 use super::image_dimensions::{read_stored_image_dimensions, ImageDimensions};
-use super::store::{delete_file_index_entry, upsert_file_index_entry, FileIndexWrite};
+use super::store::{
+    delete_file_index_entry, is_chat_reference, upsert_file_index_entry, FileIndexWrite,
+};
 use super::uploads::is_safe_upload_id_part;
 use crate::blob::{collect_stream, ByteRange, ByteStream};
 use crate::db::{SpaceChange, SpaceStore};
@@ -14,7 +16,7 @@ const MAX_TEXT_EXTRACTION_SIZE: u64 = 25 * 1024 * 1024;
 #[derive(Debug, Clone)]
 pub struct NewUpload {
     pub original_name: String,
-    pub document_id: Option<String>,
+    pub reference_id: Option<String>,
     pub mime_type: Option<String>,
 }
 
@@ -70,8 +72,8 @@ pub(crate) async fn store_upload(
     upload: NewUpload,
     body: ByteStream,
 ) -> Result<IndexedUpload> {
-    if upload.document_id.as_deref().is_some_and(|id| !is_safe_upload_id_part(id)) {
-        return Err(Error::invalid("Invalid documentId"));
+    if upload.reference_id.as_deref().is_some_and(|id| !is_safe_upload_id_part(id)) {
+        return Err(Error::invalid("Invalid referenceId"));
     }
 
     let stored =
@@ -87,13 +89,13 @@ pub(crate) async fn store_upload(
     .await?;
 
     let url = s.deps().upload_urls.url(&s.space_id, &stored.key);
-    let document_id = upload.document_id.clone();
+    let reference_id = upload.reference_id.clone();
     let needs_text = extracted_text.is_none() && stored.size <= MAX_TEXT_EXTRACTION_SIZE;
     let text_pending = upsert_file_index_entry(
         s,
         FileIndexWrite {
             path: stored.key.clone(),
-            document_id: upload.document_id,
+            reference_id: upload.reference_id,
             original_name: upload.original_name,
             mime_type: upload.mime_type,
             size: stored.size as i64,
@@ -107,8 +109,10 @@ pub(crate) async fn store_upload(
     .await?;
     if text_pending {
         s.wake_after_commit();
-    } else if let Some(document_id) = document_id {
-        s.schedule_search_refresh(&document_id);
+    } else if let Some(reference_id) = reference_id {
+        if !is_chat_reference(&reference_id) {
+            s.schedule_search_refresh(&reference_id);
+        }
     }
     Ok(IndexedUpload { key: stored.key, url, size: stored.size })
 }

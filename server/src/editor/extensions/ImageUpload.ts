@@ -37,7 +37,7 @@ async function uploadImage(
 ): Promise<string> {
   const result = await useUploads().uploadFile(file, {
     spaceId,
-    documentId,
+    referenceId: documentId,
   });
   return result.url;
 }

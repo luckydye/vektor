@@ -202,6 +202,7 @@ facade! {
     files: Files {
         get(path: &str) -> Option<file_store::FileIndexEntry> = file_store::get_file_index_entry;
         get_many(paths: &[String]) -> HashMap<String, file_store::FileIndexEntry> = file_store::get_file_index_entries;
+        list_by_reference(reference_id: &str) -> Vec<file_store::FileRow> = file_store::list_files_by_reference;
         image_dimensions(url: Option<&str>) -> Option<image_dimensions::ImageDimensions> = file_store::get_upload_image_dimensions;
         store_upload(upload: ingest::NewUpload, body: ByteStream) -> ingest::IndexedUpload = ingest::store_upload;
         delete(path: &str) -> bool = ingest::delete_upload;

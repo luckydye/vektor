@@ -2172,10 +2172,23 @@ export class ApiClient {
   };
 
   uploads = {
-    get: async (spaceId: string) => {
+    get: async (spaceId: string, options?: { referenceId?: string }) => {
+      const query = new URLSearchParams();
+      if (options?.referenceId) {
+        query.set("referenceId", options.referenceId);
+      }
+      const suffix = query.size > 0 ? `?${query}` : "";
       const result = await this.apiGet<{
-        files: { key: string; url: string; size: number; updatedAt: string }[];
-      }>(this.baseUrl, `/api/v1/spaces/${spaceId}/uploads`);
+        files: {
+          key: string;
+          url: string;
+          size: number;
+          updatedAt: string;
+          referenceId?: string | null;
+          originalName?: string | null;
+          mimeType?: string | null;
+        }[];
+      }>(this.baseUrl, `/api/v1/spaces/${spaceId}/uploads${suffix}`);
       return result.files;
     },
 
@@ -2183,7 +2196,7 @@ export class ApiClient {
       spaceId: string,
       file: File | Blob,
       filename?: string,
-      documentId?: string,
+      referenceId?: string,
       options?: { onProgress?: (progress: number) => void; signal?: AbortSignal },
     ) => {
       const name = filename ?? (file instanceof File ? file.name : null);
@@ -2191,8 +2204,8 @@ export class ApiClient {
       if (name) {
         query.set("filename", name);
       }
-      if (documentId) {
-        query.set("documentId", documentId);
+      if (referenceId) {
+        query.set("referenceId", referenceId);
       }
       const path = `/api/v1/spaces/${spaceId}/uploads?${query}`;
 

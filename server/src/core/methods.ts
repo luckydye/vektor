@@ -38,6 +38,7 @@ import type {
   ExtensionManifestLoadError,
   ExtensionVersion,
   FileIndexEntry,
+  FileRow,
   NewChatMessage,
   NewChatSession,
   OAuthIntegrationConnection,
@@ -582,6 +583,7 @@ export const coreMethods = {
   "files.finishText": method<{ path: string; text: string | null }, null>(),
   "files.get": method<{ path: string }, FileIndexEntry | null>(),
   "files.getMany": method<{ paths: string[] }, Record<string, FileIndexEntry>>(),
+  "files.listByReference": method<{ referenceId: string }, FileRow[]>(),
   "files.imageDimensions": method<
     { url?: string },
     { width: number; height: number } | null

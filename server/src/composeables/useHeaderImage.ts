@@ -39,7 +39,7 @@ export function useHeaderImage() {
       setUploadingDocumentId(documentId);
       const result = await uploadFile(file, {
         spaceId,
-        documentId,
+        referenceId: documentId,
       });
       const url = typeof result?.url === "string" ? result.url : "";
       if (!url) throw new Error("Upload did not return a URL");

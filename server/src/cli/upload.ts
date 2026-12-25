@@ -19,7 +19,7 @@ export function toAbsoluteUrl(host: string, url: string): string {
 export async function commandUploadFile(flags: {
   source: string;
   filename?: string;
-  documentId?: string;
+  referenceId?: string;
   contentType?: string;
   json?: boolean;
 }): Promise<void> {
@@ -38,7 +38,7 @@ export async function commandUploadFile(flags: {
   const contentType = flags.contentType ?? file.type ?? "application/octet-stream";
 
   const query = new URLSearchParams({ filename });
-  if (flags.documentId) query.set("documentId", flags.documentId);
+  if (flags.referenceId) query.set("referenceId", flags.referenceId);
 
   const url = `${host.replace(/\/$/, "")}/api/v1/spaces/${spaceId}/uploads?${query}`;
   const res = await fetch(url, {

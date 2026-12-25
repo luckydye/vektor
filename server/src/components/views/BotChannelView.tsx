@@ -18,6 +18,7 @@ import {
   DOCUMENT_PANEL_DEFAULTS,
   DocumentPanel,
 } from "#components/DocumentPanel.tsx";
+import { FilePreviews } from "#components/FilePreviews.tsx";
 import { Icon } from "#components/Icon.tsx";
 import {
   useAgentRunnerTargets,
@@ -40,6 +41,7 @@ import { useExtensionDrafts } from "#composeables/useExtensionDrafts.ts";
 import { useQueryClient } from "#composeables/query.ts";
 import { useIsMobile } from "#composeables/useIsMobile.ts";
 import { usePageTitle } from "#composeables/usePageTitle.ts";
+import { useReferenceUploads } from "#composeables/useReferenceUploads.ts";
 import { useSpace } from "#composeables/useSpace.ts";
 import { useVisualViewport } from "#composeables/useVisualViewport.ts";
 
@@ -51,6 +53,9 @@ function runsOn(channel: ChatSession): string {
 
 const THREAD_PANEL = "bot-thread";
 const THREAD_PANEL_DEFAULTS = { side: "right", width: 400 } as const;
+const IMAGES_PANEL = "bot-images";
+const IMAGES_PANEL_DEFAULTS = { side: "right", width: 360 } as const;
+const EMPTY_IMAGE_SELECTION = new Set<string>();
 
 function closeMenu(event: Event) {
   (event.currentTarget as Element).dispatchEvent(
@@ -194,6 +199,24 @@ export function BotChannelView() {
 
   const { open: openWindow, close: closeWindow, windows } = useDockedWindows();
   const panelOpen = () => windows().get(THREAD_PANEL)?.open ?? false;
+  const imagesPanelOpen = () => windows().get(IMAGES_PANEL)?.open ?? false;
+  const [imagesScope, setImagesScope] = createSignal<"channel" | "thread">("channel");
+  const activeImagesReferenceId = createMemo(() =>
+    imagesScope() === "thread" && thread()?.id ? thread()?.id : channel()?.id,
+  );
+  const chatUploads = useReferenceUploads(
+    () => currentSpace()?.id,
+    activeImagesReferenceId,
+    imagesPanelOpen,
+  );
+
+  function toggleImagesPanel() {
+    if (imagesPanelOpen()) {
+      closeWindow(IMAGES_PANEL);
+    } else {
+      openWindow(IMAGES_PANEL, IMAGES_PANEL_DEFAULTS);
+    }
+  }
 
   function openDocument(reference: ChatDocumentRef) {
     setPanelDocument(reference);
@@ -377,6 +400,16 @@ export function BotChannelView() {
                   >
                     {runsOn(current())}
                   </span>
+                  <button
+                    type="button"
+                    aria-label="Chat images"
+                    title="Chat images"
+                    aria-pressed={imagesPanelOpen()}
+                    class="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-control text-neutral-500 transition-colors hover:bg-neutral-100 hover:text-neutral-900 aria-pressed:bg-neutral-100 aria-pressed:text-neutral-900 max-md:h-11 max-md:w-11 max-md:active:bg-neutral-200"
+                    onClick={toggleImagesPanel}
+                  >
+                    <Icon name="image" class="h-4 w-4 max-md:h-5 max-md:w-5" />
+                  </button>
                   <Show when={mayEdit()}>
                     <ContextMenu
                       placements="bottom-end"
@@ -524,6 +557,71 @@ export function BotChannelView() {
                     </div>
                   )}
                 </Show>
+              </DockedPanel>
+
+              <DockedPanel
+                id={IMAGES_PANEL}
+                title="Images"
+                defaultSide={IMAGES_PANEL_DEFAULTS.side}
+                defaultWidth={IMAGES_PANEL_DEFAULTS.width}
+              >
+                <div class="flex h-full min-h-0 flex-col">
+                  <Show when={thread()}>
+                    <div class="flex shrink-0 items-center gap-1 border-neutral-100 border-b px-3 py-2">
+                      <button
+                        type="button"
+                        class="cursor-pointer rounded-md px-2.5 py-1 font-medium text-size-small transition-colors"
+                        classList={{
+                          "bg-neutral-100 text-neutral-900": imagesScope() === "channel",
+                          "text-neutral-500 hover:text-neutral-900":
+                            imagesScope() !== "channel",
+                        }}
+                        onClick={() => setImagesScope("channel")}
+                      >
+                        Channel
+                      </button>
+                      <button
+                        type="button"
+                        class="cursor-pointer rounded-md px-2.5 py-1 font-medium text-size-small transition-colors"
+                        classList={{
+                          "bg-neutral-100 text-neutral-900": imagesScope() === "thread",
+                          "text-neutral-500 hover:text-neutral-900":
+                            imagesScope() !== "thread",
+                        }}
+                        onClick={() => setImagesScope("thread")}
+                      >
+                        Thread
+                      </button>
+                    </div>
+                  </Show>
+                  <div class="min-h-0 flex-1 overflow-y-auto p-3">
+                    <Show
+                      when={!chatUploads.isLoading()}
+                      fallback={
+                        <div class="flex items-center justify-center py-8 text-neutral-400">
+                          <Icon class="h-5 w-5 animate-spin" name="spinner" />
+                        </div>
+                      }
+                    >
+                      <Show
+                        when={chatUploads.images().length > 0}
+                        fallback={
+                          <div class="py-8 text-center text-neutral-500 text-size-small">
+                            No images uploaded here yet.
+                          </div>
+                        }
+                      >
+                        <FilePreviews
+                          items={chatUploads.images()}
+                          selectedIds={EMPTY_IMAGE_SELECTION}
+                          onToggleSelect={() => undefined}
+                          expanded
+                          onExpand={() => undefined}
+                        />
+                      </Show>
+                    </Show>
+                  </div>
+                </div>
               </DockedPanel>
 
               <Show when={panelDocument()}>
