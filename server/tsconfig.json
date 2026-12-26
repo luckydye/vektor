@@ -1,7 +1,13 @@
 {
   "$schema": "https://json.schemastore.org/tsconfig",
   "include": ["**/*"],
-  "exclude": ["dist", "test", "generated", "generated/**", "node_modules"],
+  "exclude": [
+    "dist",
+    "test",
+    "generated",
+    "generated/**",
+    "node_modules"
+  ],
   "compilerOptions": {
     "strict": true,
     "target": "ESNext",

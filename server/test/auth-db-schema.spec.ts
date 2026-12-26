@@ -53,7 +53,6 @@ describe("auth database schema", () => {
     );
     expect(generateCreateTableSQL(user)).toContain('"email_verified" INTEGER');
   });
-
 });
 
 describe("active space slug uniqueness", () => {
@@ -86,10 +85,9 @@ describe("active space slug uniqueness", () => {
     await prepareAuthDb(database);
 
     const now = new Date();
-    await database.insert(spaceIndex).values([
-      activeSpaceRow(1, "demo"),
-      activeSpaceRow(2, "demo-2"),
-    ]);
+    await database
+      .insert(spaceIndex)
+      .values([activeSpaceRow(1, "demo"), activeSpaceRow(2, "demo-2")]);
     const metadata = {
       id: "space_local_copy",
       name: "Demo copy",

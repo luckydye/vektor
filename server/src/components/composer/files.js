@@ -1,30 +1,30 @@
-import { escapeHtml, formatBytes, splitFileName } from './util.js';
-import { icon } from './icons.js';
+import { icon } from "./icons.js";
+import { escapeHtml, formatBytes, splitFileName } from "./util.js";
 
 function pillIcon(attachment) {
-  if (attachment.status === 'uploading') {
+  if (attachment.status === "uploading") {
     return '<span class="file-pill-spinner"></span>';
   }
-  if (attachment.status === 'error') {
-    return icon('alert', 'file-pill-alert');
+  if (attachment.status === "error") {
+    return icon("alert", "file-pill-alert");
   }
-  if (attachment.type?.startsWith('image/') && attachment.preview) {
+  if (attachment.type?.startsWith("image/") && attachment.preview) {
     return `<img class="file-pill-thumb" src="${escapeHtml(attachment.preview)}" alt="" />`;
   }
-  return icon('file');
+  return icon("file");
 }
 
 export function updateFilePill(pill, attachment) {
   pill.dataset.status = attachment.status;
   pill.dataset.label = attachment.name;
   pill.title = `${attachment.name} · ${formatBytes(attachment.size)}`;
-  const slot = pill.querySelector('.file-pill-icon');
+  const slot = pill.querySelector(".file-pill-icon");
   if (slot) slot.innerHTML = pillIcon(attachment);
-  const name = pill.querySelector('.file-pill-name');
+  const name = pill.querySelector(".file-pill-name");
   if (name) {
     const { head, tail } = splitFileName(attachment.name);
-    const headSpan = name.querySelector('.file-name-head');
-    const tailSpan = name.querySelector('.file-name-tail');
+    const headSpan = name.querySelector(".file-name-head");
+    const tailSpan = name.querySelector(".file-name-tail");
     if (headSpan && tailSpan) {
       headSpan.textContent = head;
       tailSpan.textContent = tail;
@@ -35,13 +35,13 @@ export function updateFilePill(pill, attachment) {
 }
 
 export function createFilePill(attachment) {
-  const pill = document.createElement('span');
-  pill.className = 'file-pill';
-  pill.contentEditable = 'false';
+  const pill = document.createElement("span");
+  pill.className = "file-pill";
+  pill.contentEditable = "false";
   pill.draggable = false;
   pill.dataset.fileId = attachment.id;
   pill.dataset.label = attachment.name;
-  pill.setAttribute('aria-label', `Attached file: ${attachment.name}`);
+  pill.setAttribute("aria-label", `Attached file: ${attachment.name}`);
   const { head, tail } = splitFileName(attachment.name);
   pill.innerHTML = `
     <span class="file-pill-icon"></span>
@@ -54,10 +54,10 @@ export function createFilePill(attachment) {
 export function createFilePillPlaceholder(id, name) {
   return createFilePill({
     id,
-    name: name || 'Attachment',
+    name: name || "Attachment",
     size: 0,
-    type: '',
-    status: 'complete',
+    type: "",
+    status: "complete",
     preview: null,
   });
 }

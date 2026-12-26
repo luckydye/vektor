@@ -105,7 +105,8 @@ function LayerPanel(props: {
                       onLock={(locked) => props.onLock(id, locked)}
                       onDragStart={() => setDragged(id)}
                       onDragOver={(side) => {
-                        if (!dragged() || dragged() === id || !layer().editable) return false;
+                        if (!dragged() || dragged() === id || !layer().editable)
+                          return false;
                         setDrop({ id, side });
                         return true;
                       }}

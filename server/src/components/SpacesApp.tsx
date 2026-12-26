@@ -75,7 +75,8 @@ function SpacesRail(props: {
                   class="focus-ring flex h-9 w-9 items-center justify-center rounded-control transition-colors"
                   classList={{
                     "bg-surface-selected text-ink": props.activeTab === tab.id,
-                    "text-ink-subtle hover:bg-surface-hover hover:text-ink": props.activeTab !== tab.id,
+                    "text-ink-subtle hover:bg-surface-hover hover:text-ink":
+                      props.activeTab !== tab.id,
                   }}
                   title={tab.label}
                   aria-label={tab.label}

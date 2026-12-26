@@ -4,7 +4,10 @@ import { getRecipe } from "#agent/recipes/recipes.ts";
 import { spaceRequest } from "#agent/toolkit/api.ts";
 import type { ToolConfig } from "#agent/toolkit/config.ts";
 import { bash, bashCommands } from "#agent/tools/bash.ts";
-import { type ConnectOffer, connectIntegration } from "#agent/tools/connectIntegration.ts";
+import {
+  type ConnectOffer,
+  connectIntegration,
+} from "#agent/tools/connectIntegration.ts";
 import { endVoiceSession } from "#agent/tools/endVoiceSession.ts";
 import { generateImage } from "#agent/tools/generateImage.ts";
 import { agentTools } from "#agent/tools/index.ts";

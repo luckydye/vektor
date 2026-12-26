@@ -532,7 +532,11 @@ export function extractManifest(zipBuffer: Buffer): ExtensionManifest {
       if (!comp || typeof comp !== "object") {
         throw new Error(`Extension manifest uiComponent at index ${index} is invalid`);
       }
-      if (!comp.tag || typeof comp.tag !== "string" || !/^[A-Z][A-Za-z0-9]*$/.test(comp.tag)) {
+      if (
+        !comp.tag ||
+        typeof comp.tag !== "string" ||
+        !/^[A-Z][A-Za-z0-9]*$/.test(comp.tag)
+      ) {
         throw new Error(
           `Extension manifest uiComponent at index ${index} must have a PascalCase 'tag'`,
         );

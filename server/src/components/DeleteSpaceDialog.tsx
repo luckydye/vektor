@@ -1,7 +1,7 @@
 import { createEffect, createSignal, on, Show } from "solid-js";
+import { useTranslation } from "#composeables/useTranslation.ts";
 import { Dialog } from "./Dialog.tsx";
 import { DialogFooter } from "./DialogFooter.tsx";
-import { useTranslation } from "#composeables/useTranslation.ts";
 
 const FORM_ID = "delete-space-form";
 

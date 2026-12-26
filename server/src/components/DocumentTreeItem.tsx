@@ -1,6 +1,5 @@
 import "@atrium-ui/elements/expandable";
 import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
-import { cn } from "#utils/cn.ts";
 import type { DocumentWithProperties } from "#api/ApiClient.ts";
 import { useDocumentDrag } from "#composeables/useDocumentDrag.ts";
 import { useSpace } from "#composeables/useSpace.ts";
@@ -8,6 +7,7 @@ import { useLocale, useTranslation } from "#composeables/useTranslation.ts";
 import { propertyValueIncludes, propertyValueToScalar } from "#documents/properties.ts";
 import { documentTitle } from "#documents/title.ts";
 import { allowsChildDocumentType } from "#documents/types.ts";
+import { cn } from "#utils/cn.ts";
 import { spacePath } from "#utils/utils.ts";
 import { Icon } from "./Icon.tsx";
 

@@ -1,7 +1,7 @@
 import { createMemo, createSignal, For, onMount, Show } from "solid-js";
+import { useTranslation } from "#composeables/useTranslation.ts";
 import { Button } from "./Button.tsx";
 import { Dialog } from "./Dialog.tsx";
-import { useTranslation } from "#composeables/useTranslation.ts";
 
 interface Props {
   show?: boolean;

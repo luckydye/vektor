@@ -2,7 +2,6 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
-
 const APP_ROOT = resolve(process.cwd());
 const SOURCE_DIR = join(APP_ROOT, "src");
 

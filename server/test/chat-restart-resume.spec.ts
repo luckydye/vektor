@@ -7,7 +7,6 @@ import {
   waitForServer,
 } from "./helpers/server.ts";
 
-
 process.env.AUTH_SECRET ??= "chat-restart-test-secret-do-not-use-in-production";
 
 const PORT = 7591;
@@ -104,7 +103,11 @@ async function startRound(): Promise<{ spaceId: string; sessionId: string }> {
   });
   expect(created.status).toBe(201);
   const spaceId = (await created.json()).space.id as string;
-  const session = await acp("session/new", { spaceId, visibility: "space", title: "Scout" });
+  const session = await acp("session/new", {
+    spaceId,
+    visibility: "space",
+    title: "Scout",
+  });
   const opened = await session.json();
   expect(opened, JSON.stringify(opened)).toHaveProperty("result.sessionId");
   const sessionId = opened.result.sessionId as string;
@@ -164,7 +167,9 @@ describe("cut-short chat rounds", () => {
     expect(rows.at(-1)?.content).toBe("Finished after the restart.");
     expect(rows.some((row) => row.metadata.isError)).toBe(false);
 
-    const resumedText = (requests.at(-1) ?? []).map((message) => message.content).join("\n");
+    const resumedText = (requests.at(-1) ?? [])
+      .map((message) => message.content)
+      .join("\n");
     expect(resumedText).toContain("step-one-done");
     expect(resumedText).toContain("step-two-done");
     expect(resumedText).toContain("a server restart interrupted");

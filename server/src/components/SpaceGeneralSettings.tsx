@@ -193,9 +193,7 @@ export function SpaceGeneralSettings(props: Props) {
               </div>
               <SwitchToggle
                 value={localWorkflowCreationEnabled()}
-                disabled={
-                  savingFeature() === spacePreferenceKeys.workflowCreationEnabled
-                }
+                disabled={savingFeature() === spacePreferenceKeys.workflowCreationEnabled}
                 onInput={(enabled) =>
                   void saveFeature(
                     spacePreferenceKeys.workflowCreationEnabled,

@@ -7,7 +7,6 @@ import {
   suggestionPlugin,
 } from "#editor/suggestion.ts";
 
-
 type Item = { id: string };
 
 let editor: Editor | null = null;

@@ -127,7 +127,11 @@ describe("Trigger properties - validation", () => {
     const response = await createDocument({
       properties: {
         reminder: {
-          value: { at: new Date().toISOString(), from: "eventStart", workflow: workflowId },
+          value: {
+            at: new Date().toISOString(),
+            from: "eventStart",
+            workflow: workflowId,
+          },
           type: "trigger",
         },
       },
@@ -159,8 +163,9 @@ describe("Trigger properties - firing", () => {
     expect(created.ok).toBe(true);
     const { schedule } = await created.json();
     const listed = await apiRequest(path, ownerToken);
-    expect((await listed.json()).schedules.map((entry: { id: string }) => entry.id))
-      .toEqual([schedule.id]);
+    expect(
+      (await listed.json()).schedules.map((entry: { id: string }) => entry.id),
+    ).toEqual([schedule.id]);
     const removed = await apiRequest(`${path}/${schedule.id}`, ownerToken, {
       method: "DELETE",
     });
@@ -186,14 +191,20 @@ describe("Trigger properties - firing", () => {
       properties: { reminder: { value: "Call tomorrow", type: "text" } },
     });
     const id = (await response.json()).document.id;
-    const read = await apiRequest(`/api/v1/spaces/${spaceId}/documents/${id}`, ownerToken);
+    const read = await apiRequest(
+      `/api/v1/spaces/${spaceId}/documents/${id}`,
+      ownerToken,
+    );
     const { document } = await read.json();
     expect(document.propertyTypes.reminder).toBe("text");
     expect(document.properties.reminder).toBe("Call tomorrow");
   });
 
   it("allows date edits after the target workflow is permanently deleted", async () => {
-    const workflow = await createDocument({ type: "workflow", content: "const done = true;" });
+    const workflow = await createDocument({
+      type: "workflow",
+      content: "const done = true;",
+    });
     const targetId = (await workflow.json()).document.id;
     const response = await createDocument({
       properties: {
@@ -215,22 +226,32 @@ describe("Trigger properties - firing", () => {
       eventStart: { value: "2099-02-01T00:00:00Z", type: "date" },
     });
     expect(changed.status).toBe(200);
-    const read = await apiRequest(`/api/v1/spaces/${spaceId}/documents/${id}`, ownerToken);
-    expect((await read.json()).document.properties.eventStart).toBe("2099-02-01T00:00:00Z");
+    const read = await apiRequest(
+      `/api/v1/spaces/${spaceId}/documents/${id}`,
+      ownerToken,
+    );
+    expect((await read.json()).document.properties.eventStart).toBe(
+      "2099-02-01T00:00:00Z",
+    );
   });
 
   it("fires at, follows its from date, and never fires one armed in the past", async () => {
     const soon = () => new Date(Date.now() + 2_000).toISOString();
 
     const fixed = await createDocument({
-      properties: { reminder: { value: { at: soon(), workflow: workflowId }, type: "trigger" } },
+      properties: {
+        reminder: { value: { at: soon(), workflow: workflowId }, type: "trigger" },
+      },
     });
     const fixedId = (await fixed.json()).document.id;
 
     const past = await createDocument({
       properties: {
         reminder: {
-          value: { at: new Date(Date.now() - 60_000).toISOString(), workflow: workflowId },
+          value: {
+            at: new Date(Date.now() - 60_000).toISOString(),
+            workflow: workflowId,
+          },
           type: "trigger",
         },
       },
@@ -243,11 +264,15 @@ describe("Trigger properties - firing", () => {
       },
     });
     const archivedId = (await archived.json()).document.id;
-    expect((await apiRequest(
-      `/api/v1/spaces/${spaceId}/documents/${archivedId}`,
-      ownerToken,
-      { method: "DELETE" },
-    )).ok).toBe(true);
+    expect(
+      (
+        await apiRequest(
+          `/api/v1/spaces/${spaceId}/documents/${archivedId}`,
+          ownerToken,
+          { method: "DELETE" },
+        )
+      ).ok,
+    ).toBe(true);
 
     const event = await createDocument({
       properties: {
@@ -260,7 +285,10 @@ describe("Trigger properties - firing", () => {
     });
     const eventId = (await event.json()).document.id;
     const anchor = new Date(Math.floor(Date.now() / 1000) * 1000 + 602_123).toISOString();
-    expect((await patchProperties(eventId, { eventStart: { value: anchor, type: "date" } })).status).toBe(200);
+    expect(
+      (await patchProperties(eventId, { eventStart: { value: anchor, type: "date" } }))
+        .status,
+    ).toBe(200);
 
     const deadline = Date.now() + 45_000;
     let fired: string[] = [];
@@ -275,7 +303,10 @@ describe("Trigger properties - firing", () => {
     expect(fired).not.toContain(pastId);
     expect(fired).not.toContain(archivedId);
     expect(fired.filter((id) => id === fixedId)).toHaveLength(1);
-    expect((await patchProperties(eventId, { eventStart: { value: anchor, type: "date" } })).status).toBe(200);
+    expect(
+      (await patchProperties(eventId, { eventStart: { value: anchor, type: "date" } }))
+        .status,
+    ).toBe(200);
     await new Promise((resolve) => setTimeout(resolve, 35_000));
     expect((await triggeredDocumentIds()).filter((id) => id === eventId)).toHaveLength(1);
   }, 100_000);

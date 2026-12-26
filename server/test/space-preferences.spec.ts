@@ -89,9 +89,10 @@ describe("validateSpacePreferences", () => {
   });
 
   it("stores a namespaced key for any namespace", () => {
-    expect(
-      validated({ "acme:layout": "grid", "notes:sort": "created" }),
-    ).toEqual({ "acme:layout": "grid", "notes:sort": "created" });
+    expect(validated({ "acme:layout": "grid", "notes:sort": "created" })).toEqual({
+      "acme:layout": "grid",
+      "notes:sort": "created",
+    });
   });
 
   it("stores a member's own preference, separators in the name and all", () => {
@@ -147,9 +148,7 @@ describe("validateSpacePreferences", () => {
     expect(validated({ logoSvg: "https://example.com/logo.png" }).logoSvg).toBe(
       "https://example.com/logo.png",
     );
-    expect(validated({ logoSvg: "/uploads/logo.png" }).logoSvg).toBe(
-      "/uploads/logo.png",
-    );
+    expect(validated({ logoSvg: "/uploads/logo.png" }).logoSvg).toBe("/uploads/logo.png");
   });
 
   it("accepts an empty value, which is how a preference is cleared", () => {
@@ -238,9 +237,7 @@ describe("preferenceKey", () => {
 
 describe("requiredPreferenceWriteRole", () => {
   it("takes the namespace's role for a namespace that decides something space-wide", () => {
-    expect(requiredPreferenceWriteRole({ "ai:custom": "value" })).toBe(
-      Permission.OWNER,
-    );
+    expect(requiredPreferenceWriteRole({ "ai:custom": "value" })).toBe(Permission.OWNER);
     expect(requiredPreferenceWriteRole({ workflowCreationEnabled: "false" })).toBe(
       Permission.OWNER,
     );

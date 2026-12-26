@@ -261,8 +261,6 @@ describe("fetchOAuthExternalUser", () => {
   });
 
   it("fails when no field yields an account id", async () => {
-    await expect(externalUser({ name: "Ada" })).rejects.toThrow(
-      /missing id \/ ringId/,
-    );
+    await expect(externalUser({ name: "Ada" })).rejects.toThrow(/missing id \/ ringId/);
   });
 });

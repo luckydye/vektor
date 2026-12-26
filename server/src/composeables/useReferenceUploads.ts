@@ -55,7 +55,9 @@ export function useReferenceUploads(
   });
 
   const files = createMemo(() => query.data ?? []);
-  const images = createMemo(() => files().filter(isImageUploadFile).map(toFilePreviewItem));
+  const images = createMemo(() =>
+    files().filter(isImageUploadFile).map(toFilePreviewItem),
+  );
 
   return {
     files,

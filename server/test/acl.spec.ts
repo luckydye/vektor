@@ -472,7 +472,6 @@ describe("ACL API Tests - Space Members", () => {
 });
 
 describe("ACL API Tests - Document Members", () => {
-
   async function listDocumentMembers(spaceId: string, documentId: string, token: string) {
     const resp = await apiRequest(
       `/api/v1/spaces/${spaceId}/permissions?type=role&resourceType=document&resourceId=${documentId}`,
@@ -3558,19 +3557,15 @@ describe("ACL API Tests - Document Access List", () => {
       ]),
     );
 
-    const link = await apiRequest(
-      `/api/v1/spaces/${spaceId}/shares`,
-      session1Token,
-      {
-        method: "POST",
-        body: JSON.stringify({
-          name: "Access list link",
-          resourceType: "document",
-          resourceId: childId,
-          expiresInDays: 7,
-        }),
-      },
-    );
+    const link = await apiRequest(`/api/v1/spaces/${spaceId}/shares`, session1Token, {
+      method: "POST",
+      body: JSON.stringify({
+        name: "Access list link",
+        resourceType: "document",
+        resourceId: childId,
+        expiresInDays: 7,
+      }),
+    });
     expect(link.status).toBe(201);
     const linkId = (await link.json()).id as string;
 

@@ -1,6 +1,6 @@
+import { useTranslation } from "#composeables/useTranslation.ts";
 import { Button } from "./Button.tsx";
 import { Icon } from "./Icon.tsx";
-import { useTranslation } from "#composeables/useTranslation.ts";
 
 export function NoAccess() {
   const t = useTranslation();

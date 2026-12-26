@@ -256,17 +256,16 @@ test("a marquee over a whole section selects only the section", async ({ page })
   });
   await page.mouse.up();
   await expect(selected).toHaveCount(1);
-  await expect(selected).toHaveAttribute(
-    "data-element-id",
-    "shape-fixture-clip-section",
-  );
+  await expect(selected).toHaveAttribute("data-element-id", "shape-fixture-clip-section");
 
   await page.keyboard.press("Delete");
   await expect(page.locator(SECTION)).toHaveCount(0);
   await expect(page.locator(IMAGE), "the contents go with their section").toHaveCount(0);
 });
 
-test("elements reorder with the bracket keys and in the layer panel", async ({ page }) => {
+test("elements reorder with the bracket keys and in the layer panel", async ({
+  page,
+}) => {
   await openCanvas(page);
   const centre = await imageCentre(page);
   const covered = async () => !isRed(await scenePixel(page, centre));

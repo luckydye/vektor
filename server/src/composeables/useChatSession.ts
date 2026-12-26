@@ -12,6 +12,7 @@ export interface AIChatMessagesHandle {
   scrollToBottomIfFollowing: () => void;
   scrollThinkingToBottom: () => void;
 }
+
 import type { ChatComposerHandle } from "#components/ChatComposer.tsx";
 import {
   type ChatAttachment,

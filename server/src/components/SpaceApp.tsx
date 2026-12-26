@@ -17,6 +17,7 @@ import {
   DocumentContextContext,
   provideDocumentContext,
 } from "#composeables/useDocument.ts";
+import { useOrganizationTour } from "#composeables/useOrganizationTour.ts";
 import { usePopoverSheets } from "#composeables/usePopoverSheets.ts";
 import { SsrUrlContext } from "#composeables/useRoute.ts";
 import { ActiveSpaceIdContext, useSpace } from "#composeables/useSpace.ts";
@@ -28,7 +29,6 @@ import { extensions } from "#extensions/manager.ts";
 import { realtimeTopics } from "#realtime/protocol.ts";
 import { Actions } from "#utils/actions.js";
 import { history } from "#utils/history.ts";
-import { useOrganizationTour } from "#composeables/useOrganizationTour.ts";
 import { parseSidebarWidth } from "#utils/sidebarState.ts";
 import { AndroidAssistantLauncher } from "./AndroidAssistantLauncher.tsx";
 import { CommandPalatte } from "./CommandPalatte.tsx";

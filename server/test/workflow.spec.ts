@@ -40,14 +40,12 @@ return {
 };
 `;
 
-
 let serverProcess: ReturnType<typeof Bun.spawn>;
 let serverLogs = "";
 let spaceId: string;
 let workflowDocId: string;
 let completedRunId: string | null = null;
 let completedRunResult: unknown;
-
 
 async function apiJson<T>(path: string, options: RequestInit = {}): Promise<T> {
   const res = await apiRequest(path, options);
@@ -116,7 +114,6 @@ async function readRunResult(run: RunState): Promise<Record<string, unknown>> {
     throw new Error("Workflow completed without a result artifact");
   return await apiJson<Record<string, unknown>>(run.resultArtifact.url);
 }
-
 
 beforeAll(async () => {
   serverProcess = Bun.spawn(testServerCommand(PORT), {
@@ -188,7 +185,6 @@ beforeAll(async () => {
 afterAll(() => {
   serverProcess?.kill();
 });
-
 
 describe("workflow: sitemap download + HTML-to-markdown conversion", () => {
   it("workflow-builder extension is installed in the space", async () => {

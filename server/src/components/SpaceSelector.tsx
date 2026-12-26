@@ -79,15 +79,10 @@ export function SpaceSelector(props: Props) {
               />
             </div>
             <div class="min-w-0 flex-1">
-              <div class="truncate font-medium text-ink text-ui">
-                {space().name}
-              </div>
+              <div class="truncate font-medium text-ink text-ui">{space().name}</div>
             </div>
             <Show when={space().pinned}>
-              <Icon
-                name="pin-to-home"
-                class="h-3.5 w-3.5 flex-none text-ink-subtle"
-              />
+              <Icon name="pin-to-home" class="h-3.5 w-3.5 flex-none text-ink-subtle" />
             </Show>
           </button>
         )}

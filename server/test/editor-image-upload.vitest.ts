@@ -4,7 +4,6 @@ import { useToast } from "#composeables/useToast.ts";
 import { Document, Paragraph, Text } from "#editor/extensions/baseExtensions.ts";
 import { ImageUpload, insertImageFilesAt } from "#editor/extensions/ImageUpload.ts";
 
-
 const uploadPost = vi.fn(async () => ({ url: "/api/v1/spaces/s/uploads/a.png" }));
 
 vi.mock("#api/client.ts", () => ({

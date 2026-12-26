@@ -5,6 +5,14 @@ import path from "node:path";
 import { brotliCompressSync } from "node:zlib";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type * as Y from "yjs";
+import {
+  decodeCanvasOps,
+  encodeCanvasOps,
+  WsMsgType,
+  wsDecode,
+  wsDecodeDocumentFrame,
+  wsEncodeDocumentFrame,
+} from "#realtime/protocol.ts";
 import { objectBounds } from "../../packages/canvas/src/agent/objectBounds.ts";
 import {
   CanvasCatchUpRefused,
@@ -28,14 +36,6 @@ import {
 } from "../../packages/canvas/src/runtime/canvasDocument.ts";
 import type { CanvasExtensionManager } from "../../packages/canvas/src/runtime/registry.ts";
 import {
-  decodeCanvasOps,
-  encodeCanvasOps,
-  WsMsgType,
-  wsDecode,
-  wsDecodeDocumentFrame,
-  wsEncodeDocumentFrame,
-} from "#realtime/protocol.ts";
-import {
   createApiRequest,
   startTestServer,
   type TestServerProcess,
@@ -50,7 +50,8 @@ async function until(condition: () => boolean, what: string, timeoutMs = 8000) {
 async function eventually(check: () => Promise<boolean>, what: string, timeoutMs = 8000) {
   const started = Date.now();
   while (!(await check())) {
-    if (Date.now() - started > timeoutMs) throw new Error(`Timed out waiting for ${what}`);
+    if (Date.now() - started > timeoutMs)
+      throw new Error(`Timed out waiting for ${what}`);
     await new Promise((resolve) => setTimeout(resolve, 25));
   }
 }
@@ -99,15 +100,26 @@ async function createCanvas(server: Server, shapes: unknown[], strokes: unknown[
 }
 
 async function readCanvas(server: Server, documentId: string) {
-  const response = await server.api(`/api/v1/spaces/${server.spaceId}/documents/${documentId}`);
+  const response = await server.api(
+    `/api/v1/spaces/${server.spaceId}/documents/${documentId}`,
+  );
   expect(response.status).toBe(200);
   return JSON.parse((await response.json()).document.content) as {
-    shapes: { id: string; frame: Record<string, number>; style: { color: string }; data: Record<string, unknown> }[];
+    shapes: {
+      id: string;
+      frame: Record<string, number>;
+      style: { color: string };
+      data: Record<string, unknown>;
+    }[];
     strokes: { id: string }[];
   };
 }
 
-async function loadIds(server: Server, documentId: string, query: object): Promise<string[]> {
+async function loadIds(
+  server: Server,
+  documentId: string,
+  query: object,
+): Promise<string[]> {
   const response = await server.api(
     `/api/v1/spaces/${server.spaceId}/documents/${documentId}/canvas`,
     { method: "POST", body: JSON.stringify(query) },
@@ -126,10 +138,13 @@ async function loadIds(server: Server, documentId: string, query: object): Promi
 
 async function saveRevision(server: Server, documentId: string) {
   const content = JSON.stringify(await readCanvas(server, documentId));
-  const response = await server.api(`/api/v1/spaces/${server.spaceId}/documents/${documentId}`, {
-    method: "PUT",
-    body: JSON.stringify({ content }),
-  });
+  const response = await server.api(
+    `/api/v1/spaces/${server.spaceId}/documents/${documentId}`,
+    {
+      method: "PUT",
+      body: JSON.stringify({ content }),
+    },
+  );
   expect(response.status).toBe(200);
 }
 
@@ -156,7 +171,9 @@ function openClient(server: Server, documentId: string, viewport: BBox): Client 
   let handlers: Parameters<CanvasTransport["join"]>[0] | null = null;
 
   function connect() {
-    const ws = new WebSocket(`${server.baseUrl.replace("http", "ws")}/events/${server.spaceId}`);
+    const ws = new WebSocket(
+      `${server.baseUrl.replace("http", "ws")}/events/${server.spaceId}`,
+    );
     ws.binaryType = "arraybuffer";
     socket = ws;
     ws.addEventListener("open", () => {
@@ -165,7 +182,8 @@ function openClient(server: Server, documentId: string, viewport: BBox): Client 
     ws.addEventListener("message", (event) => {
       if (socket !== ws || !handlers) return;
       const frame = wsDecode(new Uint8Array(event.data as ArrayBuffer));
-      if (frame.type < WsMsgType.CanvasJoined || frame.type > WsMsgType.CanvasReload) return;
+      if (frame.type < WsMsgType.CanvasJoined || frame.type > WsMsgType.CanvasReload)
+        return;
       const { payload } = wsDecodeDocumentFrame(frame.payload);
       if (frame.type === WsMsgType.CanvasOps) {
         const ops = decodeCanvasOps(payload, false);
@@ -214,7 +232,8 @@ function openClient(server: Server, documentId: string, viewport: BBox): Client 
         { method: "POST", body: JSON.stringify(query) },
       );
       if (response.status === 409) throw new CanvasCatchUpRefused(await response.text());
-      if (!response.ok || !response.body) throw new Error(`Load failed: ${response.status}`);
+      if (!response.ok || !response.body)
+        throw new Error(`Load failed: ${response.status}`);
       return response.body;
     },
     outbox: () => null,
@@ -265,7 +284,9 @@ function openClient(server: Server, documentId: string, viewport: BBox): Client 
 }
 
 async function sendRaw(server: Server, documentId: string, record: ObjectRecord) {
-  const ws = new WebSocket(`${server.baseUrl.replace("http", "ws")}/events/${server.spaceId}`);
+  const ws = new WebSocket(
+    `${server.baseUrl.replace("http", "ws")}/events/${server.spaceId}`,
+  );
   ws.binaryType = "arraybuffer";
   const epoch = await new Promise<string>((resolve, reject) => {
     ws.addEventListener("open", () =>
@@ -281,7 +302,9 @@ async function sendRaw(server: Server, documentId: string, record: ObjectRecord)
   });
   const echoed = new Promise<void>((resolve) => {
     ws.addEventListener("message", (event) => {
-      if (wsDecode(new Uint8Array(event.data as ArrayBuffer)).type === WsMsgType.CanvasOps) {
+      if (
+        wsDecode(new Uint8Array(event.data as ArrayBuffer)).type === WsMsgType.CanvasOps
+      ) {
         resolve();
       }
     });
@@ -357,10 +380,17 @@ describe("canvas object store", () => {
         line("c", "a", "b"),
         note("d", 10000, 10000),
       ]);
-      expect(await loadIds(server, id, { views: [[-10, -10, 10, 10]] })).toEqual(["a", "b", "c"]);
+      expect(await loadIds(server, id, { views: [[-10, -10, 10, 10]] })).toEqual([
+        "a",
+        "b",
+        "c",
+      ]);
 
       const p = client(id);
-      await until(() => ["a", "b", "c"].every((key) => p.store.objects.has(key)), "the region");
+      await until(
+        () => ["a", "b", "c"].every((key) => p.store.objects.has(key)),
+        "the region",
+      );
       expect(p.store.objects.has("d")).toBe(false);
     });
 
@@ -368,7 +398,10 @@ describe("canvas object store", () => {
       const id = await createCanvas(server, [note("a", 0, 0), note("far", 9000, 9000)]);
       const p = client(id);
       const q = client(id, [8800, 8800, 9400, 9400]);
-      await until(() => p.store.objects.has("a") && q.store.objects.has("far"), "both regions");
+      await until(
+        () => p.store.objects.has("a") && q.store.objects.has("far"),
+        "both regions",
+      );
       expect(p.store.objects.has("far")).toBe(false);
 
       q.store.write("far", [
@@ -392,7 +425,9 @@ describe("canvas object store", () => {
       expect(document.type).toBe("canvas");
       expect(document.properties.title).toBe("Canvas");
       expect(document.content).toBe("");
-      expect((await readCanvas(server, id)).shapes.map((shape) => shape.id)).toEqual(["a"]);
+      expect((await readCanvas(server, id)).shapes.map((shape) => shape.id)).toEqual([
+        "a",
+      ]);
     });
   });
 
@@ -408,14 +443,18 @@ describe("canvas object store", () => {
         () => q.document.extensionState().getMap("game.test").get("score") === 3,
         "the shared state",
       );
-      expect((await readCanvas(server, id)).shapes.map((shape) => shape.id)).toEqual(["a"]);
+      expect((await readCanvas(server, id)).shapes.map((shape) => shape.id)).toEqual([
+        "a",
+      ]);
       expect(p.store.canUndo()).toBe(false);
 
       await saveRevision(server, id);
       const r = client(id, [9000, 9000, 9100, 9100]);
       await until(() => r.store.objects.has("extension-state"), "the stored state");
       expect(r.document.extensionState().getMap("game.test").get("score")).toBe(3);
-      expect((await readCanvas(server, id)).shapes.map((shape) => shape.id)).toEqual(["a"]);
+      expect((await readCanvas(server, id)).shapes.map((shape) => shape.id)).toEqual([
+        "a",
+      ]);
     });
   });
 
@@ -424,7 +463,10 @@ describe("canvas object store", () => {
       const id = await createCanvas(server, [note("a", 0, 0)]);
       const p = client(id);
       const q = client(id);
-      await until(() => p.store.objects.has("a") && q.store.objects.has("a"), "the shape");
+      await until(
+        () => p.store.objects.has("a") && q.store.objects.has("a"),
+        "the shape",
+      );
 
       p.store.write("a", [
         ["style.color", "#ff0000"],
@@ -451,7 +493,10 @@ describe("canvas object store", () => {
       const id = await createCanvas(server, [note("a", 0, 0, "hello")]);
       const p = client(id);
       const q = client(id);
-      await until(() => p.store.objects.has("a") && q.store.objects.has("a"), "the shape");
+      await until(
+        () => p.store.objects.has("a") && q.store.objects.has("a"),
+        "the shape",
+      );
 
       typeInto(p, "a", "P");
       typeInto(q, "a", "Q");
@@ -472,22 +517,31 @@ describe("canvas object store", () => {
       const id = await createCanvas(server, [note("a", 0, 0)]);
       const p = client(id);
       const q = client(id);
-      await until(() => p.store.objects.has("a") && q.store.objects.has("a"), "the shape");
+      await until(
+        () => p.store.objects.has("a") && q.store.objects.has("a"),
+        "the shape",
+      );
 
       p.store.write("a", [["frame.x", 2000]]);
       q.store.write("a", [["frame.width", 400]]);
       await until(
-        () => property(p, "a", "frame.width") === 400 && property(q, "a", "frame.x") === 2000,
+        () =>
+          property(p, "a", "frame.width") === 400 && property(q, "a", "frame.x") === 2000,
         "both writes",
       );
       await eventually(
-        async () => (await loadIds(server, id, { views: [[2300, 10, 2350, 50]] })).includes("a"),
+        async () =>
+          (await loadIds(server, id, { views: [[2300, 10, 2350, 50]] })).includes("a"),
         "the corrected summary",
       );
     });
 
     it("keeps a connector's summary on its route when an endpoint moves", async () => {
-      const id = await createCanvas(server, [note("a", 0, 0), note("b", 300, 0), line("c", "a", "b")]);
+      const id = await createCanvas(server, [
+        note("a", 0, 0),
+        note("b", 300, 0),
+        line("c", "a", "b"),
+      ]);
       const p = client(id);
       await until(() => p.store.objects.has("c"), "the connector");
 
@@ -496,7 +550,10 @@ describe("canvas object store", () => {
         ["frame.y", 3000],
       ]);
       await eventually(
-        async () => (await loadIds(server, id, { views: [[1500, 1500, 1510, 1510]] })).includes("c"),
+        async () =>
+          (await loadIds(server, id, { views: [[1500, 1500, 1510, 1510]] })).includes(
+            "c",
+          ),
         "the connector's new route",
       );
     });
@@ -507,7 +564,10 @@ describe("canvas object store", () => {
       const id = await createCanvas(server, [note("a", 0, 0)]);
       const p = client(id);
       const q = client(id);
-      await until(() => p.store.objects.has("a") && q.store.objects.has("a"), "the shape");
+      await until(
+        () => p.store.objects.has("a") && q.store.objects.has("a"),
+        "the shape",
+      );
 
       p.pause();
       q.store.write("a", [["style.color", "#00ff00"]]);
@@ -516,7 +576,9 @@ describe("canvas object store", () => {
       p.resume();
 
       await until(
-        () => property(p, "a", "style.color") === "#00ff00" && property(q, "a", "frame.x") === 77,
+        () =>
+          property(p, "a", "style.color") === "#00ff00" &&
+          property(q, "a", "frame.x") === 77,
         "catch-up and resend",
       );
       expect(p.errors).toEqual([]);
@@ -527,16 +589,25 @@ describe("canvas object store", () => {
       await saveRevision(server, id);
       const p = client(id);
       const q = client(id);
-      await until(() => p.store.objects.has("a") && q.store.objects.has("a"), "the shape");
+      await until(
+        () => p.store.objects.has("a") && q.store.objects.has("a"),
+        "the shape",
+      );
 
       p.store.write("a", [["frame.x", 500]]);
-      await until(() => property(q, "a", "frame.x") === 500, "the edit before the restore");
+      await until(
+        () => property(q, "a", "frame.x") === 500,
+        "the edit before the restore",
+      );
       const restored = await server.api(
         `/api/v1/spaces/${server.spaceId}/documents/${id}/revisions?rev=1`,
         { method: "POST", body: "{}" },
       );
       expect(restored.status).toBe(200);
-      await until(() => p.reloads() === 1 && property(p, "a", "frame.x") === 0, "the reload");
+      await until(
+        () => p.reloads() === 1 && property(p, "a", "frame.x") === 0,
+        "the reload",
+      );
 
       p.store.write("a", [["frame.y", 42]]);
       await until(() => property(q, "a", "frame.y") === 42, "an edit after the restore");
@@ -558,7 +629,9 @@ describe("canvas object store", () => {
       await until(() => q.store.live("fresh"), "the creation");
       p.store.undo();
       await until(() => !q.store.live("fresh"), "the undone creation");
-      expect(await loadIds(server, id, { views: [[40, 40, 60, 60]] })).not.toContain("fresh");
+      expect(await loadIds(server, id, { views: [[40, 40, 60, 60]] })).not.toContain(
+        "fresh",
+      );
       p.store.redo();
       await until(() => q.store.live("fresh"), "the redone creation");
     });
@@ -567,7 +640,10 @@ describe("canvas object store", () => {
       const id = await createCanvas(server, [note("a", 0, 0)]);
       const p = client(id);
       const q = client(id);
-      await until(() => p.store.objects.has("a") && q.store.objects.has("a"), "the shape");
+      await until(
+        () => p.store.objects.has("a") && q.store.objects.has("a"),
+        "the shape",
+      );
 
       p.store.write("a", [["style.color", "#111111"]]);
       await until(() => property(q, "a", "style.color") === "#111111", "p's colour");
@@ -585,14 +661,17 @@ describe("canvas object store", () => {
       await until(() => p.store.objects.has("a"), "the shape");
 
       p.store.remove("a");
-      const ids = async () => (await readCanvas(server, id)).shapes.map((shape) => shape.id);
+      const ids = async () =>
+        (await readCanvas(server, id)).shapes.map((shape) => shape.id);
       await eventually(async () => !(await ids()).includes("a"), "the delete");
       await saveRevision(server, id);
       expect(await loadIds(server, id, { ids: ["a"] })).toEqual([]);
 
       p.store.undo();
       await eventually(async () => (await ids()).includes("a"), "the undone delete");
-      const restored = (await readCanvas(server, id)).shapes.find((shape) => shape.id === "a");
+      const restored = (await readCanvas(server, id)).shapes.find(
+        (shape) => shape.id === "a",
+      );
       expect(restored?.frame.width).toBe(180);
     });
 
@@ -609,17 +688,25 @@ describe("canvas object store", () => {
         body: new Uint8Array(0),
       });
       await eventually(
-        async () => !(await loadIds(server, id, { views: [[-10, -10, 10, 10]] })).includes("a"),
+        async () =>
+          !(await loadIds(server, id, { views: [[-10, -10, 10, 10]] })).includes("a"),
         "the stale summary",
       );
       await saveRevision(server, id);
-      expect((await readCanvas(server, id)).shapes.map((shape) => shape.id)).toEqual(["a"]);
+      expect((await readCanvas(server, id)).shapes.map((shape) => shape.id)).toEqual([
+        "a",
+      ]);
     });
 
     it("round-trips strokes, rotation and stamped shapes through a base rewrite", async () => {
       const id = await createCanvas(
         server,
-        [{ ...note("r", 0, 0), frame: { x: 0, y: 0, width: 180, height: 120, rotation: 135 } }],
+        [
+          {
+            ...note("r", 0, 0),
+            frame: { x: 0, y: 0, width: 180, height: 120, rotation: 135 },
+          },
+        ],
         [
           {
             id: "s",
@@ -707,14 +794,22 @@ describe("canvas durability across a server crash", () => {
     process = startTestServer(PORT, env);
     await waitForServer(server.baseUrl);
 
-    await eventually(async () => {
-      const shape = (await readCanvas(server, id)).shapes[0];
-      return shape.style.color === "#ff0000" && shape.data.text === "PQhello";
-    }, "p's resent edits", 20_000);
+    await eventually(
+      async () => {
+        const shape = (await readCanvas(server, id)).shapes[0];
+        return shape.style.color === "#ff0000" && shape.data.text === "PQhello";
+      },
+      "p's resent edits",
+      20_000,
+    );
   });
 
   it("migrates a JSON canvas and its revisions to bases at startup", async () => {
-    const shapes = [note("m1", 0, 0, "migrated **text**"), note("m2", 400, 0), line("m3", "m1", "m2")];
+    const shapes = [
+      note("m1", 0, 0, "migrated **text**"),
+      note("m2", 400, 0),
+      line("m3", "m1", "m2"),
+    ];
     const strokes = [
       {
         id: "ms",
@@ -733,11 +828,14 @@ describe("canvas durability across a server crash", () => {
 
     const json = JSON.stringify({ version: 1, shapes, strokes });
     const database = new Database(path.join(dataDir, "spaces", `${server.spaceId}.db`));
-    database.run("UPDATE document SET content = ?, content_key = NULL WHERE id = ?", [json, id]);
-    database.run("UPDATE revision SET snapshot = ?, checksum = 'legacy' WHERE document_id = ?", [
-      brotliCompressSync(Buffer.from(json)),
+    database.run("UPDATE document SET content = ?, content_key = NULL WHERE id = ?", [
+      json,
       id,
     ]);
+    database.run(
+      "UPDATE revision SET snapshot = ?, checksum = 'legacy' WHERE document_id = ?",
+      [brotliCompressSync(Buffer.from(json)), id],
+    );
     database.close();
 
     process = startTestServer(PORT, env);
@@ -745,9 +843,15 @@ describe("canvas durability across a server crash", () => {
 
     const stored = await readCanvas(server, id);
     expect(stored.shapes.map((shape) => shape.id).sort()).toEqual(["m1", "m2", "m3"]);
-    expect(stored.shapes.find((shape) => shape.id === "m1")?.data.text).toBe("migrated **text**");
+    expect(stored.shapes.find((shape) => shape.id === "m1")?.data.text).toBe(
+      "migrated **text**",
+    );
     expect(stored.strokes.map((stroke) => stroke.id)).toEqual(["ms"]);
-    expect(await loadIds(server, id, { views: [[-10, -10, 10, 10]] })).toEqual(["m1", "m2", "m3"]);
+    expect(await loadIds(server, id, { views: [[-10, -10, 10, 10]] })).toEqual([
+      "m1",
+      "m2",
+      "m3",
+    ]);
     const revision = await server.api(
       `/api/v1/spaces/${server.spaceId}/documents/${id}?rev=1`,
     );

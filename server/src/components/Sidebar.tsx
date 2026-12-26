@@ -1,9 +1,11 @@
 import { createSignal, onCleanup, onMount } from "solid-js";
 import { isServer } from "solid-js/web";
-import { cn } from "#utils/cn.ts";
 import { MOBILE_QUERY } from "#composeables/useIsMobile.ts";
+import { useSwipeDrawer } from "#composeables/useSwipeDrawer.ts";
+import { useTranslation } from "#composeables/useTranslation.ts";
 import { Actions } from "#utils/actions.ts";
 import { readStored, storedText, writeStored } from "#utils/clientStorage.ts";
+import { cn } from "#utils/cn.ts";
 import {
   DEFAULT_SIDEBAR_WIDTH,
   MAX_SIDEBAR_WIDTH,
@@ -13,8 +15,6 @@ import {
   writeSidebarWidthCookie,
 } from "#utils/sidebarState.ts";
 import { Navigation } from "./Navigation.tsx";
-import { useSwipeDrawer } from "#composeables/useSwipeDrawer.ts";
-import { useTranslation } from "#composeables/useTranslation.ts";
 
 interface Props {
   defaultWidth?: number;

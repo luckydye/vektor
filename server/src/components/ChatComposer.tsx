@@ -1,8 +1,8 @@
 import { createEffect, createSignal, onCleanup, onMount } from "solid-js";
 import type { SpaceMember } from "#api/ApiClient.ts";
 import { api } from "#api/client.ts";
-import type { ChatAttachment } from "#composeables/useAIChat.ts";
 import { useQueryClient } from "#composeables/query.ts";
+import type { ChatAttachment } from "#composeables/useAIChat.ts";
 import { referenceUploadsQueryKey } from "#composeables/useReferenceUploads.ts";
 import { useToast } from "#composeables/useToast.ts";
 import { type UploadResult, useUploads } from "#composeables/useUploads.ts";

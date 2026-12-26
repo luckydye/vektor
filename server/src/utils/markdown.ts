@@ -7,8 +7,8 @@ import {
   type HtmlTextNode,
   parseHtml,
   reconstructNode,
-  sanitizeMessageHtml,
   SyntaxKind,
+  sanitizeMessageHtml,
 } from "#utils/html.ts";
 
 const markdownRenderer = new marked.Renderer();

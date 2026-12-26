@@ -6,8 +6,8 @@ import { useToast } from "#composeables/useToast.ts";
 import { useTranslation } from "#composeables/useTranslation.ts";
 import type { DocumentTemplate } from "#documents/templates.ts";
 import { insertTemplateContent } from "#editor/templates.ts";
-import { Icon } from "./Icon.tsx";
 import { availableDocumentTypes, type DocumentType } from "./documentTypes.ts";
+import { Icon } from "./Icon.tsx";
 
 interface Props {
   onDismiss?: () => void;

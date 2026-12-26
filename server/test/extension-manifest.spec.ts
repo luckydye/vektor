@@ -16,12 +16,16 @@ describe("extractManifest", () => {
     expect(extractManifest(pack(base)).id).toBe("demo");
   });
 
-  it.each(["Demo", "a/b", "a.b", "-a", "a:b", "x".repeat(65)])(
-    "rejects the extension id %j",
-    (id) => {
-      expect(() => extractManifest(pack({ ...base, id }))).toThrow(/'id' must be/);
-    },
-  );
+  it.each([
+    "Demo",
+    "a/b",
+    "a.b",
+    "-a",
+    "a:b",
+    "x".repeat(65),
+  ])("rejects the extension id %j", (id) => {
+    expect(() => extractManifest(pack({ ...base, id }))).toThrow(/'id' must be/);
+  });
 
   it("rejects a manifest that is not an object", () => {
     expect(() => extractManifest(pack(null))).toThrow(/must be a JSON object/);
@@ -45,7 +49,9 @@ describe("extractManifest", () => {
   it("rejects duplicate route paths", () => {
     const routes = [{ path: "x" }, { path: "x" }];
     expect(() =>
-      extractManifest(pack({ ...base, routes, entries: { view: "v.js" } }, { "v.js": "" })),
+      extractManifest(
+        pack({ ...base, routes, entries: { view: "v.js" } }, { "v.js": "" }),
+      ),
     ).toThrow(/route 'x' twice/);
   });
 });

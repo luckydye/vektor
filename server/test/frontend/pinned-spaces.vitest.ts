@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { SPACE_SELECTOR_MINIMUM, spaceSelectorSlots } from "#utils/pinnedSpaces.ts";
 
-
 const spaces = Array.from({ length: 10 }, (_, index) => ({ id: `s${index}` }));
 
 describe("spaceSelectorSlots", () => {

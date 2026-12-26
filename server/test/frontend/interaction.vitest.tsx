@@ -24,7 +24,6 @@ function mount(ui: () => JSX.Element): HTMLElement {
 
 type Handle = Record<string, unknown> | undefined;
 
-
 function dropEvent(files: File[]) {
   return { dataTransfer: { files, items: [], types: ["Files"] } };
 }

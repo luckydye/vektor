@@ -594,10 +594,7 @@ export function CanvasComments(props: Props) {
                       const thread = threads().find(
                         (item) => item.anchor.selector === anchor.selector,
                       );
-                      startBubbleDrag(
-                        thread ?? { anchor, comments: [] },
-                        event,
-                      );
+                      startBubbleDrag(thread ?? { anchor, comments: [] }, event);
                     }}
                   />
                 </div>

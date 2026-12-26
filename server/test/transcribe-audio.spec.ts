@@ -62,9 +62,9 @@ describe("resample", () => {
 describe("trimSilence", () => {
   it("drops quiet edges but keeps the speech", () => {
     const silence = new Float32Array(4_800);
-    const speech = tone(220, 1, TRANSCRIBE_SAMPLE_RATE).fill(0).map((_, i) =>
-      Math.sin(i / 4) * 0.3,
-    );
+    const speech = tone(220, 1, TRANSCRIBE_SAMPLE_RATE)
+      .fill(0)
+      .map((_, i) => Math.sin(i / 4) * 0.3);
     const samples = new Float32Array(silence.length * 2 + speech.length);
     samples.set(speech, silence.length);
     const trimmed = trimSilence(samples, { sampleRate: TRANSCRIBE_SAMPLE_RATE });

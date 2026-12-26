@@ -2,7 +2,6 @@ import { createSignal, type JSX } from "solid-js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { renderWithLocale } from "./renderWithLocale.tsx";
 
-
 const [spaceId, setSpaceId] = createSignal<string | null>(null);
 const navigate = vi.fn();
 

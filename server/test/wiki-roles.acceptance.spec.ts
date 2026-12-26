@@ -9,7 +9,6 @@ import {
   waitForServer,
 } from "./helpers/server.ts";
 
-
 const PORT = 7520;
 const BASE_URL = testBaseUrl(PORT);
 const apiRequest = createSessionApiRequest(BASE_URL);

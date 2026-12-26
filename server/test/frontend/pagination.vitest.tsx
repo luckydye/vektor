@@ -3,7 +3,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { QueryClient, setFallbackQueryClient } from "#composeables/query.ts";
 import { useCursorPagedList } from "#composeables/useCursorPagedList.ts";
 
-
 const hosts: Array<() => void> = [];
 afterEach(() => {
   for (const dispose of hosts.splice(0)) dispose();

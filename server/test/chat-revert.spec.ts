@@ -7,7 +7,6 @@ import {
   waitForServer,
 } from "./helpers/server.ts";
 
-
 process.env.AUTH_SECRET ??= "chat-revert-test-secret-do-not-use-in-production";
 
 const PORT = 7593;
@@ -86,7 +85,12 @@ afterAll(() => {
 async function acp(method: string, params: Record<string, unknown>) {
   return await apiRequest("/api/v1/chat/acp", {
     method: "POST",
-    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params: { spaceId, ...params } }),
+    body: JSON.stringify({
+      jsonrpc: "2.0",
+      id: 1,
+      method,
+      params: { spaceId, ...params },
+    }),
   });
 }
 
@@ -128,9 +132,15 @@ describe("rewinding a bot chat", () => {
     await post(channelId, "first question");
     await post(channelId, "second question");
 
-    const response = await revert(channelId, seqOf(await rows(channelId), "second question"));
+    const response = await revert(
+      channelId,
+      seqOf(await rows(channelId), "second question"),
+    );
     expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({ content: "second question", attachments: [] });
+    expect(await response.json()).toEqual({
+      content: "second question",
+      attachments: [],
+    });
 
     expect((await rows(channelId)).map((row) => row.content)).toEqual([
       "first question",
@@ -152,12 +162,16 @@ describe("rewinding a bot chat", () => {
 
   it("stops a round that is still answering the message", async () => {
     const channelId = await newChannel();
-    void acp("session/prompt", { sessionId: channelId, prompt: [{ text: "HANG on this" }] }).then(
-      (response) => response.text(),
-    );
+    void acp("session/prompt", {
+      sessionId: channelId,
+      prompt: [{ text: "HANG on this" }],
+    }).then((response) => response.text());
     await hung;
 
-    const response = await revert(channelId, seqOf(await rows(channelId), "HANG on this"));
+    const response = await revert(
+      channelId,
+      seqOf(await rows(channelId), "HANG on this"),
+    );
     expect(response.status).toBe(200);
 
     expect(await rows(channelId)).toEqual([]);
@@ -183,13 +197,15 @@ describe("rewinding a bot chat", () => {
       const response = await apiRequest(
         `/api/v1/spaces/${spaceId}/chat/sessions?parent=${channelId}`,
       );
-      return (await response.json()).sessions.map((session: { id: string }) => session.id);
+      return (await response.json()).sessions.map(
+        (session: { id: string }) => session.id,
+      );
     };
     expect(await threads()).toEqual([threadId]);
 
-    expect((await revert(channelId, seqOf(await rows(channelId), "thread me"))).status).toBe(
-      200,
-    );
+    expect(
+      (await revert(channelId, seqOf(await rows(channelId), "thread me"))).status,
+    ).toBe(200);
     expect(await threads()).toEqual([]);
   }, 60_000);
 

@@ -78,8 +78,14 @@ describe("custom block parsing", () => {
   });
 
   it("round-trips an extension block's props", () => {
-    const block = { type: "customBlock", attrs: { blockType: "acme.quote", props: { text: "<b>&", n: 1 } } };
-    const serialized = generateHTML({ type: "doc", content: [block] }, contentExtensions());
+    const block = {
+      type: "customBlock",
+      attrs: { blockType: "acme.quote", props: { text: "<b>&", n: 1 } },
+    };
+    const serialized = generateHTML(
+      { type: "doc", content: [block] },
+      contentExtensions(),
+    );
 
     expect(serialized).toContain('data-block="acme.quote"');
     expect(generateJSON(serialized, contentExtensions()).content).toEqual([block]);

@@ -3,8 +3,8 @@ import "@atrium-ui/elements/color-picker";
 import "@atrium-ui/elements/popover";
 import { html, render } from "lit-html";
 import { iconMarkup } from "#components/Icon.tsx";
-import { browserLang, createTranslator } from "#utils/lang.ts";
 import { promptDialog } from "#composeables/useDialogs.ts";
+import { browserLang, createTranslator } from "#utils/lang.ts";
 
 const t = createTranslator(browserLang());
 

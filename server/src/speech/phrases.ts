@@ -69,7 +69,11 @@ export function createPhraseSplitter(): PhraseSplitter {
 
 function insideCodeFence(text: string, index: number): boolean {
   let fences = 0;
-  for (let at = text.indexOf("```"); at !== -1 && at < index; at = text.indexOf("```", at + 3)) {
+  for (
+    let at = text.indexOf("```");
+    at !== -1 && at < index;
+    at = text.indexOf("```", at + 3)
+  ) {
     fences++;
   }
   return fences % 2 === 1;

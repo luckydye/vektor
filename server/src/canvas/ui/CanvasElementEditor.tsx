@@ -494,10 +494,7 @@ function PaletteMenu(props: {
         </For>
       </div>
       {/* Keyed because the picker only reads its value on mount. */}
-      <Show
-        when={`${props.chip.id}|${end() ? "end" : "start"}|${presetsPicked()}`}
-        keyed
-      >
+      <Show when={`${props.chip.id}|${end() ? "end" : "start"}|${presetsPicked()}`} keyed>
         <MenuColorPicker
           value={color()}
           alpha={props.chip.id === "fill"}

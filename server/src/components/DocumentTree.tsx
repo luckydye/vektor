@@ -10,7 +10,6 @@ import {
   onMount,
   Show,
 } from "solid-js";
-import { cn } from "#utils/cn.ts";
 import { canEdit } from "#acl/permissions.ts";
 import type { Category, DocumentWithProperties } from "#api/client.ts";
 import { api } from "#api/client.ts";
@@ -21,6 +20,7 @@ import { usePersistedState } from "#composeables/usePersistedState.ts";
 import { useRoute } from "#composeables/useRoute.ts";
 import { useSpace } from "#composeables/useSpace.ts";
 import { useToast } from "#composeables/useToast.ts";
+import { useLocale, useTranslation } from "#composeables/useTranslation.ts";
 import {
   CATEGORY_DOCUMENT_SORTS,
   type CategoryDocumentSort,
@@ -29,12 +29,13 @@ import {
 } from "#documents/categorySort.ts";
 import { propertyValueIncludes } from "#documents/properties.ts";
 import { documentTitle } from "#documents/title.ts";
+import { cn } from "#utils/cn.ts";
 import { registerScopedAction } from "#utils/scopedAction.ts";
 import { slugify } from "#utils/slug.ts";
 import { spacePath } from "#utils/utils.ts";
 import { Button } from "./Button.tsx";
-import { CategoryBadge } from "./CategoryBadge.tsx";
 import { CategoryAppearance } from "./CategoryAppearance.tsx";
+import { CategoryBadge } from "./CategoryBadge.tsx";
 import { Dialog } from "./Dialog.tsx";
 import { DialogFooter } from "./DialogFooter.tsx";
 import { DocumentTreeItem } from "./DocumentTreeItem.tsx";
@@ -42,7 +43,6 @@ import { Icon } from "./Icon.tsx";
 import { IconButton } from "./IconButton.tsx";
 import { MenuLink } from "./MenuLink.tsx";
 import { PINNED_CATEGORY_ID } from "./PinnedDocuments.tsx";
-import { useLocale, useTranslation } from "#composeables/useTranslation.ts";
 
 export interface DocumentTreeHandle {
   readonly isEditMode: boolean;
@@ -116,9 +116,9 @@ export function DocumentTree(props: Props) {
 
   const isMobile = useIsMobile();
   const [pushedCategoryId, setPushedCategoryId] = createSignal<string | null>(null);
-  const [pushedDirection, setPushedDirection] = createSignal<
-    "idle" | "forward" | "back"
-  >("idle");
+  const [pushedDirection, setPushedDirection] = createSignal<"idle" | "forward" | "back">(
+    "idle",
+  );
   const pushedCategory = createMemo(() =>
     isMobile() ? categories().find((cat) => cat.id === pushedCategoryId()) : undefined,
   );
@@ -710,148 +710,155 @@ export function DocumentTree(props: Props) {
               )}
             </Show>
             <Show when={!pushedCategory()}>
-            <div class="space-y-1">
-            <Index each={categories()}>
-              {(category) => {
-                const documents = createMemo(
-                  (prev: ReturnType<typeof categoryDocuments>) => {
-                    const next = categoryDocuments(category());
-                    const isClosing =
-                      next.docs.length === 0 && !isCategoryOpen(category());
-                    return isClosing ? prev : next;
-                  },
-                  {
-                    docs: [],
-                    rootDocs: [],
-                    hiddenCount: 0,
-                    collapsible: false,
-                  } as ReturnType<typeof categoryDocuments>,
-                );
+              <div class="space-y-1">
+                <Index each={categories()}>
+                  {(category) => {
+                    const documents = createMemo(
+                      (prev: ReturnType<typeof categoryDocuments>) => {
+                        const next = categoryDocuments(category());
+                        const isClosing =
+                          next.docs.length === 0 && !isCategoryOpen(category());
+                        return isClosing ? prev : next;
+                      },
+                      {
+                        docs: [],
+                        rootDocs: [],
+                        hiddenCount: 0,
+                        collapsible: false,
+                      } as ReturnType<typeof categoryDocuments>,
+                    );
 
-                return (
-                  <div>
-                    {/* biome-ignore lint/a11y/noStaticElementInteractions: the drag, long-press and context-menu gestures live on the row; the button inside is the control. */}
-                    <category-target
-                      attr:data-category-id={category().id}
-                      attr:data-space-id={currentSpace()?.id}
-                      class="block [&[data-drag-over]]:bg-surface-hover"
-                      draggable={isEditMode()}
-                      onDragStart={(e) => isEditMode() && handleDragStart(e, category())}
-                      onDragOver={(e) =>
-                        isEditMode() && handleDragOver(e, categoryIndex(category().id))
-                      }
-                      onDragLeave={() => isEditMode() && setDragOverIndex(null)}
-                      onDrop={(e) =>
-                        isEditMode() && void handleDrop(e, categoryIndex(category().id))
-                      }
-                      onTouchStart={(e) => handleTouchStart(e, category())}
-                      onTouchMove={handleTouchMove}
-                      onTouchEnd={handleTouchEnd}
-                      onTouchCancel={clearLongPress}
-                      onContextMenu={(e) => {
-                        e.preventDefault();
-                        openContextMenu(e.clientX, e.clientY, category());
-                      }}
-                    >
-                      <div
-                        class="relative group/category flex items-center gap-1 rounded-control text-ink text-ui hover:bg-surface-hover active:bg-surface-active"
-                        classList={{
-                          "border border-accent-line bg-accent-soft":
-                            dragOverIndex() === categoryIndex(category().id) &&
-                            isEditMode(),
-                          "cursor-move": isEditMode(),
-                        }}
-                      >
-                        <button
-                          type="button"
-                          onClick={() => openCategory(category())}
-                          class="flex flex-1 items-center gap-2 py-1 pr-2 pl-2 max-md:py-2.5 text-left overflow-hidden whitespace-nowrap hyphens-auto group-hover/category:clip-right group-focus-within/category:clip-right"
-                          aria-expanded={isCategoryOpen(category())}
+                    return (
+                      <div>
+                        {/* biome-ignore lint/a11y/noStaticElementInteractions: the drag, long-press and context-menu gestures live on the row; the button inside is the control. */}
+                        <category-target
+                          attr:data-category-id={category().id}
+                          attr:data-space-id={currentSpace()?.id}
+                          class="block [&[data-drag-over]]:bg-surface-hover"
+                          draggable={isEditMode()}
+                          onDragStart={(e) =>
+                            isEditMode() && handleDragStart(e, category())
+                          }
+                          onDragOver={(e) =>
+                            isEditMode() &&
+                            handleDragOver(e, categoryIndex(category().id))
+                          }
+                          onDragLeave={() => isEditMode() && setDragOverIndex(null)}
+                          onDrop={(e) =>
+                            isEditMode() &&
+                            void handleDrop(e, categoryIndex(category().id))
+                          }
+                          onTouchStart={(e) => handleTouchStart(e, category())}
+                          onTouchMove={handleTouchMove}
+                          onTouchEnd={handleTouchEnd}
+                          onTouchCancel={clearLongPress}
+                          onContextMenu={(e) => {
+                            e.preventDefault();
+                            openContextMenu(e.clientX, e.clientY, category());
+                          }}
                         >
-                          <CategoryBadge category={category()} class="h-[18px] w-[18px]">
-                            <Icon
-                              class={cn(
-                                "absolute top-1/2 left-1/2 z-10 h-3.5 w-3.5 flex-none -translate-x-1/2 -translate-y-1/2 opacity-0 transition-all group-hover/category:opacity-100",
-                                expandedItems().has(category().id) && "rotate-90",
-                              )}
-                              name="chevron-right-thin"
-                            />
-                          </CategoryBadge>
-
-                          <span class="flex-1 font-medium">{category().name}</span>
-                          <Icon
-                            class="h-4 w-4 flex-none text-ink-subtle md:hidden"
-                            name="chevron-right-thin"
-                          />
-                        </button>
-
-                        <Show when={!isEditMode() && canManageCategories()}>
                           <div
-                            class="absolute right-0 mr-2 flex shrink-0 items-center gap-0.5 opacity-0 group-focus-within/category:opacity-100 group-hover/category:opacity-100"
+                            class="relative group/category flex items-center gap-1 rounded-control text-ink text-ui hover:bg-surface-hover active:bg-surface-active"
                             classList={{
-                              "opacity-100":
-                                contextMenu()?.category?.id === category().id,
+                              "border border-accent-line bg-accent-soft":
+                                dragOverIndex() === categoryIndex(category().id) &&
+                                isEditMode(),
+                              "cursor-move": isEditMode(),
                             }}
                           >
-                            <a
-                              href={spacePath(
-                                currentSpace()?.slug,
-                                `/new?category=${category().slug}`,
-                              )}
-                              class="button-icon h-6 w-6 text-ink-subtle transition-colors hover:bg-surface-hover hover:text-ink"
-                              title={t("New document in this category")}
-                              onClick={(e) => e.stopPropagation()}
+                            <button
+                              type="button"
+                              onClick={() => openCategory(category())}
+                              class="flex flex-1 items-center gap-2 py-1 pr-2 pl-2 max-md:py-2.5 text-left overflow-hidden whitespace-nowrap hyphens-auto group-hover/category:clip-right group-focus-within/category:clip-right"
+                              aria-expanded={isCategoryOpen(category())}
                             >
-                              <Icon class="h-3.5 w-3.5" name="add" />
-                              <span class="sr-only">
-                                {t("New document in this category")}
-                              </span>
-                            </a>
-                            <IconButton
-                              icon="context-menu-more"
-                              label={t("Category options")}
-                              class="h-6 w-6 [&_.svg-icon]:h-3.5 [&_.svg-icon]:w-3.5 aria-expanded:bg-surface-hover aria-expanded:text-ink"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                handleMenuButton(e, category());
-                              }}
-                            />
-                          </div>
-                        </Show>
+                              <CategoryBadge
+                                category={category()}
+                                class="h-[18px] w-[18px]"
+                              >
+                                <Icon
+                                  class={cn(
+                                    "absolute top-1/2 left-1/2 z-10 h-3.5 w-3.5 flex-none -translate-x-1/2 -translate-y-1/2 opacity-0 transition-all group-hover/category:opacity-100",
+                                    expandedItems().has(category().id) && "rotate-90",
+                                  )}
+                                  name="chevron-right-thin"
+                                />
+                              </CategoryBadge>
 
-                        <Show when={isEditMode()}>
-                          <div
-                            class="flex shrink-0 items-center pr-2 text-neutral-400"
-                            title={t("Drag to reorder")}
-                          >
-                            <Icon class="h-4 w-4" name="drag-dots" />
+                              <span class="flex-1 font-medium">{category().name}</span>
+                              <Icon
+                                class="h-4 w-4 flex-none text-ink-subtle md:hidden"
+                                name="chevron-right-thin"
+                              />
+                            </button>
+
+                            <Show when={!isEditMode() && canManageCategories()}>
+                              <div
+                                class="absolute right-0 mr-2 flex shrink-0 items-center gap-0.5 opacity-0 group-focus-within/category:opacity-100 group-hover/category:opacity-100"
+                                classList={{
+                                  "opacity-100":
+                                    contextMenu()?.category?.id === category().id,
+                                }}
+                              >
+                                <a
+                                  href={spacePath(
+                                    currentSpace()?.slug,
+                                    `/new?category=${category().slug}`,
+                                  )}
+                                  class="button-icon h-6 w-6 text-ink-subtle transition-colors hover:bg-surface-hover hover:text-ink"
+                                  title={t("New document in this category")}
+                                  onClick={(e) => e.stopPropagation()}
+                                >
+                                  <Icon class="h-3.5 w-3.5" name="add" />
+                                  <span class="sr-only">
+                                    {t("New document in this category")}
+                                  </span>
+                                </a>
+                                <IconButton
+                                  icon="context-menu-more"
+                                  label={t("Category options")}
+                                  class="h-6 w-6 [&_.svg-icon]:h-3.5 [&_.svg-icon]:w-3.5 aria-expanded:bg-surface-hover aria-expanded:text-ink"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    handleMenuButton(e, category());
+                                  }}
+                                />
+                              </div>
+                            </Show>
+
+                            <Show when={isEditMode()}>
+                              <div
+                                class="flex shrink-0 items-center pr-2 text-neutral-400"
+                                title={t("Drag to reorder")}
+                              >
+                                <Icon class="h-4 w-4" name="drag-dots" />
+                              </div>
+                            </Show>
                           </div>
-                        </Show>
+                        </category-target>
+
+                        <a-expandable
+                          attr:opened={isCategoryOpen(category()) ? "" : undefined}
+                          class="[--transition-speed:100ms]"
+                        >
+                          {categoryDocumentsContent(category(), documents)}
+                        </a-expandable>
                       </div>
-                    </category-target>
+                    );
+                  }}
+                </Index>
 
-                    <a-expandable
-                      attr:opened={isCategoryOpen(category()) ? "" : undefined}
-                      class="[--transition-speed:100ms]"
-                    >
-                      {categoryDocumentsContent(category(), documents)}
-                    </a-expandable>
-                  </div>
-                );
-              }}
-            </Index>
-
-            <Show when={isEditMode()}>
-              <button
-                type="button"
-                onClick={startCreating}
-                class="mt-2 flex w-full items-center gap-3 rounded-md px-3 py-2 text-neutral-900 text-size-medium transition-colors duration-200 hover:bg-neutral-100 hover:text-neutral"
-              >
-                <Icon class="h-4 w-4 shrink-0" name="add" />
-                <span>{t("Add category")}</span>
-              </button>
-            </Show>
-            </div>
+                <Show when={isEditMode()}>
+                  <button
+                    type="button"
+                    onClick={startCreating}
+                    class="mt-2 flex w-full items-center gap-3 rounded-md px-3 py-2 text-neutral-900 text-size-medium transition-colors duration-200 hover:bg-neutral-100 hover:text-neutral"
+                  >
+                    <Icon class="h-4 w-4 shrink-0" name="add" />
+                    <span>{t("Add category")}</span>
+                  </button>
+                </Show>
+              </div>
             </Show>
           </div>
         </Show>

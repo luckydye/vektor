@@ -31,7 +31,6 @@ function mount(Component: unknown, props: Props = {}) {
   return { container, cleanup };
 }
 
-
 describe("Button", () => {
   it("renders its text as an accessible button", () => {
     const { container } = mount(Button, { text: "Save" });

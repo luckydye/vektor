@@ -3,7 +3,6 @@ import { createSignal, type JSX } from "solid-js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { renderWithLocale } from "./renderWithLocale.tsx";
 
-
 const navigate = vi.fn();
 const [documents, setDocuments] = createSignal<Array<Record<string, unknown>>>([]);
 
@@ -14,7 +13,9 @@ vi.mock("#composeables/useSpace.ts", () => ({
     currentSpace: () => ({ id: "space_1", slug: "first", name: "First" }),
   }),
 }));
-vi.mock("#composeables/useIntegrationAIModel.ts", () => ({ useAgentAvailable: () => () => false }));
+vi.mock("#composeables/useIntegrationAIModel.ts", () => ({
+  useAgentAvailable: () => () => false,
+}));
 vi.mock("#utils/history.ts", () => ({
   history: { getAll: async () => [], log: async () => {} },
 }));
@@ -178,7 +179,10 @@ describe("command palette list size", () => {
 
     const container = document.createElement("div");
     document.body.append(container);
-    const unmount = renderWithLocale(() => (<CommandPalatte />) as JSX.Element, container);
+    const unmount = renderWithLocale(
+      () => (<CommandPalatte />) as JSX.Element,
+      container,
+    );
     disposers.push(() => {
       unmount();
       container.remove();

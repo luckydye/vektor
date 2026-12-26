@@ -71,7 +71,12 @@ export async function synthesize(
     if (/^\d+$/.test(speaker)) body.speaker_id = Number(speaker);
     else body.speaker = speaker;
   }
-  for (const key of ["length_scale", "noise_scale", "noise_w_scale", "sentence_silence"]) {
+  for (const key of [
+    "length_scale",
+    "noise_scale",
+    "noise_w_scale",
+    "sentence_silence",
+  ]) {
     const raw = query?.get(key);
     if (raw === null || raw === undefined) continue;
     const value = Number(raw);
@@ -84,7 +89,9 @@ export async function synthesize(
     signal,
   });
   if (!response.ok) {
-    throw new Error(`Speech synthesis failed (${response.status}): ${await response.text()}`);
+    throw new Error(
+      `Speech synthesis failed (${response.status}): ${await response.text()}`,
+    );
   }
   return new Uint8Array(await response.arrayBuffer());
 }

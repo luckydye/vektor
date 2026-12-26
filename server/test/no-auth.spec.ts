@@ -21,7 +21,8 @@ describe("No auth mode", () => {
     process.env.VEKTOR_NO_AUTH = "1";
 
     const timestamp = Date.now();
-    const space = await createSpace(services,
+    const space = await createSpace(
+      services,
       "owner-for-test",
       `No Auth ${timestamp}`,
       `no-auth-${timestamp}`,
@@ -29,16 +30,23 @@ describe("No auth mode", () => {
     createdSpaceIds.push(space.id);
 
     const local = await resolveIdentity(services.identity, LOCAL_USER_ID);
-    expect(await hasFeature(services.identity, space.id, Feature.VIEW_AUDIT, local)).toBe(true);
-    expect(await hasFeature(services.identity, space.id, Feature.VIEW_HISTORY, local)).toBe(true);
-    expect(await hasFeature(services.identity, space.id, Feature.COMMENT, local)).toBe(true);
+    expect(await hasFeature(services.identity, space.id, Feature.VIEW_AUDIT, local)).toBe(
+      true,
+    );
+    expect(
+      await hasFeature(services.identity, space.id, Feature.VIEW_HISTORY, local),
+    ).toBe(true);
+    expect(await hasFeature(services.identity, space.id, Feature.COMMENT, local)).toBe(
+      true,
+    );
   });
 
   it("reads every resource of a space the local user did not create as accessible", async () => {
     process.env.VEKTOR_NO_AUTH = "1";
 
     const timestamp = Date.now();
-    const space = await createSpace(services,
+    const space = await createSpace(
+      services,
       "owner-for-test",
       `No Auth Scope ${timestamp}`,
       `no-auth-scope-${timestamp}`,
@@ -46,7 +54,8 @@ describe("No auth mode", () => {
     createdSpaceIds.push(space.id);
 
     expect(
-      await listAccessibleResources(services.identity,
+      await listAccessibleResources(
+        services.identity,
         space.id,
         await resolveIdentity(services.identity, LOCAL_USER_ID),
         ResourceType.DOCUMENT,

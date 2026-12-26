@@ -85,11 +85,7 @@ export const PATCH: ApiRouteHandler = (context) =>
     const title = optionalText(body, "title");
     if (title === null) throw badRequestResponse("title must not be empty");
     const visibility = body.visibility;
-    if (
-      visibility !== undefined &&
-      visibility !== "space" &&
-      visibility !== "private"
-    ) {
+    if (visibility !== undefined && visibility !== "space" && visibility !== "private") {
       throw badRequestResponse("visibility must be space or private");
     }
     if (visibility === "space" && session.visibility !== "space") {

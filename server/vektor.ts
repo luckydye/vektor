@@ -475,7 +475,10 @@ async function main(): Promise<void> {
       source: positional[0],
       filename: flags.filename,
       referenceId:
-        flags.reference ?? flags["reference-id"] ?? flags.document ?? flags["document-id"],
+        flags.reference ??
+        flags["reference-id"] ??
+        flags.document ??
+        flags["document-id"],
       contentType: flags["content-type"],
       json: "json" in flags,
     });

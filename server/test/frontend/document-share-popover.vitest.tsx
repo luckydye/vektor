@@ -41,7 +41,8 @@ afterEach(async () => {
   host = undefined;
   trigger = undefined;
   await new Promise((resolve) => setTimeout(resolve, 200));
-  if (document.querySelector("a-popover-portal")) throw new Error("Popover portal leaked");
+  if (document.querySelector("a-popover-portal"))
+    throw new Error("Popover portal leaked");
 });
 
 function mount(documentId = "doc_1") {

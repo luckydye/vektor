@@ -100,9 +100,7 @@ export function Dialog(props: Props) {
               <Show
                 when={merged.header}
                 fallback={
-                  <h2 class="font-semibold text-ink text-title-xs">
-                    {merged.title}
-                  </h2>
+                  <h2 class="font-semibold text-ink text-title-xs">{merged.title}</h2>
                 }
               >
                 {merged.header}

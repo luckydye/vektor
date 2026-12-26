@@ -128,13 +128,7 @@ export async function filterAccessibleFiles<T extends { referenceId: string | nu
   const [readableChatIds, readableDocIds] = await Promise.all([
     filterReadableChatReferences(spaceId, chatIds, viewer),
     viewer
-      ? filterReadableResources(
-          identity,
-          spaceId,
-          ResourceType.DOCUMENT,
-          docIds,
-          viewer,
-        )
+      ? filterReadableResources(identity, spaceId, ResourceType.DOCUMENT, docIds, viewer)
       : Promise.resolve(new Set(docIds)),
   ]);
 

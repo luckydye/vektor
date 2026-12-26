@@ -56,10 +56,7 @@ export function SpaceAISystemPrompt() {
       icon="edit-document"
     >
       <form onSubmit={(event) => void save(event)}>
-        <label
-          for="ai-system-prompt-text"
-          class="block font-medium text-ink text-ui"
-        >
+        <label for="ai-system-prompt-text" class="block font-medium text-ink text-ui">
           Instructions for the agent
         </label>
         <p class="mt-0.5 text-ink-subtle text-ui-sm">

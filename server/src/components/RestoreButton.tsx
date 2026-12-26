@@ -1,7 +1,7 @@
 import { createSignal } from "solid-js";
 import { api } from "#api/client.ts";
-import { useSpace } from "#composeables/useSpace.ts";
 import { confirmDialog } from "#composeables/useDialogs.ts";
+import { useSpace } from "#composeables/useSpace.ts";
 import { useToast } from "#composeables/useToast.ts";
 
 interface Props {

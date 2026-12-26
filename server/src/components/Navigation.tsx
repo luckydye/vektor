@@ -10,25 +10,23 @@ import {
   Show,
   Switch,
 } from "solid-js";
-import { cn } from "#utils/cn.ts";
 import { canAccessSettings, canEdit } from "#acl/permissions.ts";
-import {
-  useBotActions,
-  useBotChannels,
-} from "#composeables/useBotChannels.ts";
-import { useRoute } from "#composeables/useRoute.ts";
+import { useBotActions, useBotChannels } from "#composeables/useBotChannels.ts";
+import { useDraftPanels } from "#composeables/useDraftPanels.ts";
+import { useExtensionDrafts } from "#composeables/useExtensionDrafts.ts";
 import {
   PALETTE_ACTION_ID,
   type QuickSearchResult,
   registerInlineQuickSearch,
   useQuickSearch,
 } from "#composeables/useQuickSearch.ts";
-import { useDraftPanels } from "#composeables/useDraftPanels.ts";
-import { useExtensionDrafts } from "#composeables/useExtensionDrafts.ts";
+import { useRoute } from "#composeables/useRoute.ts";
 import { useSpace } from "#composeables/useSpace.ts";
 import { useSpaceLayout } from "#composeables/useSpaceLayout.ts";
 import { useSpaceSettingsActions } from "#composeables/useSpaceSettingsActions.ts";
+import { useTranslation } from "#composeables/useTranslation.ts";
 import { Actions } from "#utils/actions.ts";
+import { cn } from "#utils/cn.ts";
 import { spacePath } from "#utils/utils.ts";
 import { BotChannelList } from "./BotChannelList.tsx";
 import { BotEditorDialog } from "./BotEditorDialog.tsx";
@@ -41,7 +39,6 @@ import { QuickSearchResults } from "./QuickSearchResults.tsx";
 import { SectionLabel } from "./SectionLabel.tsx";
 import { SpaceSwitcher } from "./SpaceSwitcher.tsx";
 import { UserProfile } from "./UserProfile.tsx";
-import { useTranslation } from "#composeables/useTranslation.ts";
 
 export function Navigation(props: {
   collapsed?: boolean;

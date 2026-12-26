@@ -4,7 +4,6 @@ import { afterEach, describe, expect, it } from "vitest";
 import { type OverviewUser, UsersOverview } from "#components/UsersOverview.tsx";
 import { renderWithLocale } from "./renderWithLocale.tsx";
 
-
 const disposers: Array<() => void> = [];
 
 afterEach(() => {

@@ -34,11 +34,7 @@ export function SelectItem(props: Props) {
     >
       <Show when={merged.badge}>{(badge) => <CategoryBadge category={badge()} />}</Show>
       <Show when={!merged.badge && (merged.icon || merged.iconSvg)}>
-        <Icon
-          class="h-4 w-4 shrink-0"
-          name={merged.icon}
-          svg={merged.iconSvg}
-        />
+        <Icon class="h-4 w-4 shrink-0" name={merged.icon} svg={merged.iconSvg} />
       </Show>
       <span class="min-w-0 flex-1 truncate font-normal capitalize" title={merged.label}>
         {merged.label}

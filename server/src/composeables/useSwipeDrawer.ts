@@ -301,7 +301,10 @@ export function useSwipeDrawer(options: Options) {
     }
     // A non-passive move listener makes every scroll on the page wait for this script, so only
     // a bottom drawer (which must stop the page scrolling along) registers one.
-    document.addEventListener("touchmove", move, { capture: true, passive: axis === "x" });
+    document.addEventListener("touchmove", move, {
+      capture: true,
+      passive: axis === "x",
+    });
     document.addEventListener("touchend", end, { capture: true });
     document.addEventListener("touchcancel", end, { capture: true });
   }

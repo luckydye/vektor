@@ -15,6 +15,7 @@ import type { DocumentWithProperties } from "#api/client.ts";
 import { api, type PropertyFilter } from "#api/client.ts";
 import { useInfiniteQuery, useQuery } from "#composeables/query.ts";
 import { useCursorPagedList } from "#composeables/useCursorPagedList.ts";
+import { confirmDialog } from "#composeables/useDialogs.ts";
 import { useSpace } from "#composeables/useSpace.ts";
 import { useLocale, useTranslation } from "#composeables/useTranslation.ts";
 import { canonicalPropertyKey, DOCUMENT_TYPE_FILTER_KEY } from "#documents/properties.ts";
@@ -28,7 +29,6 @@ import { PagerCursor } from "./PagerCursor.tsx";
 import { SearchFilters } from "./SearchFilters.tsx";
 import { type QueryProperty, SearchQueryInput } from "./SearchQueryInput.tsx";
 import { SpaceLogo } from "./SpaceLogo.tsx";
-import { confirmDialog } from "#composeables/useDialogs.ts";
 
 interface Props {
   spaceId: string;
@@ -719,9 +719,7 @@ export function Search(props: Props) {
       >
         <div class="py-12 text-center">
           <Icon class="mx-auto mb-4 h-12 w-12 text-ink-subtle" name="search" />
-          <h3 class="mb-2 font-semibold text-ink text-ui-lg">
-            {t("No results found")}
-          </h3>
+          <h3 class="mb-2 font-semibold text-ink text-ui-lg">{t("No results found")}</h3>
           <p class="mb-8 text-ink-muted">
             <Show
               when={parsedQuery().text}

@@ -1,7 +1,6 @@
 import "@atrium-ui/elements/calendar";
 import "@atrium-ui/elements/popover";
 import { createMemo, createSignal, For, type JSX, onMount, Show } from "solid-js";
-import { cn } from "#utils/cn.ts";
 import type { Category, DocumentWithProperties } from "#api/client.ts";
 import { useSelection } from "#composeables/useSelection.ts";
 import { useSpace } from "#composeables/useSpace.ts";
@@ -9,6 +8,7 @@ import { useLocale, useTranslation } from "#composeables/useTranslation.ts";
 import { documentTypeIcon } from "#documents/icons.ts";
 import { propertyValueToScalar, propertyValueToText } from "#documents/properties.ts";
 import { isTransformableImageUrl } from "#files/transformUrl.ts";
+import { cn } from "#utils/cn.ts";
 import { formatDate } from "#utils/dateFormat.ts";
 import { normalizeTimestamp } from "#utils/datetime.ts";
 import { spacePath } from "#utils/utils.ts";

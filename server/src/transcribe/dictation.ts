@@ -276,7 +276,9 @@ export class Dictation {
       if (text) this.#options.onTranscript(text);
       else this.#options.onEmpty?.();
     } catch (error) {
-      this.#options.onError(error instanceof Error ? error.message : "transcription failed");
+      this.#options.onError(
+        error instanceof Error ? error.message : "transcription failed",
+      );
     } finally {
       this.#reset();
     }

@@ -3,7 +3,6 @@ import { afterEach, describe, expect, it } from "vitest";
 import { Actions } from "#utils/actions.ts";
 import { registerScopedAction } from "#utils/scopedAction.ts";
 
-
 const disposers: Array<() => void> = [];
 
 afterEach(() => {

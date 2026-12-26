@@ -40,7 +40,9 @@ function connection(
   const now = Date.now();
   for (const [key, entry] of clients) if (entry.expiresAt <= now) clients.delete(key);
 
-  const key = createHash("sha256").update(JSON.stringify([url, headers])).digest("hex");
+  const key = createHash("sha256")
+    .update(JSON.stringify([url, headers]))
+    .digest("hex");
   const open = clients.get(key);
   if (open) return open.client;
   const entry = {

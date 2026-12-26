@@ -1,8 +1,8 @@
 import { createMemo, createSignal } from "solid-js";
+import { confirmDialog } from "./useDialogs.ts";
 import { usePropertyMutations } from "./useProperties.ts";
 import { useSpace } from "./useSpace.ts";
 import { useUploads } from "./useUploads.ts";
-import { confirmDialog } from "./useDialogs.ts";
 
 const HEADER_IMAGE_PROPERTY = "headerImage";
 

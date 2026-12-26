@@ -21,9 +21,7 @@ describe("native pdf addon", () => {
   });
 
   it("renders a page to a PNG bounded by the requested width", async () => {
-    const bytes = Buffer.from(
-      minimalPdf(["BT /F1 24 Tf 72 720 Td (Render me) Tj ET"]),
-    );
+    const bytes = Buffer.from(minimalPdf(["BT /F1 24 Tf 72 720 Td (Render me) Tj ET"]));
 
     const page = await nativePdfReader.renderPage(bytes, 1, 800);
     expect(page).not.toBeNull();
@@ -37,6 +35,8 @@ describe("native pdf addon", () => {
 
   it("rejects out-of-range pages", async () => {
     const bytes = Buffer.from(minimalPdf(["BT /F1 12 Tf 72 700 Td (x) Tj ET"]));
-    await expect(nativePdfReader.renderPage(bytes, 5, 800)).rejects.toThrow(/out of range/);
+    await expect(nativePdfReader.renderPage(bytes, 5, 800)).rejects.toThrow(
+      /out of range/,
+    );
   });
 });

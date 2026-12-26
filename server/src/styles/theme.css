@@ -432,24 +432,21 @@
   --control-fill: var(--color-surface-sunken);
   --control-border: var(--color-line);
   --control-border-hover: var(--color-line-strong);
-  --menu-surface-shadow:
-    0 4px 16px rgb(15 23 42 / 0.08), 0 1px 3px rgb(15 23 42 / 0.08);
+  --menu-surface-shadow: 0 4px 16px rgb(15 23 42 / 0.08), 0 1px 3px rgb(15 23 42 / 0.08);
 }
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme]) {
     --menu-surface-background: rgb(39 39 42 / 0.6);
     --menu-surface-border: rgb(255 255 255 / 0.1);
-    --menu-surface-shadow:
-      0 4px 16px rgb(0 0 0 / 0.3), 0 1px 3px rgb(0 0 0 / 0.3);
+    --menu-surface-shadow: 0 4px 16px rgb(0 0 0 / 0.3), 0 1px 3px rgb(0 0 0 / 0.3);
   }
 }
 
 :root[data-theme="dark"] {
   --menu-surface-background: rgb(39 39 42 / 0.6);
   --menu-surface-border: rgb(255 255 255 / 0.1);
-  --menu-surface-shadow:
-    0 4px 16px rgb(0 0 0 / 0.3), 0 1px 3px rgb(0 0 0 / 0.3);
+  --menu-surface-shadow: 0 4px 16px rgb(0 0 0 / 0.3), 0 1px 3px rgb(0 0 0 / 0.3);
 }
 
 @utility surface-menu {

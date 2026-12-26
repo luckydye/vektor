@@ -23,7 +23,6 @@ const HOST = "https://vektor.example.com";
 const SPACE_ID = "space-test-1";
 const TMP = "/tmp/vektor-cli-spec";
 
-
 function mockFetch(
   handler: (url: string, init?: RequestInit) => Response | Promise<Response>,
 ) {
@@ -70,7 +69,6 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-
 describe("toAbsoluteUrl", () => {
   test("prepends host to a relative path", () => {
     expect(toAbsoluteUrl(HOST, "/api/v1/spaces/s1/uploads/ab/abc.png")).toBe(
@@ -89,7 +87,6 @@ describe("toAbsoluteUrl", () => {
     expect(toAbsoluteUrl(HOST, abs)).toBe(abs);
   });
 });
-
 
 describe("commandUploadFile", () => {
   test("outputs the absolute URL in plain mode", async () => {
@@ -137,7 +134,6 @@ describe("commandUploadFile", () => {
     expect(out).toContain(externalUrl);
   });
 });
-
 
 const CATEGORY = { id: "cat_abc123", name: "Engineering", slug: "engineering", order: 0 };
 
@@ -203,7 +199,6 @@ describe("commandCategoryRm", () => {
     expect(out).not.toContain("cat_abc123");
   });
 });
-
 
 describe("commandCreate (vektor write --slug <slug>)", () => {
   test("sends contentType:text/markdown so the server converts content to HTML before storing", async () => {
@@ -397,7 +392,6 @@ describe("commandCreate (vektor write --slug <slug>)", () => {
   });
 });
 
-
 describe("commandSet", () => {
   const DOC_ID = "doc-set-test";
 
@@ -504,7 +498,6 @@ describe("loginErrorMessage", () => {
     expect(loginErrorMessage("server_exploded")).toContain("server_exploded");
   });
 });
-
 
 describe("stored config", () => {
   beforeEach(() => {

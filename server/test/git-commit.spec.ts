@@ -10,11 +10,11 @@ import {
   parseLfsBatch,
 } from "#api/routes/git/lfs.ts";
 import { config } from "#config";
-import { blobs } from "#files/blobs.ts";
 import { corePlatform } from "#core/client.ts";
 import { parseCoreError } from "#core/errors.ts";
-import { serveGit } from "#git/http.ts";
 import { bodyToStream } from "#core/streams.ts";
+import { blobs } from "#files/blobs.ts";
+import { serveGit } from "#git/http.ts";
 import "#test/helpers/services.ts";
 import { createPreviewToken, verifyPreviewToken } from "#git/preview.ts";
 
@@ -158,9 +158,9 @@ describe("a server-side commit", () => {
     expect(await git(dir, ["cat-file", "blob", "HEAD:assets/logo.png"])).toMatch(
       /^version https:\/\/git-lfs\.github\.com\/spec\/v1\noid sha256:[0-9a-f]{64}\nsize 15\n$/,
     );
-    expect(new Uint8Array(await Bun.file(join(dir, "assets/logo.png")).arrayBuffer())).toEqual(
-      IMAGE,
-    );
+    expect(
+      new Uint8Array(await Bun.file(join(dir, "assets/logo.png")).arrayBuffer()),
+    ).toEqual(IMAGE);
   });
 
   it("serves the real bytes of an LFS file to the preview", async () => {

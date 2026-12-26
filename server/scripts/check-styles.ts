@@ -11,8 +11,7 @@ const ROOT = new URL("../", import.meta.url).pathname;
 const SCAN = ["src/components", "src/web", "src/editor", "src/canvas/ui"];
 const IGNORE_MARKER = "design-system-ignore";
 
-const COLOR =
-  String.raw`\b(?:bg|text|border|ring|divide|outline|placeholder|fill|stroke|from|via|to|decoration|accent|caret)-(?:neutral|gray|primary|red|green|blue|yellow|amber|orange|purple|pink|indigo|sky|teal|emerald|rose|slate|zinc|stone)-(?:10|15|25|50|100|200|300|400|500|600|700|800|900|950)\b(?:/\d+)?`;
+const COLOR = String.raw`\b(?:bg|text|border|ring|divide|outline|placeholder|fill|stroke|from|via|to|decoration|accent|caret)-(?:neutral|gray|primary|red|green|blue|yellow|amber|orange|purple|pink|indigo|sky|teal|emerald|rose|slate|zinc|stone)-(?:10|15|25|50|100|200|300|400|500|600|700|800|900|950)\b(?:/\d+)?`;
 const HEX = String.raw`#[0-9a-fA-F]{6}\b`;
 const SHADOW = String.raw`\bshadow-(?:2xs|xs|sm|md|lg|xl|2xl)\b`;
 const PATTERN = new RegExp(`(${COLOR})|(${HEX})|(${SHADOW})`, "g");

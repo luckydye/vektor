@@ -1,8 +1,8 @@
 import { createEffect } from "solid-js";
 import "@atrium-ui/elements/popover";
+import { useTranslation } from "#composeables/useTranslation.ts";
 import { FileDrop } from "./FileDrop.tsx";
 import { Icon } from "./Icon.tsx";
-import { useTranslation } from "#composeables/useTranslation.ts";
 
 const HEADER_IMAGE_ACCEPT = "image/png,image/jpeg,image/gif,image/webp,image/svg+xml";
 

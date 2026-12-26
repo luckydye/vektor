@@ -23,7 +23,11 @@ export interface UiLightboxImage {
 
 interface ChatUiBlockProps {
   source: string;
-  onOpenLightbox?: (items: UiLightboxImage[], index: number, trigger: HTMLElement) => void;
+  onOpenLightbox?: (
+    items: UiLightboxImage[],
+    index: number,
+    trigger: HTMLElement,
+  ) => void;
 }
 
 function str(value: UiPropValue | undefined, fallback = ""): string {
@@ -116,7 +120,11 @@ function renderSparkline(points: number[], tone: string): JSX.Element {
 
 function renderNode(
   node: UiNode,
-  onOpenLightbox?: (items: UiLightboxImage[], index: number, trigger: HTMLElement) => void,
+  onOpenLightbox?: (
+    items: UiLightboxImage[],
+    index: number,
+    trigger: HTMLElement,
+  ) => void,
   extMap?: ReadonlyMap<string, RegisteredExtensionComponent>,
   spaceId?: string,
 ): JSX.Element {
@@ -284,7 +292,13 @@ function renderNode(
           class="chat-ui-image-btn"
           onClick={(event) => onOpenLightbox?.([item], 0, event.currentTarget)}
         >
-          <img src={src} alt={alt} loading="lazy" decoding="async" class="chat-ui-image" />
+          <img
+            src={src}
+            alt={alt}
+            loading="lazy"
+            decoding="async"
+            class="chat-ui-image"
+          />
         </button>
       );
     }
@@ -292,7 +306,9 @@ function renderNode(
     case "Gallery": {
       const imgNodes = node.children.filter(
         (child): child is UiElementNode =>
-          child.type === "element" && child.tag === "Image" && isSafeUiUrl(child.props.src),
+          child.type === "element" &&
+          child.tag === "Image" &&
+          isSafeUiUrl(child.props.src),
       );
       if (imgNodes.length === 0) return null;
       const items: UiLightboxImage[] = imgNodes.map((n) => ({

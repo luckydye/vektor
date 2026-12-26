@@ -21,6 +21,7 @@ import { useQueryClient } from "#composeables/query.ts";
 import { useCanvasCursorColor } from "#composeables/useCanvasCursorColor.ts";
 import { useCosmetics } from "#composeables/useCosmetics.ts";
 import { useDesktopMounts } from "#composeables/useDesktopMounts.ts";
+import { confirmDialog } from "#composeables/useDialogs.ts";
 import { integrationsQueryKey } from "#composeables/useIntegrationAIModel.ts";
 import { usePersonalAccessTokens } from "#composeables/usePersonalAccessTokens.ts";
 import { useSpace } from "#composeables/useSpace.ts";
@@ -48,7 +49,6 @@ import { DesktopAppPreferences } from "./DesktopAppPreferences.tsx";
 import { Icon, type IconName } from "./Icon.tsx";
 import { MobileAppPreferences } from "./MobileAppPreferences.tsx";
 import { SwitchToggle } from "./SwitchToggle.tsx";
-import { confirmDialog } from "#composeables/useDialogs.ts";
 
 interface Props {
   section: PreferencesSection;
@@ -136,7 +136,9 @@ export function UserPreferencesPanel(props: Props) {
   const [notificationPreferenceError, setNotificationPreferenceError] = createSignal<
     string | null
   >(null);
-  const [assistantVoice, setAssistantVoice] = createSignal<string>(DEFAULT_ASSISTANT_VOICE);
+  const [assistantVoice, setAssistantVoice] = createSignal<string>(
+    DEFAULT_ASSISTANT_VOICE,
+  );
   const [isUpdatingAssistantVoice, setIsUpdatingAssistantVoice] = createSignal(false);
   const [assistantVoiceError, setAssistantVoiceError] = createSignal<string | null>(null);
   const { currentSpace, currentSpaceId, spaces } = useSpace();
@@ -466,380 +468,374 @@ export function UserPreferencesPanel(props: Props) {
               <div class="divide-y divide-line">
                 <fieldset class="flex items-center justify-between gap-4 py-4 first:pt-0 last:pb-0">
                   <legend class="sr-only">{t("Theme")}</legend>
-                  <span class="font-medium text-ink text-ui">
-                    {t("Theme")}
-                  </span>
+                  <span class="font-medium text-ink text-ui">{t("Theme")}</span>
                   <div class="flex gap-0.5 rounded-lg bg-surface-sunken p-0.5">
-                      <For each={themeOptions}>
-                        {(option) => (
-                          <button
-                            type="button"
-                            aria-pressed={themePreference() === option.value}
-                            onClick={() => chooseThemePreference(option.value)}
-                            class="flex h-7 items-center gap-1.5 rounded-md px-2.5 font-medium text-size-small transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
-                            classList={{
-                              "text-neutral-500 hover:text-neutral-900":
-                                themePreference() !== option.value,
-                              "bg-background text-foreground shadow-sm":
-                                themePreference() === option.value,
-                            }}
-                          >
-                            <span
-                              class={`h-3 w-3 shrink-0 rounded-full border border-neutral-300 ${option.swatchClass}`}
-                            />
-                            {t(option.label)}
-                          </button>
-                        )}
-                      </For>
-                    </div>
-                  </fieldset>
-
-                  <div class="flex items-center justify-between gap-4 py-4">
-                    <span class="font-medium text-ink text-ui">
-                      {t("Cursor color")}
-                    </span>
-                    <div class="flex items-center gap-3">
-                      <Show when={!isAutomaticCursorColor()}>
+                    <For each={themeOptions}>
+                      {(option) => (
                         <button
                           type="button"
-                          onClick={clearCursorColor}
-                          class="text-label text-neutral-500 transition-colors hover:text-neutral-900"
-                        >
-                          {t("Reset to automatic")}
-                        </button>
-                      </Show>
-                      <a-popover-trigger>
-                        <button
-                          slot="trigger"
-                          type="button"
-                          class="-mr-2 flex items-center gap-2 rounded-lg py-1 pr-2 pl-2 text-foreground text-size-small transition-colors hover:bg-neutral-50"
-                          attr:aria-label={t("Cursor color")}
+                          aria-pressed={themePreference() === option.value}
+                          onClick={() => chooseThemePreference(option.value)}
+                          class="flex h-7 items-center gap-1.5 rounded-md px-2.5 font-medium text-size-small transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
+                          classList={{
+                            "text-neutral-500 hover:text-neutral-900":
+                              themePreference() !== option.value,
+                            "bg-background text-foreground shadow-sm":
+                              themePreference() === option.value,
+                          }}
                         >
                           <span
-                            class="h-4 w-4 rounded-full shadow-[0_0_0_1px_rgba(128,128,128,0.4)]"
-                            style={{ background: cursorColor() }}
-                            aria-hidden="true"
+                            class={`h-3 w-3 shrink-0 rounded-full border border-neutral-300 ${option.swatchClass}`}
                           />
-                          {isAutomaticCursorColor() ? t("Automatic") : cursorColor()}
+                          {t(option.label)}
                         </button>
-                        <a-popover class="group" placements="top-end">
-                          <div class="w-max py-2 opacity-0 transition-opacity duration-100 group-[&[enabled]]:opacity-100">
-                            <div class="origin-bottom-right scale-95 rounded-lg border border-neutral-100 bg-background p-2 shadow-large transition-all duration-150 group-[&[enabled]]:scale-100">
-                              <a-color-picker
-                                class="w-[220px]"
-                                attr:value={cursorColor()}
-                                on:change={(event: Event) =>
-                                  setCursorColor(
-                                    (event.target as HTMLElement & { value: string })
-                                      .value,
-                                  )
-                                }
-                              />
-                            </div>
-                          </div>
-                        </a-popover>
-                      </a-popover-trigger>
-                    </div>
+                      )}
+                    </For>
                   </div>
+                </fieldset>
 
-                  <Show when={currentSpace()?.id}>
-                    <div class="flex items-center justify-between gap-4 py-4">
-                      <span class="font-medium text-ink text-ui">
-                        {t("Assistant voice")}
-                      </span>
-                      <select
-                        aria-label={t("Assistant voice")}
-                        value={assistantVoice()}
-                        disabled={isUpdatingAssistantVoice()}
-                        onChange={(event) =>
-                          void chooseAssistantVoice(event.currentTarget.value)
-                        }
-                        class="focus-ring rounded-lg border border-neutral-200 bg-background px-3 py-1.5 text-size-small"
+                <div class="flex items-center justify-between gap-4 py-4">
+                  <span class="font-medium text-ink text-ui">{t("Cursor color")}</span>
+                  <div class="flex items-center gap-3">
+                    <Show when={!isAutomaticCursorColor()}>
+                      <button
+                        type="button"
+                        onClick={clearCursorColor}
+                        class="text-label text-neutral-500 transition-colors hover:text-neutral-900"
                       >
-                        <For each={assistantVoiceOptions}>
-                          {(option) => <option value={option.id}>{t(option.label)}</option>}
-                        </For>
-                      </select>
-                    </div>
-                    <Show when={assistantVoiceError()}>
-                      <div class="pb-3 text-red-600 text-size-small">
-                        {assistantVoiceError()}
-                      </div>
+                        {t("Reset to automatic")}
+                      </button>
                     </Show>
-                  </Show>
+                    <a-popover-trigger>
+                      <button
+                        slot="trigger"
+                        type="button"
+                        class="-mr-2 flex items-center gap-2 rounded-lg py-1 pr-2 pl-2 text-foreground text-size-small transition-colors hover:bg-neutral-50"
+                        attr:aria-label={t("Cursor color")}
+                      >
+                        <span
+                          class="h-4 w-4 rounded-full shadow-[0_0_0_1px_rgba(128,128,128,0.4)]"
+                          style={{ background: cursorColor() }}
+                          aria-hidden="true"
+                        />
+                        {isAutomaticCursorColor() ? t("Automatic") : cursorColor()}
+                      </button>
+                      <a-popover class="group" placements="top-end">
+                        <div class="w-max py-2 opacity-0 transition-opacity duration-100 group-[&[enabled]]:opacity-100">
+                          <div class="origin-bottom-right scale-95 rounded-lg border border-neutral-100 bg-background p-2 shadow-large transition-all duration-150 group-[&[enabled]]:scale-100">
+                            <a-color-picker
+                              class="w-[220px]"
+                              attr:value={cursorColor()}
+                              on:change={(event: Event) =>
+                                setCursorColor(
+                                  (event.target as HTMLElement & { value: string }).value,
+                                )
+                              }
+                            />
+                          </div>
+                        </div>
+                      </a-popover>
+                    </a-popover-trigger>
+                  </div>
+                </div>
 
-                  <Show when={currentSpace()?.id}>
-                    <div class="flex items-center justify-between gap-4 py-4 last:pb-0">
-                      <span class="font-medium text-ink text-ui">
-                        {t("Mute space notifications")}
-                      </span>
-                      <SwitchToggle
-                        value={spaceNotificationsMuted()}
-                        disabled={
-                          isLoadingNotificationPreference() ||
-                          isUpdatingNotificationPreference()
-                        }
-                        ariaLabel={t("Mute space notifications")}
-                        onInput={(muted) => void muteSpaceNotifications(muted)}
-                      />
+                <Show when={currentSpace()?.id}>
+                  <div class="flex items-center justify-between gap-4 py-4">
+                    <span class="font-medium text-ink text-ui">
+                      {t("Assistant voice")}
+                    </span>
+                    <select
+                      aria-label={t("Assistant voice")}
+                      value={assistantVoice()}
+                      disabled={isUpdatingAssistantVoice()}
+                      onChange={(event) =>
+                        void chooseAssistantVoice(event.currentTarget.value)
+                      }
+                      class="focus-ring rounded-lg border border-neutral-200 bg-background px-3 py-1.5 text-size-small"
+                    >
+                      <For each={assistantVoiceOptions}>
+                        {(option) => <option value={option.id}>{t(option.label)}</option>}
+                      </For>
+                    </select>
+                  </div>
+                  <Show when={assistantVoiceError()}>
+                    <div class="pb-3 text-red-600 text-size-small">
+                      {assistantVoiceError()}
                     </div>
                   </Show>
+                </Show>
+
+                <Show when={currentSpace()?.id}>
+                  <div class="flex items-center justify-between gap-4 py-4 last:pb-0">
+                    <span class="font-medium text-ink text-ui">
+                      {t("Mute space notifications")}
+                    </span>
+                    <SwitchToggle
+                      value={spaceNotificationsMuted()}
+                      disabled={
+                        isLoadingNotificationPreference() ||
+                        isUpdatingNotificationPreference()
+                      }
+                      ariaLabel={t("Mute space notifications")}
+                      onInput={(muted) => void muteSpaceNotifications(muted)}
+                    />
+                  </div>
+                </Show>
+              </div>
+              <Show when={notificationPreferenceError()}>
+                <div class="mt-3 rounded-md border border-red-200 bg-red-50 p-2.5 text-red-600 text-size-small">
+                  {notificationPreferenceError()}
                 </div>
-                <Show when={notificationPreferenceError()}>
-                  <div class="mt-3 rounded-md border border-red-200 bg-red-50 p-2.5 text-red-600 text-size-small">
-                    {notificationPreferenceError()}
-                  </div>
-                </Show>
-              </>
-            ),
-
-            desktop: () => (
-              <Show when={app}>
-                {(app) => {
-                  const desktopMounts = useDesktopMounts();
-                  return (
-                    <DesktopAppPreferences
-                      app={app()}
-                      spaces={tokenSpaces()}
-                      currentSpaceId={currentSpaceId()}
-                      mounts={desktopMounts.mounts()}
-                      error={desktopMounts.error()}
-                      onMount={desktopMounts.mount}
-                      onAuthorize={(mount) => void desktopMounts.authorize(mount)}
-                      onUnmount={desktopMounts.unmount}
-                      onReveal={desktopMounts.reveal}
-                    />
-                  );
-                }}
               </Show>
-            ),
+            </>
+          ),
 
-            mobile: () => <MobileAppPreferences />,
+          desktop: () => (
+            <Show when={app}>
+              {(app) => {
+                const desktopMounts = useDesktopMounts();
+                return (
+                  <DesktopAppPreferences
+                    app={app()}
+                    spaces={tokenSpaces()}
+                    currentSpaceId={currentSpaceId()}
+                    mounts={desktopMounts.mounts()}
+                    error={desktopMounts.error()}
+                    onMount={desktopMounts.mount}
+                    onAuthorize={(mount) => void desktopMounts.authorize(mount)}
+                    onUnmount={desktopMounts.unmount}
+                    onReveal={desktopMounts.reveal}
+                  />
+                );
+              }}
+            </Show>
+          ),
 
-            tokens: () => (
-              <>
-                <Show when={canOpenTokenForm()}>
-                  <div class="mb-4 flex justify-end">
-                    <Button
-                      size="small"
-                      icon="add"
-                      text={t("New token")}
-                      onClick={openTokenForm}
-                    />
-                  </div>
-                </Show>
-                <AccessTokensPanel
-                  tokens={accessTokens.tokens()}
-                  spaces={tokenSpaces()}
-                  defaultSpaceId={currentSpaceId()}
-                  isLoading={accessTokens.isLoading()}
-                  isCreating={accessTokens.isCreating()}
-                  pendingTokenId={accessTokens.pendingTokenId()}
-                  createdToken={accessTokens.createdToken()}
-                  error={accessTokens.error()}
-                  isFormOpen={isTokenFormOpen()}
-                  onCloseForm={() => setIsTokenFormOpen(false)}
-                  onCreate={accessTokens.create}
-                  onDismissCreatedToken={accessTokens.dismissCreatedToken}
-                  onRevoke={revokeToken}
-                  onDelete={deleteToken}
-                />
-              </>
-            ),
+          mobile: () => <MobileAppPreferences />,
 
-            integrations: () => (
-              <>
-                <Show when={integrationsError()}>
-                  <div class="mb-2 rounded-md border border-red-200 bg-red-50 p-2.5 text-red-600 text-size-small">
-                    {integrationsError()}
-                  </div>
-                </Show>
+          tokens: () => (
+            <>
+              <Show when={canOpenTokenForm()}>
+                <div class="mb-4 flex justify-end">
+                  <Button
+                    size="small"
+                    icon="add"
+                    text={t("New token")}
+                    onClick={openTokenForm}
+                  />
+                </div>
+              </Show>
+              <AccessTokensPanel
+                tokens={accessTokens.tokens()}
+                spaces={tokenSpaces()}
+                defaultSpaceId={currentSpaceId()}
+                isLoading={accessTokens.isLoading()}
+                isCreating={accessTokens.isCreating()}
+                pendingTokenId={accessTokens.pendingTokenId()}
+                createdToken={accessTokens.createdToken()}
+                error={accessTokens.error()}
+                isFormOpen={isTokenFormOpen()}
+                onCloseForm={() => setIsTokenFormOpen(false)}
+                onCreate={accessTokens.create}
+                onDismissCreatedToken={accessTokens.dismissCreatedToken}
+                onRevoke={revokeToken}
+                onDelete={deleteToken}
+              />
+            </>
+          ),
 
+          integrations: () => (
+            <>
+              <Show when={integrationsError()}>
+                <div class="mb-2 rounded-md border border-red-200 bg-red-50 p-2.5 text-red-600 text-size-small">
+                  {integrationsError()}
+                </div>
+              </Show>
+
+              <Show
+                when={currentSpace()?.id}
+                fallback={
+                  <p class="py-8 text-center text-neutral-500 text-size-small">
+                    {t("Open a space to manage integrations.")}
+                  </p>
+                }
+              >
                 <Show
-                  when={currentSpace()?.id}
+                  when={integrationCards().length > 0}
                   fallback={
                     <p class="py-8 text-center text-neutral-500 text-size-small">
-                      {t("Open a space to manage integrations.")}
+                      {isLoadingIntegrations()
+                        ? t("Loading...")
+                        : t("Install an extension that provides an integration.")}
                     </p>
                   }
                 >
-                  <Show
-                    when={integrationCards().length > 0}
-                    fallback={
-                      <p class="py-8 text-center text-neutral-500 text-size-small">
-                        {isLoadingIntegrations()
-                          ? t("Loading...")
-                          : t("Install an extension that provides an integration.")}
-                      </p>
-                    }
-                  >
-                    <div class="divide-y divide-(--menu-surface-border)">
-                      <For each={integrationCards()}>
-                        {(card) => (
-                          <div class="py-3">
-                            <div class="flex items-center gap-3">
-                              <div
-                                class="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg font-semibold text-size-small text-white"
-                                style={{ "background-color": card.iconColor }}
-                                aria-hidden="true"
+                  <div class="divide-y divide-(--menu-surface-border)">
+                    <For each={integrationCards()}>
+                      {(card) => (
+                        <div class="py-3">
+                          <div class="flex items-center gap-3">
+                            <div
+                              class="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg font-semibold text-size-small text-white"
+                              style={{ "background-color": card.iconColor }}
+                              aria-hidden="true"
+                            >
+                              {card.initial}
+                            </div>
+                            <div class="min-w-0 flex-1">
+                              <p class="font-medium text-foreground text-size-small">
+                                {card.label}
+                              </p>
+                              <p
+                                class="truncate text-label"
+                                classList={{
+                                  "text-green-700": !!card.connection?.connected,
+                                  "text-amber-700":
+                                    !card.connection?.connected &&
+                                    card.connection?.configured === false,
+                                  "text-neutral-500":
+                                    !card.connection?.connected &&
+                                    card.connection?.configured !== false,
+                                }}
+                                title={card.description ?? undefined}
                               >
-                                {card.initial}
-                              </div>
-                              <div class="min-w-0 flex-1">
-                                <p class="font-medium text-foreground text-size-small">
-                                  {card.label}
-                                </p>
-                                <p
-                                  class="truncate text-label"
-                                  classList={{
-                                    "text-green-700": !!card.connection?.connected,
-                                    "text-amber-700":
-                                      !card.connection?.connected &&
-                                      card.connection?.configured === false,
-                                    "text-neutral-500":
-                                      !card.connection?.connected &&
-                                      card.connection?.configured !== false,
-                                  }}
-                                  title={card.description ?? undefined}
-                                >
-                                  {card.connection?.connected
-                                    ? `${t("Connected as")} ${card.connection.externalUsername || card.connection.externalAccountId}`
-                                    : card.connection?.configured === false
-                                      ? t("Not configured")
-                                      : card.description}
-                                </p>
-                              </div>
-                              <Show
-                                when={card.connection?.connected}
-                                fallback={
-                                  <button
-                                    type="button"
-                                    disabled={
-                                      connectingProvider() === card.provider ||
-                                      card.connection?.configured === false
-                                    }
-                                    onClick={() =>
-                                      void handleConnectIntegration(card.connection)
-                                    }
-                                    class="shrink-0 rounded-lg bg-blue-600 px-3 py-1 font-medium text-size-small text-white transition-colors hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-40"
-                                  >
-                                    {connectingProvider() === card.provider
-                                      ? t("Redirecting…")
-                                      : t("Connect")}
-                                  </button>
-                                }
-                              >
+                                {card.connection?.connected
+                                  ? `${t("Connected as")} ${card.connection.externalUsername || card.connection.externalAccountId}`
+                                  : card.connection?.configured === false
+                                    ? t("Not configured")
+                                    : card.description}
+                              </p>
+                            </div>
+                            <Show
+                              when={card.connection?.connected}
+                              fallback={
                                 <button
                                   type="button"
-                                  disabled={disconnectingProvider() === card.provider}
+                                  disabled={
+                                    connectingProvider() === card.provider ||
+                                    card.connection?.configured === false
+                                  }
                                   onClick={() =>
-                                    void handleDisconnectIntegration(card.provider)
+                                    void handleConnectIntegration(card.connection)
                                   }
-                                  class="shrink-0 rounded-lg px-3 py-1 font-medium text-red-600 text-size-small transition-colors hover:bg-red-50 disabled:opacity-50"
+                                  class="shrink-0 rounded-lg bg-blue-600 px-3 py-1 font-medium text-size-small text-white transition-colors hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-40"
                                 >
-                                  {disconnectingProvider() === card.provider
-                                    ? t("Disconnecting…")
-                                    : t("Disconnect")}
+                                  {connectingProvider() === card.provider
+                                    ? t("Redirecting…")
+                                    : t("Connect")}
                                 </button>
-                              </Show>
-                            </div>
-
-                            <Show
-                              when={
-                                card.connection?.connected &&
-                                card.connection?.aiModelsPath
                               }
                             >
-                              <label class="mt-3 flex items-center justify-between gap-3 pl-12 text-label text-neutral-600">
-                                {t("Model for agent chats")}
-                                <select
-                                  class="form-control w-auto min-w-0 max-w-[55%] py-1 text-size-small"
-                                  disabled={updatingModelProvider() === card.provider}
-                                  onChange={(event) =>
-                                    void handleSelectAIModel(
-                                      card.provider,
-                                      event.currentTarget.value || null,
-                                    )
-                                  }
-                                >
-                                  <option value="" selected={!card.connection?.aiModel}>
-                                    {t("Instance default")}
-                                  </option>
-                                  <For each={aiModels()[card.provider] ?? []}>
-                                    {(model) => (
-                                      <option
-                                        value={model}
-                                        selected={card.connection?.aiModel === model}
-                                      >
-                                        {model}
-                                      </option>
-                                    )}
-                                  </For>
-                                </select>
-                              </label>
-                            </Show>
-                            <Show
-                              when={
-                                card.connection?.connected && card.connection?.manageUrl
-                              }
-                            >
-                              <a
-                                href={card.connection?.manageUrl ?? undefined}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                class="mt-2 inline-block pl-12 text-blue-600 text-label hover:underline"
+                              <button
+                                type="button"
+                                disabled={disconnectingProvider() === card.provider}
+                                onClick={() =>
+                                  void handleDisconnectIntegration(card.provider)
+                                }
+                                class="shrink-0 rounded-lg px-3 py-1 font-medium text-red-600 text-size-small transition-colors hover:bg-red-50 disabled:opacity-50"
                               >
-                                {t("Manage usage")}
-                              </a>
-                            </Show>
-                            <Show
-                              when={
-                                !card.connection?.connected &&
-                                pastingProvider() === card.provider
-                              }
-                            >
-                              <form
-                                class="mt-3 flex flex-col gap-1.5 pl-12"
-                                onSubmit={(event) => {
-                                  event.preventDefault();
-                                  handleFinishPastedConnect(card.provider);
-                                }}
-                              >
-                                <label
-                                  class="text-label text-neutral-600"
-                                  for={`paste-${card.provider}`}
-                                >
-                                  {t("Paste the address you landed on after signing in")}
-                                </label>
-                                <input
-                                  id={`paste-${card.provider}`}
-                                  type="url"
-                                  required
-                                  value={pastedAddress()}
-                                  onInput={(event) =>
-                                    setPastedAddress(event.currentTarget.value)
-                                  }
-                                  class="form-control px-2 py-1 text-size-small"
-                                />
-                                <Button
-                                  type="submit"
-                                  variant="neutral"
-                                  size="small"
-                                  class="justify-center"
-                                  text={t("Finish connecting")}
-                                />
-                              </form>
+                                {disconnectingProvider() === card.provider
+                                  ? t("Disconnecting…")
+                                  : t("Disconnect")}
+                              </button>
                             </Show>
                           </div>
-                        )}
-                      </For>
-                    </div>
-                  </Show>
+
+                          <Show
+                            when={
+                              card.connection?.connected && card.connection?.aiModelsPath
+                            }
+                          >
+                            <label class="mt-3 flex items-center justify-between gap-3 pl-12 text-label text-neutral-600">
+                              {t("Model for agent chats")}
+                              <select
+                                class="form-control w-auto min-w-0 max-w-[55%] py-1 text-size-small"
+                                disabled={updatingModelProvider() === card.provider}
+                                onChange={(event) =>
+                                  void handleSelectAIModel(
+                                    card.provider,
+                                    event.currentTarget.value || null,
+                                  )
+                                }
+                              >
+                                <option value="" selected={!card.connection?.aiModel}>
+                                  {t("Instance default")}
+                                </option>
+                                <For each={aiModels()[card.provider] ?? []}>
+                                  {(model) => (
+                                    <option
+                                      value={model}
+                                      selected={card.connection?.aiModel === model}
+                                    >
+                                      {model}
+                                    </option>
+                                  )}
+                                </For>
+                              </select>
+                            </label>
+                          </Show>
+                          <Show
+                            when={
+                              card.connection?.connected && card.connection?.manageUrl
+                            }
+                          >
+                            <a
+                              href={card.connection?.manageUrl ?? undefined}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              class="mt-2 inline-block pl-12 text-blue-600 text-label hover:underline"
+                            >
+                              {t("Manage usage")}
+                            </a>
+                          </Show>
+                          <Show
+                            when={
+                              !card.connection?.connected &&
+                              pastingProvider() === card.provider
+                            }
+                          >
+                            <form
+                              class="mt-3 flex flex-col gap-1.5 pl-12"
+                              onSubmit={(event) => {
+                                event.preventDefault();
+                                handleFinishPastedConnect(card.provider);
+                              }}
+                            >
+                              <label
+                                class="text-label text-neutral-600"
+                                for={`paste-${card.provider}`}
+                              >
+                                {t("Paste the address you landed on after signing in")}
+                              </label>
+                              <input
+                                id={`paste-${card.provider}`}
+                                type="url"
+                                required
+                                value={pastedAddress()}
+                                onInput={(event) =>
+                                  setPastedAddress(event.currentTarget.value)
+                                }
+                                class="form-control px-2 py-1 text-size-small"
+                              />
+                              <Button
+                                type="submit"
+                                variant="neutral"
+                                size="small"
+                                class="justify-center"
+                                text={t("Finish connecting")}
+                              />
+                            </form>
+                          </Show>
+                        </div>
+                      )}
+                    </For>
+                  </div>
                 </Show>
-              </>
-            ),
-          } satisfies Record<PreferencesSection, () => JSX.Element>
-        )[props.section]()}
-      </div>
+              </Show>
+            </>
+          ),
+        } satisfies Record<PreferencesSection, () => JSX.Element>
+      )[props.section]()}
+    </div>
   );
 }

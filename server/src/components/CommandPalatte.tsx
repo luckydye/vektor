@@ -1,6 +1,5 @@
 import { createEffect, createSignal, For, on, Show } from "solid-js";
 import { Dynamic } from "solid-js/web";
-import { cn } from "#utils/cn.ts";
 import {
   focusInlineQuickSearch,
   PALETTE_ACTION_ID,
@@ -19,6 +18,7 @@ import {
   viewportLayerStyle,
 } from "#composeables/useVisualViewport.ts";
 import { Actions } from "#utils/actions.ts";
+import { cn } from "#utils/cn.ts";
 import { formatRelativeTime } from "#utils/dateFormat.ts";
 import { spacePath } from "#utils/utils.ts";
 import { Icon } from "./Icon.tsx";

@@ -30,25 +30,21 @@ afterEach(async () => {
       .where(inArray(spaceIndex.id, writtenSpaceRecords.splice(0)));
   }
   if (writtenUsers.length > 0) {
-    await services.authDb
-      .delete(user)
-      .where(inArray(user.id, writtenUsers.splice(0)));
+    await services.authDb.delete(user).where(inArray(user.id, writtenUsers.splice(0)));
   }
 });
 
 async function createUserInGroups(groups: string[]): Promise<string> {
   const id = `user_${crypto.randomUUID()}`;
   const now = new Date();
-  await services.authDb
-    .insert(user)
-    .values({
-      id,
-      name: id,
-      email: `${id}@example.com`,
-      groups: JSON.stringify(groups),
-      createdAt: now,
-      updatedAt: now,
-    });
+  await services.authDb.insert(user).values({
+    id,
+    name: id,
+    email: `${id}@example.com`,
+    groups: JSON.stringify(groups),
+    createdAt: now,
+    updatedAt: now,
+  });
   writtenUsers.push(id);
   return id;
 }
@@ -57,19 +53,17 @@ async function recordSpaceCreatedBy(createdBy: string): Promise<void> {
   const spaceId = `space_${crypto.randomUUID()}`;
   const recordId = `database_${crypto.randomUUID()}`;
   const now = new Date();
-  await services.authDb
-    .insert(spaceIndex)
-    .values({
-      id: recordId,
-      location: `memory:${spaceId}`,
-      status: "active",
-      spaceId,
-      name: spaceId,
-      slug: spaceId,
-      createdBy,
-      createdAt: now,
-      updatedAt: now,
-    });
+  await services.authDb.insert(spaceIndex).values({
+    id: recordId,
+    location: `memory:${spaceId}`,
+    status: "active",
+    spaceId,
+    name: spaceId,
+    slug: spaceId,
+    createdBy,
+    createdAt: now,
+    updatedAt: now,
+  });
   writtenSpaceRecords.push(recordId);
 }
 
@@ -115,7 +109,9 @@ describe("isInstanceAdmin", () => {
 
   it("never admits an access token principal", async () => {
     setAdmins("vektor-admins");
-    await expect(isInstanceAdmin(services.identity, `token_${crypto.randomUUID()}`)).resolves.toBe(false);
+    await expect(
+      isInstanceAdmin(services.identity, `token_${crypto.randomUUID()}`),
+    ).resolves.toBe(false);
   });
 
   it("admits the local user in no-auth mode", async () => {

@@ -1,11 +1,7 @@
 import { useNavigate, useParams, useSearchParams } from "@solidjs/router";
 import { createEffect, createMemo, createSignal, on, Show, untrack } from "solid-js";
 import { canEdit, channelOfBotPrincipal } from "#acl/permissions.ts";
-import {
-  api,
-  type AIChatMessage,
-  type ChatDocumentRef,
-} from "#api/client.ts";
+import { type AIChatMessage, api, type ChatDocumentRef } from "#api/client.ts";
 import { BotAvatar, type RoleProposals } from "#components/AIChatMessages.tsx";
 import { BotEditorDialog } from "#components/BotEditorDialog.tsx";
 import { ChatConversation } from "#components/ChatConversation.tsx";
@@ -19,6 +15,7 @@ import {
 } from "#components/DocumentPanel.tsx";
 import { FilePreviews } from "#components/FilePreviews.tsx";
 import { Icon } from "#components/Icon.tsx";
+import { useQueryClient } from "#composeables/query.ts";
 import {
   useBotActions,
   useBotChannels,
@@ -36,7 +33,6 @@ import { confirmDialog } from "#composeables/useDialogs.ts";
 import { useDockedWindows } from "#composeables/useDockedWindows.ts";
 import { useDraftPanels } from "#composeables/useDraftPanels.ts";
 import { useExtensionDrafts } from "#composeables/useExtensionDrafts.ts";
-import { useQueryClient } from "#composeables/query.ts";
 import { useIsMobile } from "#composeables/useIsMobile.ts";
 import { usePageTitle } from "#composeables/usePageTitle.ts";
 import { useReferenceUploads } from "#composeables/useReferenceUploads.ts";
@@ -254,18 +250,15 @@ export function BotChannelView() {
     ),
   );
   createEffect(
-    on(
-      ownDrafts,
-      (current, previous) => {
-        const running =
-          channel()?.running || thread()?.running || channelChat.isGenerating();
-        if (!running || !previous) return;
-        for (const { id, updatedAt } of current) {
-          const before = previous.find((draft) => draft.id === id);
-          if (before?.updatedAt !== updatedAt) openDraft(id);
-        }
-      },
-    ),
+    on(ownDrafts, (current, previous) => {
+      const running =
+        channel()?.running || thread()?.running || channelChat.isGenerating();
+      if (!running || !previous) return;
+      for (const { id, updatedAt } of current) {
+        const before = previous.find((draft) => draft.id === id);
+        if (before?.updatedAt !== updatedAt) openDraft(id);
+      }
+    }),
   );
 
   createEffect(

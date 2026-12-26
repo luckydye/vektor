@@ -1,6 +1,6 @@
 import { For, Show } from "solid-js";
-import { cn } from "#utils/cn.ts";
 import type { ChatSession } from "#api/client.ts";
+import { cn } from "#utils/cn.ts";
 import { BotAvatar } from "./AIChatMessages.tsx";
 import { Icon } from "./Icon.tsx";
 import { MenuLink } from "./MenuLink.tsx";

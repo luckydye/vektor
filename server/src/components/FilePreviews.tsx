@@ -8,12 +8,12 @@ import {
   onMount,
   Show,
 } from "solid-js";
-import { cn } from "#utils/cn.ts";
 import { useSpace } from "#composeables/useSpace.ts";
+import { useTranslation } from "#composeables/useTranslation.ts";
 import { withTransformParams } from "#files/transformUrl.ts";
+import { cn } from "#utils/cn.ts";
 import { formatFileSize } from "#utils/utils.ts";
 import { Icon } from "./Icon.tsx";
-import { useTranslation } from "#composeables/useTranslation.ts";
 
 export interface FilePreviewItem {
   id: string;

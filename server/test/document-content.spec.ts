@@ -3,9 +3,9 @@ import { prepareDocumentContent } from "#documents/content.ts";
 
 describe("document content preparation", () => {
   it("sanitizes HTML inputs", () => {
-    expect(
-      prepareDocumentContent('<p onclick="alert(1)">Safe</p>', "text/html"),
-    ).toBe("<p>Safe</p>");
+    expect(prepareDocumentContent('<p onclick="alert(1)">Safe</p>', "text/html")).toBe(
+      "<p>Safe</p>",
+    );
   });
 
   it("converts markdown inputs into stored HTML", () => {
@@ -14,8 +14,8 @@ describe("document content preparation", () => {
   });
 
   it("uses HTML as the fallback for unknown content types", () => {
-    expect(
-      prepareDocumentContent('<p onclick="alert(1)">Safe</p>', "text/plain"),
-    ).toBe("<p>Safe</p>");
+    expect(prepareDocumentContent('<p onclick="alert(1)">Safe</p>', "text/plain")).toBe(
+      "<p>Safe</p>",
+    );
   });
 });

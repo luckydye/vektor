@@ -1,7 +1,7 @@
 import { createSignal, type JSX, mergeProps, onMount, Show } from "solid-js";
 import { Portal } from "solid-js/web";
-import { Icon } from "./Icon.tsx";
 import { useTranslation } from "#composeables/useTranslation.ts";
+import { Icon } from "./Icon.tsx";
 
 interface Props {
   disabled?: boolean;

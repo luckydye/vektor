@@ -1,7 +1,6 @@
 import { createRoot } from "solid-js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-
 const spaces = [
   { id: "space_1", name: "First", slug: "first" },
   { id: "space_2", name: "Second", slug: "second" },

@@ -44,12 +44,12 @@ import {
 import { CodeBlockHighlight } from "./extensions/CodeBlockHighlight.ts";
 import { ColumnItem, ColumnLayout } from "./extensions/ColumnLayout.ts";
 import { CommentAnchor } from "./extensions/CommentAnchor.ts";
+import { CustomBlock } from "./extensions/CustomBlock.ts";
 import { DatePicker } from "./extensions/DatePicker.ts";
 import { DocumentMention } from "./extensions/DocumentMention.ts";
 import { ExtensionView } from "./extensions/ExtensionView.ts";
 import { FigmaEmbed } from "./extensions/FigmaEmbed.ts";
 import { FileAttachment } from "./extensions/FileAttachment.ts";
-import { CustomBlock } from "./extensions/CustomBlock.ts";
 import { ImageUpload } from "./extensions/ImageUpload.ts";
 import { MarkdownPaste } from "./extensions/MarkdownPaste.ts";
 import { Mentions } from "./extensions/Mentions.ts";

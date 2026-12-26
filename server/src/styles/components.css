@@ -314,7 +314,9 @@ details[open] .details-chevron {
   margin: 0;
   object-fit: cover;
   border-radius: 0;
-  transition: transform 160ms ease, filter 160ms ease;
+  transition:
+    transform 160ms ease,
+    filter 160ms ease;
 }
 .markdown-image-gallery-tile:hover img {
   filter: brightness(0.92);
