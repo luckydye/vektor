@@ -64,7 +64,7 @@ export function useSpaceStart() {
         title: botName,
         avatar: "",
         rolePrompt: "",
-        access: "editor",
+        visibility: "space",
       });
       await api.chatSessions.post(spaceId, botId, text, FIRST_MESSAGE_CONTEXT);
       navigate(`/bots/${botId}`);
