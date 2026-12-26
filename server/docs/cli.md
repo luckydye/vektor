@@ -11,7 +11,6 @@ src/cli/category.ts     category ls/create/edit/rm
 src/cli/space.ts        space register/attach/enable/token/migrate/purge/ls (direct auth database access)
 src/cli/upload.ts       upload
 src/cli/workflow.ts     workflow run/logs
-src/cli/acp.ts         ACP client (the node's `vektor` adapter)
 src/cli/node/run.ts     node (jobs and agent turns on a device)
 src/cli/mcp.ts          MCP stdio server
 src/cli/resolve.ts      stored config file, resolveConfig(), resolveHost()

@@ -38,8 +38,25 @@ type AgentSession = {
 
 const sessions = new Map<string, AgentSession>();
 const chats = new Map<string, string>();
+/** Chats with a task under way, from before their session is open, so that none opens two. */
+const prompting = new Set<string>();
 
 type ChatScope = { spaceId: string; chatId: string };
+
+type AgentRequestOptions = ChatScope & {
+  userId: string;
+  /** The owner of a private bot, whose own nodes it may use. */
+  privateTo: string | null;
+  environmentId?: string;
+  jobToken: string;
+  signal: AbortSignal;
+};
+
+type ChatAgent = {
+  runner: string;
+  agent: string;
+  prompt(text: string, turn: Turn): Promise<PromptResult>;
+};
 
 const chatKey = (scope: ChatScope) => `${scope.spaceId}\0${scope.chatId}`;
 
@@ -64,57 +81,29 @@ nodeRegistry.watchScreens((sessionId, runnerKey) => {
   session.turn?.onScreen(session.id);
 });
 
-async function open(
-  services: Pick<Services, "authDb" | "fetch" | "identity">,
-  request: {
-    spaceId: string;
-    userId: string;
-    jobToken: string;
-    runner?: string;
-    agent?: string;
-  },
-  chat: { key: string; environmentId?: string } | null,
-) {
-  const runners = await agentRunners(services, request);
-  const runner = request.runner
-    ? runners.find((r) => r.name === request.runner)
-    : runners.find(
-        (r) =>
-          hasRoom(r) && (!request.agent || r.description.agents.includes(request.agent)),
-      );
-  if (!runner) {
-    throw new Error(
-      request.runner
-        ? `No runner or node "${request.runner}" is available.`
-        : "No runner or node can run an agent for you. Start a node with `vektor node`.",
-    );
+/** Opens a session on the runner with the fewest, so that work spreads over the pool. */
+function open(runners: Runner[], request: AgentRequestOptions): AgentSession {
+  if (runners.length === 0) {
+    throw new Error("No runner or shared node of this space can run an agent.");
   }
-  const agent = request.agent ?? runner.description.agents[0];
-  if (!runner.description.agents.includes(agent)) {
-    throw new Error(
-      `"${runner.name}" has no "${agent}" agent; it offers ${runner.description.agents.join(", ")}.`,
-    );
-  }
-  if (!hasRoom(runner)) {
-    throw new Error(
-      `"${runner.name}" is running its maximum of ${runner.maxSessions} sessions.`,
-    );
-  }
+  const [runner] = runners.filter(hasRoom).sort((a, b) => openOn(a) - openOn(b));
+  if (!runner) throw new Error("Every runner is at its maximum of agent sessions.");
+  const key = chatKey(request);
   const session: AgentSession = {
     id: `as-${randomUUID()}`,
     spaceId: request.spaceId,
     userId: request.userId,
     runner,
-    agent,
+    agent: runner.description.agents[0],
     jobToken: request.jobToken,
     status: "idle",
     output: "",
     screen: false,
-    chat: chat?.key ?? null,
-    environmentId: chat?.environmentId ?? null,
+    chat: key,
+    environmentId: request.environmentId ?? null,
   };
   sessions.set(session.id, session);
-  if (chat) chats.set(chat.key, session.id);
+  chats.set(key, session.id);
   return session;
 }
 
@@ -136,11 +125,13 @@ async function prompt(
   jobs: JobEngine,
   session: AgentSession,
   text: string,
+  cancelled: AbortSignal,
 ): Promise<PromptResult> {
   session.status = "running";
   clearTimeout(session.idleTimer);
   const controller = new AbortController();
   session.cancelTurn = () => controller.abort();
+  const signal = AbortSignal.any([cancelled, controller.signal]);
   try {
     const result = await jobs.runRemote(
       {
@@ -174,13 +165,13 @@ async function prompt(
           publish: async (outputs) => outputs,
         },
       },
-      controller.signal,
+      signal,
     );
     const { stopReason, error } = result as Partial<PromptResult>;
     if (stopReason === "end_turn" || stopReason === "cancelled") return { stopReason };
     return { stopReason: "error", error: String(error ?? "The agent failed.") };
   } catch (error) {
-    if (controller.signal.aborted) return { stopReason: "cancelled" };
+    if (signal.aborted) return { stopReason: "cancelled" };
     return {
       stopReason: "error",
       error: error instanceof Error ? error.message : String(error),
@@ -225,41 +216,43 @@ function chatSession(scope: ChatScope) {
   return sessions.get(chats.get(chatKey(scope)) ?? "");
 }
 
-export async function promptChat(
-  services: Pick<Services, "authDb" | "fetch" | "identity" | "jobs">,
-  request: ChatScope & {
-    userId: string;
-    environmentId?: string;
-    runner: string;
-    agent: string;
-    jobToken: string;
-    text: string;
-    preamble: string;
-  } & Turn,
-): Promise<{ fresh: boolean; result: Promise<PromptResult> }> {
-  const existing = chatSession(request);
-  const session =
-    existing ??
-    (await open(services, request, {
-      key: chatKey(request),
-      environmentId: request.environmentId,
-    }));
-  if (session.status !== "idle")
-    throw new Error("A prompt is already running in this chat.");
-  session.turn = { onUpdate: request.onUpdate, onScreen: request.onScreen };
-  if (session.screen) request.onScreen(session.id);
-  const text =
-    existing || !request.preamble
-      ? request.text
-      : `${request.preamble}\n\n## New messages\n${request.text}`;
-  const result = prompt(services.jobs, session, text);
-  void result.then((ended) => endTurn(session, ended));
-  return { fresh: !existing, result };
-}
-
-export function cancelChat(scope: ChatScope) {
-  const session = chatSession(scope);
-  if (session?.status === "running") session.cancelTurn?.();
+/**
+ * Lends `work` the chat's runner agent, one caller at a time. Its session, and what it
+ * remembers, outlasts the turn.
+ */
+export async function withChatAgent<T>(
+  services: Pick<Services, "fetch" | "jobs">,
+  request: AgentRequestOptions,
+  work: (agent: ChatAgent) => Promise<T>,
+): Promise<T> {
+  const key = chatKey(request);
+  if (prompting.has(key)) {
+    throw new Error("The runner agent is still working on another task of this chat.");
+  }
+  prompting.add(key);
+  try {
+    const runners = await agentRunners(services.fetch, request);
+    request.signal.throwIfAborted();
+    const current = chatSession(request);
+    const usable = runners.some((runner) => runner.key === current?.runner.key);
+    // Its runner went offline, or is no longer one this chat may use.
+    if (current && !usable) settle(current, "cancelled", "The runner is gone.");
+    const session = current && usable ? current : open(runners, request);
+    return await work({
+      runner: session.runner.name,
+      agent: session.agent,
+      async prompt(text, turn) {
+        if (!isOpen(session)) throw new Error("The runner agent's session was closed.");
+        session.turn = turn;
+        if (session.screen) turn.onScreen(session.id);
+        const result = await prompt(services.jobs, session, text, request.signal);
+        endTurn(session, result);
+        return result;
+      },
+    });
+  } finally {
+    prompting.delete(key);
+  }
 }
 
 export function closeChat(scope: ChatScope) {

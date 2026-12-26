@@ -1345,7 +1345,7 @@ are the `agent.instructions` appended to the system prompt.
 
 In a bot's channel, the agent uses the accounts of the person it is answering, never those of others in the channel. When a task needs an integration they have not connected, the chat shows them a **Connect** button. It opens `/api/v1/spaces/:spaceId/integrations/:provider/start` in a new tab, which asks for a Vektor sign-in if there is none and goes on to the provider. Back in the chat, a message that the account is connected is sent in their name, and the bot continues.
 
-If several people wrote before the bot answered, or a bot, an event or a schedule did, no personal accounts are used in that turn. Private chats get the address as a link instead of the button. Bots on a runner and the Discord bot use nobody's accounts.
+If several people wrote before the bot answered, or a bot, an event or a schedule did, no personal accounts are used in that turn. Private chats get the address as a link instead of the button. A bot's runner agent and the Discord bot use nobody's accounts.
 
 Integrations with a `redirectUri` are connected under Settings → Integrations only.
 

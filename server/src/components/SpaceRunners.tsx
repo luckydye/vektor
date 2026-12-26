@@ -63,8 +63,8 @@ export function SpaceRunners(props: Props) {
                     Node · {node.os} · {node.workdir}
                   </p>
                   <p class="truncate text-ink-subtle text-ui-sm">
-                    {node.shared ? "jobs for the whole space" : "jobs"} · agents:{" "}
-                    {node.adapters.join(", ")} · up to {node.maxSessions} sessions
+                    {node.shared ? "shared with the whole space" : "only for you"} · agents:{" "}
+                    {node.adapters.join(", ") || "none"} · up to {node.maxSessions} sessions
                   </p>
                 </div>
               </li>

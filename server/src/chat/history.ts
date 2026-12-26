@@ -42,21 +42,9 @@ type RoundContext = {
   jobToken: string;
   bot: { name: string; rolePrompt: string | null } | null;
   root: StoredChatMessage | null;
-  machine: RunnerTarget | null;
+  /** Where a runner agent can work for this chat. */
+  runners: RunnerTarget[];
 };
-
-async function machineOf(
-  services: Pick<Services, "authDb" | "fetch" | "identity">,
-  spaceId: string,
-  userId: string,
-  name: string,
-): Promise<RunnerTarget> {
-  const runner = (await agentRunners(services, { spaceId, userId })).find(
-    (candidate) => candidate.name === name,
-  );
-  if (!runner) throw new Error(`No node or runner "${name}" is available.`);
-  return runnerTarget(runner);
-}
 
 export async function roundContext(
   services: Pick<Services, "authDb" | "fetch" | "identity">,
@@ -76,7 +64,7 @@ export async function roundContext(
           seq: session.threadRootSeq,
         });
 
-  let context: Omit<RoundContext, "machine">;
+  let context: Omit<RoundContext, "runners">;
   if (session.visibility === "private") {
     if (!jobToken) throw new Error("A private round needs its poster's job token");
     const isCanvasComment = channel.title === CANVAS_COMMENT_SESSION_TITLE;
@@ -115,12 +103,13 @@ export async function roundContext(
       root,
     };
   }
-  return {
-    ...context,
-    machine: session.node
-      ? await machineOf(services, spaceId, context.ownerId, session.node)
-      : null,
-  };
+  const runners = context.bot
+    ? await agentRunners(services.fetch, {
+        spaceId,
+        privateTo: session.visibility === "private" ? context.ownerId : null,
+      })
+    : [];
+  return { ...context, runners: runners.map(runnerTarget) };
 }
 
 export async function authorNames(
@@ -156,12 +145,25 @@ function authorName(row: StoredChatMessage, names: Map<string, string>): string 
   return name;
 }
 
+/** A runner agent's tool use, which a thread shows but the bot did not do itself. */
+export function isAgentStep({ role, metadata }: StoredChatMessage): boolean {
+  return !!metadata.agent && (role === "tool" || !!metadata.tool_calls);
+}
+
 export function toModelMessage(
   row: StoredChatMessage,
   names: Map<string, string>,
   facts: boolean,
 ): ChatMessage {
-  const { tool_calls, tool_call_id, thinking, images, imageAttachments } = row.metadata;
+  const { agent, tool_calls, tool_call_id, thinking, images, imageAttachments } =
+    row.metadata;
+  if (agent) {
+    const what =
+      row.role === "user"
+        ? `You gave your runner agent "${agent}" this task`
+        : `Your runner agent "${agent}" said`;
+    return { role: "user", content: `(${what}:)\n${row.content}` };
+  }
   let content = row.content;
   if (row.authorId) {
     const name = authorName(row, names);
@@ -189,12 +191,14 @@ export function toModelMessage(
   };
 }
 
-export function rowLine(row: StoredChatMessage, names: Map<string, string>): string {
+function rowLine(row: StoredChatMessage, names: Map<string, string>): string {
   if (row.authorId) return `${authorName(row, names)}: ${row.content}`;
   if (row.role === "tool") {
     return `[${row.metadata.toolName ?? "tool"} result]: ${row.content.slice(0, 500)}`;
   }
-  return `Assistant: ${row.content}`;
+  const { agent } = row.metadata;
+  if (agent && row.role === "user") return `Task for ${agent}: ${row.content}`;
+  return `${agent ?? "Assistant"}: ${row.content}`;
 }
 
 async function formatExtensionUiComponents(spaceId: string): Promise<string> {
@@ -244,14 +248,10 @@ export async function sessionSections(
         'Messages from "<name> (bot)" come from another bot: use list_bots to find its channel, and ' +
         "send_bot_message to answer it; never loop back and forth without a person. " +
         "When a task needs a separate specialist, spawn_bot gives you a temporary bot with its own channel " +
-        "and environment. It runs where you run unless you give it another `node` from `list_nodes`, " +
-        "which lists each machine's agents and other capabilities. " +
+        "and environment. " +
         "Give it a complete role and task, and archive_bot the ones you no longer need " +
         "(remove_bot deletes one for good).\n" +
-        (session.node
-          ? ""
-          : "You run on the Vektor server, not on one of the space's machines; `list_nodes` shows the " +
-            "machines your owner can lend you.\n") +
+        "You run on the Vektor server, not on one of the space's machines.\n" +
         "Your role below is written by the people who run you. When someone lastingly contradicts or refines it — " +
         "a changed opinion, a new audience, a different tone — call `propose_role_update` with the complete " +
         "revised text rather than silently drifting from it; an editor applies it. In the conversation itself, " +
@@ -261,21 +261,17 @@ export async function sessionSections(
         '`<Card title subtitle>`, `<Stack gap>`, `<Row gap>`, `<Grid cols gap>`, `<Divider />`, `<Stat label value note />`, `<Text muted bold size="sm|lg">`, `<Badge tone="neutral|info|success|warning|error">`, `<Progress value max label tone />`, `<Sparkline data={[...]} tone />`, `<Image src alt />`, `<Gallery>` (with `<Image>` children), `<List>`, `<Item title subtitle trailing />`.\n' +
         extUiPrompt +
         "\n" +
-        (session.node && !context.channel.managedBy && session.nodeAgent !== "vektor"
-          ? "To send a screenshot or any file from this machine, upload it with `upload_artifact` first and put its returned url in your reply.\n\n"
-          : "") +
         (context.bot.rolePrompt?.trim() || "You are a general assistant."),
     );
   }
-  if (context.machine) {
-    const machine = context.machine;
+  if (context.runners.length) {
+    const machines = context.runners.map(
+      (target) => `- "${target.name}": ${targetFacts(target).join(" · ")}`,
+    );
     sections.push(
-      `## Machine\nYou run as "${session.nodeAgent ?? "an agent"}" on the ${machine.kind} "${machine.name}": ` +
-        `${targetFacts(machine).join(" · ")}.` +
-        (context.bot
-          ? " `list_nodes` compares the machines your owner has. This bot stays here; spawn_bot runs a " +
-            "new bot here too unless you pass another node."
-          : ""),
+      `## Runner agents\n\`run_runner_agent\` hands a task to an agent on one of these machines, picked for you:\n${machines.join("\n")}\n` +
+        "For a screenshot or any file from there, tell the agent to upload the file with `upload_artifact` " +
+        "and answer with the returned url, then put that url in your reply.",
     );
   }
   const memory: string[] = [];
@@ -340,51 +336,6 @@ export async function hydrateMessageImages(
       };
     }),
   );
-}
-
-export function rowsFromEvents(events: AgentEvent[]): NewChatMessage[] {
-  const results = new Map(
-    events.flatMap((event) =>
-      event.type === "tool_result" ? [[event.toolCallId, event] as const] : [],
-    ),
-  );
-  const rows: NewChatMessage[] = [];
-  let text = "";
-  const flush = () => {
-    if (text.trim()) rows.push({ role: "assistant", content: text });
-    text = "";
-  };
-  for (const event of events) {
-    if (event.type === "text") text += event.text;
-    if (event.type !== "tool_call") continue;
-    const result = results.get(event.toolCallId);
-    if (!result) continue;
-    flush();
-    rows.push({
-      role: "assistant",
-      content: "",
-      metadata: {
-        tool_calls: [
-          {
-            id: event.toolCallId,
-            type: "function",
-            function: { name: event.toolName, arguments: event.toolArguments },
-          },
-        ],
-      },
-    });
-    rows.push({
-      role: "tool",
-      content: result.content,
-      metadata: {
-        tool_call_id: event.toolCallId,
-        toolName: event.toolName,
-        ...(result.isError ? { isError: true } : {}),
-      },
-    });
-  }
-  flush();
-  return rows;
 }
 
 export function rowsFromMessages(

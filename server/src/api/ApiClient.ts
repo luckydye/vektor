@@ -46,7 +46,7 @@ import {
   type YjsPersistedPayload,
   type YjsRoomGenerationPayload,
 } from "#realtime/protocol.ts";
-import type { RunnerDescription, RunnerTarget } from "#runners/contract.ts";
+import type { RunnerDescription } from "#runners/contract.ts";
 import type { NodeSummary } from "#runners/nodes/protocol.ts";
 import type { SeriesPoint } from "#series/format.ts";
 import type { SeriesPredicate } from "#series/predicates.ts";
@@ -656,7 +656,12 @@ export interface AIChatMessage {
     | "screen"
     | "proposal"
     | "approval"
-    | "connect";
+    | "connect"
+    | "thread";
+  /** The thread in which a runner agent works on a task of the bot. */
+  threadId?: string;
+  /** The runner agent that wrote this, or on a user message, that got it as a task. */
+  agent?: string;
   /** Whose account the bot asked to be connected. */
   connect?: { provider: string; label: string; userId: string };
   approval?: {
@@ -709,8 +714,6 @@ export interface ChatSession {
   access: "viewer" | "editor";
   rolePrompt: string | null;
   avatar: string | null;
-  node: string | null;
-  nodeAgent: string | null;
   managedBy: string | null;
   archived: boolean;
   createdBy: string;
@@ -721,7 +724,6 @@ export interface ChatSession {
   running: boolean;
   queued?: string[];
   threadCount?: number;
-  nodeOnline?: boolean;
   messageCount?: number;
   unreadCount?: number;
   lastMessageSeq?: number | null;
@@ -750,6 +752,7 @@ export interface ChatMessageRow {
     fromBot?: string;
     quiet?: boolean;
     roleApplied?: { callId: string };
+    agent?: string;
   };
   createdAt: number;
 }
@@ -761,8 +764,6 @@ type NewChatSession =
       avatar?: string;
       rolePrompt?: string;
       access?: "viewer" | "editor";
-      node?: string | null;
-      nodeAgent?: string | null;
     }
   | {
       visibility?: "space" | "private";
@@ -3152,20 +3153,12 @@ export class ApiClient {
       );
     },
 
-    available: async (spaceId: string, kind: "jobs" | "agents"): Promise<string[]> => {
+    available: async (spaceId: string): Promise<string[]> => {
       const { runners } = await this.apiGet<{ runners: string[] }>(
         this.baseUrl,
-        `/api/v1/spaces/${encodeURIComponent(spaceId)}/available-runners?for=${kind}`,
+        `/api/v1/spaces/${encodeURIComponent(spaceId)}/available-runners?for=jobs`,
       );
       return runners;
-    },
-
-    agentTargets: async (spaceId: string): Promise<RunnerTarget[]> => {
-      const { targets } = await this.apiGet<{ targets: RunnerTarget[] }>(
-        this.baseUrl,
-        `/api/v1/spaces/${encodeURIComponent(spaceId)}/available-runners?for=agents`,
-      );
-      return targets;
     },
 
     describe: async (spaceId: string, runnerId: string): Promise<RunnerSummary> => {

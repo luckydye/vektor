@@ -25,6 +25,37 @@ type JobRequest = {
   host: { url: string; token: string };
 };
 
+type OllamaRequest = {
+  messages: Array<{ role: string; content: string }>;
+  tools?: unknown[];
+};
+
+/** Hands each message's text to the runner agent, then answers with what came back. */
+const model = Bun.serve({
+  port: 0,
+  hostname: "127.0.0.1",
+  async fetch(request) {
+    const { messages, tools } = (await request.json()) as OllamaRequest;
+    const last = messages.at(-1);
+    const posted = messages.findLast(
+      ({ role, content }) => role === "user" && !content.startsWith("Context for this"),
+    );
+    const task = posted?.content.split("\n")[0].split(": ").at(-1);
+    const message = !tools?.length
+      ? { content: "ok" }
+      : last?.role === "tool"
+        ? { content: `It said: ${last.content}` }
+        : {
+            content: "",
+            tool_calls: [{ function: { name: "run_runner_agent", arguments: { task } } }],
+          };
+    return new Response(
+      `${JSON.stringify({ message: { role: "assistant", ...message }, done: true })}\n`,
+      { headers: { "Content-Type": "application/x-ndjson" } },
+    );
+  },
+});
+
 let server: TestServerProcess;
 let node: TestServerProcess;
 let runner: ReturnType<typeof Bun.serve>;
@@ -127,6 +158,9 @@ beforeAll(async () => {
     VEKTOR_JOB_FETCH_ALLOW_PRIVATE: "1",
     VEKTOR_SITE_URL: BASE_URL,
     AUTH_SECRET: "job-runners-test-secret",
+    VEKTOR_AI_PROVIDER: "ollama",
+    VEKTOR_AI_MODEL: "fake",
+    VEKTOR_AI_BASE_URL: `http://127.0.0.1:${model.port}`,
   });
   await waitForServer(BASE_URL);
 
@@ -200,6 +234,7 @@ beforeAll(async () => {
 afterAll(() => {
   node?.kill();
   void runner?.stop(true);
+  void model.stop(true);
   server?.kill();
   rmSync(nodeHome, { recursive: true, force: true });
 });
@@ -283,10 +318,10 @@ describe("runners", () => {
   });
 });
 
-describe("chatting with an ACP agent on a node", () => {
+describe("a bot with an ACP agent on a node", () => {
   const client = acpHttpClient(`${BASE_URL}/api/v1/chat/acp`, { Origin: BASE_URL });
 
-  async function ask(sessionId: string, text: string, onText = (_text: string) => {}) {
+  async function ask(sessionId: string, text: string, onToolCall = () => {}) {
     const stream = await client.stream("session/prompt", {
       spaceId,
       sessionId,
@@ -298,32 +333,55 @@ describe("chatting with an ACP agent on a node", () => {
       onUpdate(update) {
         const event = readUpdate(update);
         events.push(event);
-        if (event?.type === "text") onText(event.text);
+        if (event?.type === "tool_call") onToolCall();
       },
     });
     return { ended, events };
   }
 
-  it("streams its answers and stops it when asked", async () => {
+  it("answers itself, hands the agent tasks and stops it when asked", async () => {
     const { sessionId } = await client.call<{ sessionId: string }>("session/new", {
       spaceId,
-      title: "On a node",
-      node: "test-node",
-      nodeAgent: "fake",
+      title: "With a node",
     });
+    const result = (content: string, isError: boolean) =>
+      expect.objectContaining({
+        type: "tool_result",
+        toolName: "run_runner_agent",
+        content,
+        isError,
+      });
     expect(await ask(sessionId, "hello")).toEqual({
       ended: "end_turn",
       events: expect.arrayContaining([
-        { type: "thinking", text: "hm" },
-        { type: "text", text: "echo hello" },
+        result("echo hello", false),
+        { type: "text", text: "It said: echo hello" },
       ]),
     });
-    const stopped = await ask(sessionId, "wait", (text) => {
-      if (text === "waiting") {
-        void client.call("session/cancel", { spaceId, sessionId });
-      }
+    const threads = async () =>
+      (
+        await apiJson<{ sessions: Array<{ id: string; title: string }> }>(
+          `/api/v1/spaces/${spaceId}/chat/sessions?parent=${sessionId}`,
+        )
+      ).sessions;
+    const [thread] = await threads();
+    expect(thread.title).toBe("fake on test-node");
+    const { messages } = await apiJson<{ messages: unknown[] }>(
+      `/api/v1/spaces/${spaceId}/chat/sessions/${thread.id}/messages`,
+    );
+    expect(messages).toMatchObject([
+      { role: "user", content: "hello", metadata: { agent: "fake" } },
+      { role: "assistant", content: "echo hello", metadata: { agent: "fake" } },
+    ]);
+    const stopped = await ask(sessionId, "wait", () => {
+      void client.call("session/cancel", { spaceId, sessionId });
     });
     expect(stopped.ended).toBe("cancelled");
-    await expect(ask(sessionId, "refuse")).rejects.toThrow("refused the task");
+    expect(await ask(sessionId, "refuse")).toEqual({
+      ended: "end_turn",
+      events: expect.arrayContaining([
+        result(expect.stringContaining("refused the task"), true),
+      ]),
+    });
   });
 });

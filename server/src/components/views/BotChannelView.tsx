@@ -5,7 +5,6 @@ import {
   api,
   type AIChatMessage,
   type ChatDocumentRef,
-  type ChatSession,
 } from "#api/client.ts";
 import { BotAvatar, type RoleProposals } from "#components/AIChatMessages.tsx";
 import { BotEditorDialog } from "#components/BotEditorDialog.tsx";
@@ -21,7 +20,6 @@ import {
 import { FilePreviews } from "#components/FilePreviews.tsx";
 import { Icon } from "#components/Icon.tsx";
 import {
-  useAgentRunnerTargets,
   useBotActions,
   useBotChannels,
   useChatPeople,
@@ -44,12 +42,6 @@ import { usePageTitle } from "#composeables/usePageTitle.ts";
 import { useReferenceUploads } from "#composeables/useReferenceUploads.ts";
 import { useSpace } from "#composeables/useSpace.ts";
 import { useVisualViewport } from "#composeables/useVisualViewport.ts";
-
-function runsOn(channel: ChatSession): string {
-  if (!channel.node) return "Runs on Vektor";
-  const state = channel.nodeOnline === false ? " · offline" : "";
-  return `Runs ${channel.nodeAgent} on ${channel.node}${state}`;
-}
 
 const THREAD_PANEL = "bot-thread";
 const THREAD_PANEL_DEFAULTS = { side: "right", width: 400 } as const;
@@ -199,7 +191,6 @@ export function BotChannelView() {
       { defer: true },
     ),
   );
-  const targets = useAgentRunnerTargets(showEditor);
 
   usePageTitle(() => channel()?.title);
 
@@ -295,11 +286,13 @@ export function BotChannelView() {
     }),
   );
 
+  const showThread = (threadId: string) => setSearchParams({ thread: threadId });
+
   async function openThread(seq: number) {
     const current = channel();
     if (!current) return;
     const id = threads().get(seq)?.id ?? (await actions.openThread(current.id, seq));
-    setSearchParams({ thread: id });
+    showThread(id);
   }
 
   async function archiveBot() {
@@ -393,27 +386,8 @@ export function BotChannelView() {
                         </span>
                       </Show>
                     </div>
-                    <div
-                      class="hidden truncate text-size-extra-small max-md:block"
-                      classList={{
-                        "text-neutral-500": current().nodeOnline !== false,
-                        "text-red-600": current().nodeOnline === false,
-                      }}
-                    >
-                      {runsOn(current())}
-                    </div>
                   </div>
-                  <span class="h-5 w-px shrink-0 bg-neutral-200 max-md:hidden" />
-                  <span
-                    class="min-w-0 flex-1 truncate text-size-small max-md:hidden"
-                    classList={{
-                      "text-neutral-500": current().nodeOnline !== false,
-                      "text-red-600": current().nodeOnline === false,
-                    }}
-                    title={current().rolePrompt ?? undefined}
-                  >
-                    {runsOn(current())}
-                  </span>
+                  <span class="flex-1 max-md:hidden" />
                   <button
                     type="button"
                     aria-label="Chat images"
@@ -520,6 +494,7 @@ export function BotChannelView() {
                       authorOf={people.authorOf}
                       threadOf={(seq) => threads().get(seq)}
                       onOpenThread={(seq) => void openThread(seq)}
+                      onOpenAgentThread={showThread}
                       onOpenDocument={openDocument}
                       roleProposals={roleProposals(channelId)}
                       onDecideApproval={decideApproval(channelId)}
@@ -563,6 +538,10 @@ export function BotChannelView() {
                             }
                             bot={bot()}
                             authorOf={people.authorOf}
+                            threadOf={(seq) => threads().get(seq)}
+                            onOpenThread={(seq) => void openThread(seq)}
+                            existingThreadsOnly
+                            onOpenAgentThread={showThread}
                             onOpenDocument={openDocument}
                             roleProposals={roleProposals(threadId)}
                             onDecideApproval={decideApproval(threadId)}
@@ -654,7 +633,6 @@ export function BotChannelView() {
                 show={showEditor()}
                 onUpdateShow={setShowEditor}
                 bot={current()}
-                targets={targets() ?? []}
                 onSave={(draft) => actions.update(current().id, draft)}
               />
             </>

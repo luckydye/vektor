@@ -9,6 +9,7 @@ import {
 import type { AgentSpace } from "#agent/toolkit/config.ts";
 import type { ConnectOffer } from "#agent/tools/connectIntegration.ts";
 import type { ScreenContext } from "#agent/tools/readScreen.ts";
+import type { RunnerAgent } from "#agent/tools/runRunnerAgent.ts";
 import { reserveAITokens } from "#ai/usage.ts";
 import {
   type ApprovalDecision,
@@ -34,6 +35,7 @@ import type {
 export type AgentEvent =
   | AgentTurnEvent
   | ScreenEvent
+  | ThreadEvent
   | ApprovalRequest
   | ApprovalDecision;
 
@@ -43,6 +45,9 @@ export type ScreenEvent = {
   runner: string;
   task: string;
 };
+
+/** The bot handed a task to its runner agent, whose work shows in this thread. */
+export type ThreadEvent = { type: "thread"; sessionId: string; title: string };
 
 export async function runAgentInWorker(
   services: Services,
@@ -70,12 +75,14 @@ export async function runAgentInWorker(
     screen?: ScreenContext;
     voiceTurn?: boolean;
     voiceContext?: string;
+    /** Set where a runner has an agent that the bot can hand tasks to. */
+    runnerAgent?: RunnerAgent;
     signal?: AbortSignal;
     onEvent?: (event: AgentEvent) => void | Promise<void>;
     onStep?: (step: AgentStep) => void;
   },
 ): Promise<AgentTurnResult> {
-  const { signal, onEvent, onStep, provider, ...request } = options;
+  const { signal, onEvent, onStep, provider, runnerAgent, ...request } = options;
   const caller = {
     spaceId: options.spaceId,
     userId: options.userId ?? null,
@@ -105,6 +112,7 @@ export async function runAgentInWorker(
         signal,
         chatId: options.chatId,
         caller,
+        runnerAgent,
       });
       const message: AgentWorkerRequest = {
         type: "run",
@@ -115,6 +123,7 @@ export async function runAgentInWorker(
           mcp,
           spaceSystemPrompt,
           provider: toWorkerProvider(provider),
+          hasRunnerAgent: !!runnerAgent,
         },
       };
       target.postMessage(message);
@@ -137,6 +146,7 @@ type PendingTurn = {
   signal?: AbortSignal;
   chatId: string;
   caller: { spaceId: string; userId: string | null; connected: string[] };
+  runnerAgent?: RunnerAgent;
 };
 
 const workers = new WeakMap<Services, Worker>();
@@ -270,6 +280,12 @@ async function callHost(host: AgentHost, call: AgentHostCall): Promise<unknown> 
         (event) => void onEvent?.(event),
       );
       return describeDecision(decision);
+    }
+    case "runRunnerAgent": {
+      const [turnId, task] = call.args;
+      const { runnerAgent } = runningTurn(turnId);
+      if (!runnerAgent) throw new Error(`Turn ${turnId} has no runner agent`);
+      return runnerAgent(task);
     }
     case "integrationAccessToken": {
       const provider = turns.get(call.args[0])?.provider;

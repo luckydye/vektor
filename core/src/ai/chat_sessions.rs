@@ -47,6 +47,7 @@ pub struct StoredChatSession {
     pub created_at: i64,
     pub updated_at: i64,
     pub source: ChatSessionSource,
+    /// Deprecated, like `node_agent`: a chat's runner is picked for each session of its agent.
     pub node: Option<String>,
     pub visibility: ChatVisibility,
     pub access: ChatAccess,

@@ -292,8 +292,6 @@ export async function replyToCanvasComment(options: {
         access: "editor",
         rolePrompt: null,
         avatar: null,
-        node: null,
-        nodeAgent: null,
         managedBy: null,
         parentSessionId: null,
         threadRootSeq: null,

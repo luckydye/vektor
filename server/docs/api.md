@@ -313,7 +313,7 @@ A session is one of:
 - a **bot channel** (`visibility: "space"`, no parent): one persistent bot with a name
   (`title`), avatar and role, shared by the whole space. Its turns run as the bot, its
   own ACL principal (`bot:<sessionId>`) granted `access` on the space, with the
-  owner's (creator's) AI provider and nodes. A bot whose owner is no longer an editor
+  owner's (creator's) AI provider. A bot whose owner is no longer an editor
   of the space answers with an error.
 - a **thread** (`visibility: "space"`, `parentSessionId`): replies to one message of a
   channel, run by the channel's bot.
@@ -327,13 +327,12 @@ A session is one of:
 - **Body**: `{ jsonrpc: "2.0", id?, method, params }`. Every method takes `spaceId`
   (string, required). Supported `method`s:
   - `session/new` — params: `visibility?` (`"private"` (default) or `"space"`),
-    `title` (non-empty string; derived from the root message for a thread), `node?` and
-    `nodeAgent?` (a node or runner the caller may run agents on, and the agent on it,
-    pinned for good), and for a channel `rolePrompt?`, `avatar?`, `access?` (`"viewer"`
-    or `"editor"` (default), the role needed to post; always `"editor"` on a node).
+    `title` (non-empty string; derived from the root message for a thread), and for a
+    channel `rolePrompt?`, `avatar?`, `access?` (`"viewer"` or `"editor"` (default), the
+    role needed to post).
     Creating a channel needs `editor`. A thread takes `parentSessionId` and
     `threadRootSeq` (a visible message of that channel), needs posting rights there,
-    copies its node, and is returned as is when the message already has one. `source`
+    and is returned as is when the message already has one. `source`
     is `"job"` under a job token, else `"chat"`.
   - `session/prompt` — params: `sessionId` (string, required), `documentId?` (string),
     `additionalContext?` (string), `timeZone?` (IANA name), `prompt` (non-empty array
@@ -342,7 +341,9 @@ A session is one of:
     `attachments?` (array of `{ key, name, type, size }` for non-image files). Appends
     the message and streams the round that answers it. A round answers every message
     posted before it started; messages posted while one runs wait for the next round.
-    Rounds survive client disconnects.
+    Rounds survive client disconnects. When the bot hands its runner agent a task, the
+    stream carries a `vektor/thread` notification `{ sessionId, title }`: a thread on the
+    message being answered, whose rows with `metadata.agent` are that agent's work.
   - `session/load` — params: `sessionId`. Attaches to the session's latest round, running
     or finished in the last five minutes (`404` if there is none).
   - `session/cancel` — params: `sessionId`. Stops the running round; every message it
@@ -2042,8 +2043,6 @@ curl -sS -b "$COOKIE" "$VEKTOR/spaces/$SPACE/chat/sessions"
       "access": "editor",
       "rolePrompt": "You prepare release notes from the changelog documents.",
       "avatar": "🚀",
-      "node": null,
-      "nodeAgent": null,
       "createdBy": "user_1",
       "parentSessionId": null,
       "threadRootSeq": null,
@@ -2064,7 +2063,7 @@ curl -sS -b "$COOKIE" "$VEKTOR/spaces/$SPACE/chat/sessions"
 ### `PATCH /spaces/:spaceId/chat/sessions/:sessionId`
 
 - **Body**: any of `title`, `avatar`, `rolePrompt` (null clears it), `access`
-  (`"viewer"` or `"editor"`; a bot on a node stays `"editor"`).
+  (`"viewer"` or `"editor"`).
 - **Returns**: `200 { success: true }`. `400` for a thread or a private session.
 
 ### `DELETE /spaces/:spaceId/chat/sessions/:sessionId`

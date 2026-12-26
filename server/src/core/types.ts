@@ -438,8 +438,6 @@ export interface NewChatSession {
   access: ChatAccess;
   rolePrompt: string | null;
   avatar: string | null;
-  node: string | null;
-  nodeAgent: string | null;
   managedBy: string | null;
   parentSessionId: string | null;
   threadRootSeq: number | null;
@@ -504,6 +502,8 @@ interface ChatMessageMetadata {
   roleApplied?: { callId: string };
   interrupted?: true;
   restart?: true;
+  /** The runner agent that wrote this row, or on a user row, that got it as a task. */
+  agent?: string;
 }
 
 export interface StoredChatMessage {
