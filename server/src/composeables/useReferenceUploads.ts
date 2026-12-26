@@ -54,7 +54,7 @@ export function useReferenceUploads(
     },
   });
 
-  const files = createMemo(() => query.data ?? []);
+  const files = createMemo(() => query.data() ?? []);
   const images = createMemo(() =>
     files().filter(isImageUploadFile).map(toFilePreviewItem),
   );
@@ -62,7 +62,7 @@ export function useReferenceUploads(
   return {
     files,
     images,
-    isLoading: () => query.isLoading,
+    isLoading: query.isLoading,
     refetch: query.refetch,
   };
 }
