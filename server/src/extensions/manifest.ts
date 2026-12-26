@@ -240,7 +240,9 @@ function validateParams(
 
 function validateOptionalStrings(
   integration: ExtensionIntegration,
-  fields: Array<"userInfoUrl" | "clientId" | "redirectUri" | "manageUrl">,
+  fields: Array<
+    "userInfoUrl" | "defaultInstanceUrl" | "clientId" | "redirectUri" | "manageUrl"
+  >,
 ): void {
   for (const field of fields) {
     const value = integration[field];

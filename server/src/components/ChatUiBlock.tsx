@@ -387,7 +387,7 @@ function renderNode(
 
 function safeSpaceId(): string | undefined {
   try {
-    return useSpace().currentSpaceId();
+    return useSpace().currentSpaceId() ?? undefined;
   } catch {
     return undefined;
   }

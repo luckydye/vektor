@@ -179,6 +179,7 @@ function inlineMarkdown(text, docRefs = "chip", files = null, editor = false) {
   out = out.replace(/\*\*([^*\n]+)\*\*/g, "<strong>$1</strong>");
   out = out.replace(/(^|[^*])\*([^*\n]+)\*/g, "$1<em>$2</em>");
   out = out.replace(
+    // biome-ignore lint/suspicious/noControlCharactersInRegex: NUL marks the code spans taken out above
     /\u0000(\d+)\u0000/g,
     (_, index) => `<code>${codeSpans[Number(index)]}</code>`,
   );

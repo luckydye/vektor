@@ -107,7 +107,10 @@ describe("OpenAPI document", () => {
     const components = document.components as Record<string, Record<string, unknown>>;
     const refs = new Set<string>();
     const walk = (value: unknown): void => {
-      if (Array.isArray(value)) return value.forEach(walk);
+      if (Array.isArray(value)) {
+        value.forEach(walk);
+        return;
+      }
       if (!value || typeof value !== "object") return;
       for (const [key, child] of Object.entries(value)) {
         if (key === "$ref" && typeof child === "string") refs.add(child);

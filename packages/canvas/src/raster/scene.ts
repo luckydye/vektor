@@ -410,7 +410,7 @@ function paintImage(
   view: RasterView,
   shape: SceneShape,
   images: ReadonlyMap<string, Raster> | undefined,
-  faces: Record<FontFace, Font>,
+  faces: ReadonlyMap<FontFace, Font>,
 ) {
   const src = typeof shape.data.src === "string" ? shape.data.src : "";
   const image = src ? images?.get(src) : undefined;

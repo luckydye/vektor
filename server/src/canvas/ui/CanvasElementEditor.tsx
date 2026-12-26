@@ -418,6 +418,7 @@ function PaletteMenu(props: {
   return (
     <>
       <Show when={props.chip.gradient !== undefined}>
+        {/* biome-ignore lint/a11y/useSemanticElements: a fieldset brings its own box and layout. */}
         <div class="canvas-edit-segments" role="group" aria-label={props.chip.label}>
           <For each={FILL_KINDS}>
             {(kind) => {

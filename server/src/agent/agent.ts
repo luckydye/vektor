@@ -181,7 +181,8 @@ function getWorker(services: Services): Worker {
     fail(`Agent worker crashed: ${event.message}`);
   });
   spawned.addEventListener("close", () => fail("Agent worker exited"));
-  spawned.unref();
+  // The DOM's `Worker` type shadows Bun's, which has `unref`.
+  (spawned as Worker & Pick<Bun.Worker, "unref">).unref();
   workers.set(services, spawned);
   return spawned;
 }

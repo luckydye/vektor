@@ -1421,8 +1421,7 @@ export class HearthComposer extends HTMLElement {
     let changed = false;
 
     const walker = document.createTreeWalker(this.editor, NodeFilter.SHOW_TEXT);
-    let node;
-    while ((node = walker.nextNode())) {
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
       if (node.parentElement?.closest("code, .file-pill, .mention-pill")) continue;
       if (!/[ \t]{2,}/.test(node.nodeValue)) continue;
       const value = node.nodeValue;
@@ -1972,9 +1971,8 @@ export class HearthComposer extends HTMLElement {
     let startOffset = 0;
     let endNode = null;
     let endOffset = 0;
-    let node;
 
-    while ((node = walker.nextNode())) {
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
       const length = node.nodeValue.length;
       if (!startNode && position + length >= start) {
         startNode = node;

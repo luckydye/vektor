@@ -19,6 +19,7 @@ import type {
   CategoryInput,
   ChatAccess,
   ChatChannelListing,
+  ChatVisibility,
   Comment,
   CreateRevisionOptions,
   CredentialRow,

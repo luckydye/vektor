@@ -185,10 +185,12 @@ export function ChatConversation(props: Props) {
                   </div>
                 </div>
                 {/* biome-ignore lint/a11y/useSemanticElements: a drag handle, not a content separator */}
+                {/* biome-ignore lint/a11y/useFocusableInteractive: the handle only works by dragging */}
                 <div
                   role="separator"
                   aria-orientation="horizontal"
                   aria-label="Resize screen"
+                  aria-valuenow={Math.round(screenHeight())}
                   class="group flex h-3 cursor-row-resize touch-none items-center justify-center"
                   onPointerDown={resizeScreen}
                 >

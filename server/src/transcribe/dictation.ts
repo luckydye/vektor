@@ -160,7 +160,7 @@ export class Dictation {
       return;
     }
 
-    if (this.#state !== "starting") {
+    if (this.state !== "starting") {
       // Cancelled while the browser was still asking for permission.
       this.#capture.cancel();
       this.#capture = null;

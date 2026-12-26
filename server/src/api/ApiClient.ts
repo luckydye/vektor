@@ -746,6 +746,7 @@ export interface ChatMessageRow {
     thinking?: string | null;
     attachments?: AIChatMessage["attachments"];
     isError?: boolean;
+    stopped?: true;
     documentId?: string;
     timeZone?: string;
     event?: { source: string; sentBy: string; data?: unknown };

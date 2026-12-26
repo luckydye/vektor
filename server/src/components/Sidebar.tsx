@@ -218,7 +218,9 @@ export function Sidebar(props: Props) {
       title: t("Toggle Mobile Sidebar"),
       description: t("Open or close the mobile sidebar menu"),
       group: "navigation",
-      run: async () => setIsMobileOpen(!isMobileOpen()),
+      run: async () => {
+        setIsMobileOpen(!isMobileOpen());
+      },
     });
 
     const savedWidth = readStored(SIDEBAR_WIDTH_KEY, storedText);

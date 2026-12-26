@@ -325,8 +325,8 @@ function blurred(
   channels: number,
   radius: number,
 ): Float32Array {
-  let from = values;
-  let to = new Float32Array(values.length);
+  let from: Float32Array = values;
+  let to: Float32Array = new Float32Array(values.length);
   const rows = { count: width, step: 1, total: height, next: width };
   const columns = { count: height, step: width, total: width, next: 1 };
   for (const lines of [rows, rows, rows, columns, columns, columns]) {

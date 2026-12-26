@@ -519,7 +519,7 @@ export interface CanvasElementExtension {
       shape: CanvasShape,
       host: CanvasExtensionHost,
       /** The mounted element, for shapes that render in the DOM. */
-      article: Element | null,
+      article: HTMLElement | null,
     ) => void;
     grab?: (
       shape: CanvasShape,

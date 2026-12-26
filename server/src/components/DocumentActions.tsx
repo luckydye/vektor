@@ -73,6 +73,7 @@ function MenuActionItem(props: { name: string; options: ActionOptions; class?: s
       <Show when={customIcon() && props.options.extension}>
         {(extension) => (
           <span
+            role="img"
             class="flex-none text-ink-subtle"
             title={extension().name}
             aria-label={extension().name}

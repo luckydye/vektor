@@ -69,7 +69,7 @@ export function NewDocumentPicker(props: Props) {
   });
 
   return (
-    <div
+    <section
       hidden={!visible()}
       class="flex min-h-full justify-center px-6 py-10 max-md:px-4 max-md:py-6"
       aria-label={t("Select document type")}
@@ -145,6 +145,6 @@ export function NewDocumentPicker(props: Props) {
           </div>
         </Show>
       </div>
-    </div>
+    </section>
   );
 }

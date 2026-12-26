@@ -73,7 +73,7 @@ function linePath(shape: CanvasShape, scale: number): FillPath {
     y: Math.round((point.y - points[0].y) * 1000) / 1000,
   }));
   const key = JSON.stringify([tolerance, width, dash, startHead, endHead, local]);
-  const path = remembered(linePaths, key, 4096, () => {
+  const path = remembered(linePaths, key, 4096, (): FillPath => {
     const heads = [
       lineHead(startHead, { at: local[0], direction: start.direction }, width),
       lineHead(

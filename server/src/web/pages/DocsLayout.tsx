@@ -1,5 +1,5 @@
 import { For, type JSX } from "solid-js";
-import { DOCS_NAVIGATION } from "../docs/navigation.ts";
+import { DOCS_NAVIGATION } from "#web/docs/navigation.ts";
 import { DocsNav, type OutlineEntry } from "./DocsNav.tsx";
 
 interface DocsLayoutProps {
