@@ -376,6 +376,7 @@ tasks:
   release:
     desc: Bump the app patch version, commit it, and push the next date-based release tag.
     cmds:
+      - task: check
       - |
         git fetch origin --tags
 
