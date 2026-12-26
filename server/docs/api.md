@@ -328,9 +328,10 @@ A session is one of:
   (string, required). Supported `method`s:
   - `session/new` — params: `visibility?` (`"private"` (default) or `"space"`),
     `title` (non-empty string; derived from the root message for a thread), `node?` and
-    `nodeAgent?` (a node or runner the caller may run agents on, and the agent on it,
-    pinned for good), and for a channel `rolePrompt?`, `avatar?`, `access?` (`"viewer"`
-    or `"editor"` (default), the role needed to post; always `"editor"` on a node).
+    `nodeAgent?` (a node or runner the caller may run agents on, and the agent on it
+    that the bot can hand tasks to, pinned for good; the bot itself always runs on the
+    built-in agent), and for a channel `rolePrompt?`, `avatar?`, `access?` (`"viewer"`
+    or `"editor"` (default), the role needed to post; always `"editor"` with a node).
     Creating a channel needs `editor`. A thread takes `parentSessionId` and
     `threadRootSeq` (a visible message of that channel), needs posting rights there,
     copies its node, and is returned as is when the message already has one. `source`
@@ -2064,7 +2065,7 @@ curl -sS -b "$COOKIE" "$VEKTOR/spaces/$SPACE/chat/sessions"
 ### `PATCH /spaces/:spaceId/chat/sessions/:sessionId`
 
 - **Body**: any of `title`, `avatar`, `rolePrompt` (null clears it), `access`
-  (`"viewer"` or `"editor"`; a bot on a node stays `"editor"`).
+  (`"viewer"` or `"editor"`; a bot with a node stays `"editor"`).
 - **Returns**: `200 { success: true }`. `400` for a thread or a private session.
 
 ### `DELETE /spaces/:spaceId/chat/sessions/:sessionId`

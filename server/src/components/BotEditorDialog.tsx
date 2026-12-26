@@ -23,9 +23,9 @@ interface Props {
   onSave: (draft: BotDraft) => Promise<void>;
 }
 
-const SERVER = "";
+const NO_RUNNER = "";
 const targetValue = (node: string | null, agent: string | null) =>
-  node ? `${node}\u0000${agent ?? ""}` : SERVER;
+  node ? `${node}\u0000${agent ?? ""}` : NO_RUNNER;
 
 type TargetOption = { value: string; label: string; facts: string[] };
 
@@ -35,13 +35,13 @@ export function BotEditorDialog(props: Props) {
   const [avatar, setAvatar] = createSignal("");
   const [rolePrompt, setRolePrompt] = createSignal("");
   const [visibility, setVisibility] = createSignal<"space" | "private">("space");
-  const [target, setTarget] = createSignal(SERVER);
+  const [target, setTarget] = createSignal(NO_RUNNER);
   const [formError, setFormError] = createSignal("");
   const [pending, setPending] = createSignal(false);
 
   const isNew = () => !props.bot;
-  const node = () => (target() === SERVER ? null : target().split("\u0000")[0]);
-  const nodeAgent = () => (target() === SERVER ? null : target().split("\u0000")[1]);
+  const node = () => (target() === NO_RUNNER ? null : target().split("\u0000")[0]);
+  const nodeAgent = () => (target() === NO_RUNNER ? null : target().split("\u0000")[1]);
   const factsOf = (name: string | null) => {
     const found = props.targets.find((candidate) => candidate.name === name);
     return found ? targetFacts(found) : [];
@@ -53,13 +53,13 @@ export function BotEditorDialog(props: Props) {
           value: targetValue(props.bot.node, props.bot.nodeAgent),
           label: props.bot.node
             ? `${props.bot.nodeAgent} on ${props.bot.node}`
-            : "Vektor",
+            : "None",
           facts: factsOf(props.bot.node),
         },
       ];
     }
     return [
-      { value: SERVER, label: "Vektor", facts: [] },
+      { value: NO_RUNNER, label: "None", facts: [] },
       ...props.targets.flatMap((candidate) =>
         candidate.agents.map((agent) => ({
           value: targetValue(candidate.name, agent),
@@ -188,7 +188,7 @@ export function BotEditorDialog(props: Props) {
           <div class="grid grid-cols-2 gap-3">
             <div>
               <label for={`${id}-target`} class="form-label">
-                Runs on
+                Runner agent
               </label>
               <select
                 id={`${id}-target`}
@@ -231,9 +231,9 @@ export function BotEditorDialog(props: Props) {
               {selectedTarget()?.facts.join(" · ")}
               {selectedTarget()?.facts.length ? ". " : ""}
               {visibility() === "space"
-                ? `Everyone in the space can use this chat on ${node()}.`
-                : `Only you can use this chat on ${node()}.`}{" "}
-              Where a bot runs is fixed once it exists.
+                ? `Everyone in the space can have the bot run tasks on ${node()}.`
+                : `Only you can have the bot run tasks on ${node()}.`}{" "}
+              A bot's runner agent is fixed once it exists.
             </Show>
           </p>
         </div>

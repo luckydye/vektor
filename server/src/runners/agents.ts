@@ -38,6 +38,8 @@ type AgentSession = {
 
 const sessions = new Map<string, AgentSession>();
 const chats = new Map<string, string>();
+/** Chats with a task under way, from before their session is open, so that none opens two. */
+const prompting = new Set<string>();
 
 type ChatScope = { spaceId: string; chatId: string };
 
@@ -72,10 +74,12 @@ async function open(
     jobToken: string;
     runner?: string;
     agent?: string;
+    signal: AbortSignal;
   },
   chat: { key: string; environmentId?: string } | null,
 ) {
   const runners = await agentRunners(services, request);
+  request.signal.throwIfAborted();
   const runner = request.runner
     ? runners.find((r) => r.name === request.runner)
     : runners.find(
@@ -136,11 +140,13 @@ async function prompt(
   jobs: JobEngine,
   session: AgentSession,
   text: string,
+  cancelled: AbortSignal,
 ): Promise<PromptResult> {
   session.status = "running";
   clearTimeout(session.idleTimer);
   const controller = new AbortController();
   session.cancelTurn = () => controller.abort();
+  const signal = AbortSignal.any([cancelled, controller.signal]);
   try {
     const result = await jobs.runRemote(
       {
@@ -174,13 +180,13 @@ async function prompt(
           publish: async (outputs) => outputs,
         },
       },
-      controller.signal,
+      signal,
     );
     const { stopReason, error } = result as Partial<PromptResult>;
     if (stopReason === "end_turn" || stopReason === "cancelled") return { stopReason };
     return { stopReason: "error", error: String(error ?? "The agent failed.") };
   } catch (error) {
-    if (controller.signal.aborted) return { stopReason: "cancelled" };
+    if (signal.aborted) return { stopReason: "cancelled" };
     return {
       stopReason: "error",
       error: error instanceof Error ? error.message : String(error),
@@ -225,6 +231,7 @@ function chatSession(scope: ChatScope) {
   return sessions.get(chats.get(chatKey(scope)) ?? "");
 }
 
+/** Gives the chat's runner agent a task; its session, and what it remembers, outlasts the turn. */
 export async function promptChat(
   services: Pick<Services, "authDb" | "fetch" | "identity" | "jobs">,
   request: ChatScope & {
@@ -234,32 +241,26 @@ export async function promptChat(
     agent: string;
     jobToken: string;
     text: string;
-    preamble: string;
+    signal: AbortSignal;
   } & Turn,
-): Promise<{ fresh: boolean; result: Promise<PromptResult> }> {
-  const existing = chatSession(request);
-  const session =
-    existing ??
-    (await open(services, request, {
-      key: chatKey(request),
-      environmentId: request.environmentId,
-    }));
-  if (session.status !== "idle")
-    throw new Error("A prompt is already running in this chat.");
-  session.turn = { onUpdate: request.onUpdate, onScreen: request.onScreen };
-  if (session.screen) request.onScreen(session.id);
-  const text =
-    existing || !request.preamble
-      ? request.text
-      : `${request.preamble}\n\n## New messages\n${request.text}`;
-  const result = prompt(services.jobs, session, text);
-  void result.then((ended) => endTurn(session, ended));
-  return { fresh: !existing, result };
-}
-
-export function cancelChat(scope: ChatScope) {
-  const session = chatSession(scope);
-  if (session?.status === "running") session.cancelTurn?.();
+): Promise<PromptResult> {
+  const key = chatKey(request);
+  if (prompting.has(key)) {
+    throw new Error(`"${request.agent}" is still working on another task of this chat.`);
+  }
+  prompting.add(key);
+  try {
+    const session =
+      chatSession(request) ??
+      (await open(services, request, { key, environmentId: request.environmentId }));
+    session.turn = { onUpdate: request.onUpdate, onScreen: request.onScreen };
+    if (session.screen) request.onScreen(session.id);
+    const result = await prompt(services.jobs, session, request.text, request.signal);
+    endTurn(session, result);
+    return result;
+  } finally {
+    prompting.delete(key);
+  }
 }
 
 export function closeChat(scope: ChatScope) {

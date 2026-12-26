@@ -8,7 +8,7 @@ export const spawnBot: VektorTool = {
   name: "spawn_bot",
   description:
     "Spawn a bot with its own channel and environment. Give it a name and role, and optionally " +
-    "a task to start now. It runs where you run unless you pass another node from list_nodes. " +
+    "a task to start now. It gets your runner agent, if you have one, unless you pass another node from list_nodes. " +
     "Archive it with archive_bot when it is done, or remove_bot to delete it.",
   inputSchema: {
     type: "object",
@@ -29,11 +29,11 @@ export const spawnBot: VektorTool = {
       node: {
         type: "string",
         description:
-          "Name of the machine to run it on, from list_nodes. Defaults to the machine you run on.",
+          "Name of the machine its runner agent works on, from list_nodes. Defaults to that of yours.",
       },
       nodeAgent: {
         type: "string",
-        description: "The agent to run on that machine. Required with node.",
+        description: "The agent on that machine it can hand tasks to. Required with node.",
       },
     },
     required: ["name"],

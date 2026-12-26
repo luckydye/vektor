@@ -14,6 +14,7 @@ import type { AgentSpace, ToolConfig } from "#agent/toolkit/config.ts";
 import type { ConnectOffer } from "#agent/tools/connectIntegration.ts";
 import type { ScreenContext } from "#agent/tools/readScreen.ts";
 import type { AskApproval } from "#agent/tools/requestApproval.ts";
+import type { RunnerAgent } from "#agent/tools/runRunnerAgent.ts";
 import { getAIProvider, getImageProvider } from "#integrations/aiConfig.ts";
 import type { McpSurface, McpToolRef } from "#integrations/mcp/servers.ts";
 import { providerFetch } from "#integrations/providerFetch.ts";
@@ -51,6 +52,7 @@ type AgentTurnRequest = {
   screen?: ScreenContext;
   voiceTurn?: boolean;
   voiceContext?: string;
+  runnerAgent?: Omit<RunnerAgent, "run">;
 };
 
 export type AgentHostCall =
@@ -71,7 +73,8 @@ export type AgentHostCall =
   | {
       method: "askApproval";
       args: [turnId: number, request: Parameters<AskApproval>[0]];
-    };
+    }
+  | { method: "runRunnerAgent"; args: [turnId: number, task: string] };
 
 export type AgentWorkerRequest =
   | { type: "run"; turnId: number; request: AgentTurnRequest }
@@ -212,6 +215,10 @@ async function openTurn(turnId: number, request: AgentTurnRequest) {
           callHost({ method: "callMcpTool", args: [turnId, ref, args] }),
       })),
       askApproval,
+      runnerAgent: request.runnerAgent && {
+        ...request.runnerAgent,
+        run: (task) => callHost({ method: "runRunnerAgent", args: [turnId, task] }),
+      },
     })),
     provider,
     fetch: providerFetch(workerFetch, provider),

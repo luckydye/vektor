@@ -45,10 +45,10 @@ import { useReferenceUploads } from "#composeables/useReferenceUploads.ts";
 import { useSpace } from "#composeables/useSpace.ts";
 import { useVisualViewport } from "#composeables/useVisualViewport.ts";
 
-function runsOn(channel: ChatSession): string {
-  if (!channel.node) return "Runs on Vektor";
+function runnerAgentOf(channel: ChatSession): string {
+  if (!channel.node) return "No runner agent";
   const state = channel.nodeOnline === false ? " · offline" : "";
-  return `Runs ${channel.nodeAgent} on ${channel.node}${state}`;
+  return `Runner agent: ${channel.nodeAgent} on ${channel.node}${state}`;
 }
 
 const THREAD_PANEL = "bot-thread";
@@ -400,7 +400,7 @@ export function BotChannelView() {
                         "text-red-600": current().nodeOnline === false,
                       }}
                     >
-                      {runsOn(current())}
+                      {runnerAgentOf(current())}
                     </div>
                   </div>
                   <span class="h-5 w-px shrink-0 bg-neutral-200 max-md:hidden" />
@@ -412,7 +412,7 @@ export function BotChannelView() {
                     }}
                     title={current().rolePrompt ?? undefined}
                   >
-                    {runsOn(current())}
+                    {runnerAgentOf(current())}
                   </span>
                   <button
                     type="button"

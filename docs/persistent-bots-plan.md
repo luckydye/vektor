@@ -2,7 +2,7 @@
 
 ## Goal
 
-Replace private AI chats with persistent, space-wide bots. Each bot has a name, avatar, and role, and lives in one shared, Discord-style channel with threads. It remembers automatically and runs on the server or on a node. We build it by evolving `chat_session`, not by adding a bot subsystem.
+Replace private AI chats with persistent, space-wide bots. Each bot has a name, avatar, and role, and lives in one shared, Discord-style channel with threads. It remembers automatically and runs on the server, with an agent on a node as an optional sub-agent. We build it by evolving `chat_session`, not by adding a bot subsystem.
 
 ## Model
 
@@ -114,12 +114,13 @@ Built fresh every turn. In channels, attached documents are visible to the model
 ## Nodes
 
 - A bot is created on a runner the creator may use (`agentRunners`: their own nodes, plus the space's HTTP runners when they own the space), with a pinned `nodeAgent`. `access` is forced to `editor`. A warning says space editors will run commands on that machine.
-- Bots know their machine: the prompt names it and its agents, OS, working directory, session limit and shared-jobs flag. `list_nodes` lists the owner's targets, and `spawn_bot` takes a `node` and `nodeAgent` from that list; without them a child bot runs where its parent runs.
-- Threads copy `node` + `nodeAgent`. A missing node or agent fails the turn with an error row; nothing falls back silently.
+- The bot itself always runs on the built-in agent. The pinned agent is its sub-agent, reached through the tool `run_runner_agent`.
+- Bots know their runner agent: the prompt names its machine and that one's agents, OS, working directory, session limit and shared-jobs flag. `list_nodes` lists the owner's targets, and `spawn_bot` takes a `node` and `nodeAgent` from that list; without them a child bot gets its parent's.
+- Threads copy `node` + `nodeAgent`. A missing node or agent fails the tool call; the bot sees the error.
 - Runner sessions are keyed by session (drop `userId` from `chatKey`) and opened with the owner's scope and the bot's token. Identity never changes between turns, so the screen checks still hold, and only the owner sees the screen.
 - `promptChat` and `open` take the pinned agent instead of `agents[0]`.
-- Whenever `promptChat` reports `fresh` (first prompt, idle timeout, or the agent failed), send a preamble: role, memory, the root message for threads, and the last few `Name:`-prefixed rows. Remove the "does not remember earlier messages" status in `runners/chat.ts`.
-- Offline, at-capacity, and timeout show as error rows.
+- The runner agent gets only the task the bot writes, never the conversation. Its session keeps earlier tasks until it fails or sits idle.
+- Offline, at-capacity, and timeout fail the tool call.
 
 ## API
 

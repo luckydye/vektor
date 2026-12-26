@@ -523,9 +523,6 @@ export const POST: ApiRouteHandler = (context) =>
           if (preferred)
             voiceRequest = { language: parsedVoice.language, voice: preferred };
         }
-        if (session.node && imageAttachments.length) {
-          return badRequestResponse("Chats on a node take no image attachments");
-        }
         if (
           await invoke(spaceId, "chat.isArchived", {
             archived: session.archived,

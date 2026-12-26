@@ -1,6 +1,6 @@
 # Remote agents
 
-Chats can run on other devices, and inside disposable VMs. A remote agent is self-sufficient: it brings its own model, tools and credentials, and can be any ACP-speaking agent (OpenCode, Claude via an adapter, the built-in Vektor loop) rather than only ours.
+Bots can hand tasks to agents on other devices, and inside disposable VMs. A remote agent is self-sufficient: it brings its own model, tools and credentials, and can be any ACP-speaking agent (OpenCode, Claude via an adapter, the built-in Vektor loop) rather than only ours.
 
 Agents run on runners, by the contract in [runners.md](runners.md): a node (`vektor node`), or an HTTP runner that offers agents. This page covers what is particular to nodes.
 
