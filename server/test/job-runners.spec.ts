@@ -343,8 +343,6 @@ describe("a bot with an ACP agent on a node", () => {
     const { sessionId } = await client.call<{ sessionId: string }>("session/new", {
       spaceId,
       title: "With a node",
-      node: "test-node",
-      nodeAgent: "fake",
     });
     const result = (content: string, isError: boolean) =>
       expect.objectContaining({
@@ -360,6 +358,21 @@ describe("a bot with an ACP agent on a node", () => {
         { type: "text", text: "It said: echo hello" },
       ]),
     });
+    const threads = async () =>
+      (
+        await apiJson<{ sessions: Array<{ id: string; title: string }> }>(
+          `/api/v1/spaces/${spaceId}/chat/sessions?parent=${sessionId}`,
+        )
+      ).sessions;
+    const [thread] = await threads();
+    expect(thread.title).toBe("fake on test-node");
+    const { messages } = await apiJson<{ messages: unknown[] }>(
+      `/api/v1/spaces/${spaceId}/chat/sessions/${thread.id}/messages`,
+    );
+    expect(messages).toMatchObject([
+      { role: "user", content: "hello", metadata: { agent: "fake" } },
+      { role: "assistant", content: "echo hello", metadata: { agent: "fake" } },
+    ]);
     const stopped = await ask(sessionId, "wait", () => {
       void client.call("session/cancel", { spaceId, sessionId });
     });

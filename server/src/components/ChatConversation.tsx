@@ -30,6 +30,8 @@ interface Props {
   authorOf?: (authorId: string) => ChatAuthor | undefined;
   threadOf?: (seq: number) => { messageCount?: number } | undefined;
   onOpenThread?: (seq: number) => void;
+  existingThreadsOnly?: boolean;
+  onOpenAgentThread?: (threadId: string) => void;
   onOpenDocument?: (document: ChatDocumentRef) => void;
   typing?: string;
   roleProposals?: RoleProposals;
@@ -226,6 +228,8 @@ export function ChatConversation(props: Props) {
         authorOf={props.authorOf}
         threadOf={props.threadOf}
         onOpenThread={props.onOpenThread}
+        existingThreadsOnly={props.existingThreadsOnly}
+        onOpenAgentThread={props.onOpenAgentThread}
         documentHref={documentHref}
         onOpenDocument={props.onOpenDocument}
         canRevert={props.readonlyReason ? undefined : chat().canRevert}

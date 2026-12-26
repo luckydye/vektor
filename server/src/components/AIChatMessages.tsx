@@ -48,6 +48,9 @@ interface Props {
   bot?: { name: string; avatar: string | null };
   threadOf?: (seq: number) => { messageCount?: number } | undefined;
   onOpenThread?: (seq: number) => void;
+  /** Set where messages take no new threads, but may have some. */
+  existingThreadsOnly?: boolean;
+  onOpenAgentThread?: (threadId: string) => void;
   canRevert?: (message: AIChatMessage) => boolean;
   onRevert?: (seq: number) => void;
   documentHref?: (document: ChatDocumentRef) => string;
@@ -997,11 +1000,13 @@ export function AIChatMessages(props: Props) {
     for (const message of props.messages) {
       if (!isMessageShown(message)) continue;
       const key =
-        message.role === "user"
+        message.role === "user" && !message.agent
           ? `user:${message.authorId ?? ""}`
-          : message.role === "system" || message.role === "screen"
-            ? null
-            : "bot";
+          : message.role !== "user" && message.agent
+            ? `agent:${message.agent}`
+            : message.role === "system" || message.role === "screen"
+              ? null
+              : "bot";
       if (key !== author || message.timestamp - last > GROUP_GAP_MS) starts.add(message);
       author = key;
       last = message.timestamp;
@@ -1061,7 +1066,10 @@ export function AIChatMessages(props: Props) {
     const botAvatar = (avatar: string | null) => (
       <BotAvatar avatar={avatar} class="h-9 w-9 rounded-full text-size-large" />
     );
-    if (message.role !== "user") {
+    if (message.role !== "user" && message.agent) {
+      return { name: message.agent, avatar: botAvatar(null), tag: "Agent" };
+    }
+    if (message.role !== "user" || message.agent) {
       const bot = props.bot ?? { name: "Assistant", avatar: null };
       return { name: bot.name, avatar: botAvatar(bot.avatar), tag: "Bot" };
     }
@@ -1118,6 +1126,7 @@ export function AIChatMessages(props: Props) {
             </Show>
           </div>
         </details>
+        {renderThreadChip(message)}
       </div>
     );
   }
@@ -1264,7 +1273,9 @@ export function AIChatMessages(props: Props) {
             },
           ]
         : []),
-      ...(seq !== undefined && props.onOpenThread
+      ...(seq !== undefined &&
+      props.onOpenThread &&
+      (!props.existingThreadsOnly || props.threadOf?.(seq))
         ? [
             {
               icon: "comment" as const,
@@ -1919,6 +1930,27 @@ export function AIChatMessages(props: Props) {
                         error={shown().connections.error(shown().request)}
                         onConnect={() => shown().connections.connect(shown().request)}
                       />,
+                      false,
+                    )
+                  }
+                </Show>
+
+                <Show when={message.role === "thread" && message.threadId}>
+                  {(threadId) =>
+                    renderRow(
+                      message,
+                      <button
+                        type="button"
+                        class="mt-1 flex items-center gap-2 rounded-control border border-line bg-surface-sunken px-2.5 py-1.5 text-ui-sm transition-colors hover:border-line-emphasis hover:bg-surface-hover"
+                        onClick={() => props.onOpenAgentThread?.(threadId())}
+                      >
+                        <Icon class="h-3.5 w-3.5 animate-spin text-ink-subtle" name="spinner" />
+                        <span class="font-medium text-accent-text">{message.content}</span>
+                        <Icon
+                          class="h-3 w-3 text-ink-subtle"
+                          name="chevron-right-small"
+                        />
+                      </button>,
                       false,
                     )
                   }

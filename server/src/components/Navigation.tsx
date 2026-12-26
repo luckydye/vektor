@@ -13,7 +13,6 @@ import {
 import { cn } from "#utils/cn.ts";
 import { canAccessSettings, canEdit } from "#acl/permissions.ts";
 import {
-  useAgentRunnerTargets,
   useBotActions,
   useBotChannels,
 } from "#composeables/useBotChannels.ts";
@@ -95,7 +94,6 @@ export function Navigation(props: {
   const botChannels = useBotChannels();
   const botActions = useBotActions();
   const [showBotEditor, setShowBotEditor] = createSignal(false);
-  const targets = useAgentRunnerTargets(showBotEditor);
 
   const [searchQuery, setSearchQuery] = createSignal("");
   const [selectedResult, setSelectedResult] = createSignal(0);
@@ -305,7 +303,6 @@ export function Navigation(props: {
             <BotEditorDialog
               show={showBotEditor()}
               onUpdateShow={setShowBotEditor}
-              targets={targets() ?? []}
               onSave={async (draft) =>
                 navigate(`/bots/${await botActions.create(draft)}`)
               }

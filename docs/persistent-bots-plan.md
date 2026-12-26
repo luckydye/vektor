@@ -31,7 +31,7 @@ A bot is a session with a persona. A thread is a session with a parent. No `bot`
 
 ```
 visibility        "space" | "private"   default "private"
-access            "viewer" | "editor"   minimum space role to post; forced "editor" on a node
+access            "viewer" | "editor"   minimum space role to post
 rolePrompt        text | null           null = general assistant
 avatar            text | null
 memory            text                  default ''
@@ -39,7 +39,7 @@ memoryThroughSeq  integer               default 0
 repliedThroughSeq integer               default 0; last user row answered
 parentSessionId   text | null
 threadRootSeq     integer | null
-nodeAgent         text | null           pinned agent on `node`
+nodeAgent         text | null           deprecated, like `node`: runners are picked per agent session
 ```
 
 `shellSnapshot`, `source`, `node`, `createdBy` (the bot owner), and timestamps stay. `messages`, `conversationHistory`, and `lastMessageRole` are dropped.
@@ -60,7 +60,7 @@ createdAt
 ```
 
 - A "user row" is `role: user` with `authorId` set. Only user rows count toward replies.
-- The model gets the composed prompt (below), then `memory`, then the rows after `memoryThroughSeq`. Each user row goes to the model prefixed `Name: `, on the server and on nodes alike.
+- The model gets the composed prompt (below), then `memory`, then the rows after `memoryThroughSeq`. Each user row goes to the model prefixed `Name: `.
 - A turn's rows are inserted when the turn ends, as today. The live view comes from the stream.
 
 ## Identity
@@ -69,7 +69,7 @@ createdAt
 - **Channel or thread:** runs as the bot.
   - The bot is its own ACL principal (`bot:<sessionId>`), granted `access` on the space the way access tokens get their own id (`guards.ts:307`).
   - Its job token carries that principal. The existing ACL checks then limit it to what a plain viewer or editor of the space can see and do, on every path, with no new token claim.
-  - Provider and node: the owner's.
+  - Provider: the owner's.
   - Profile and personal integrations: none.
   - If the owner is no longer an editor of the space, turns fail with an error row.
 
@@ -113,18 +113,16 @@ Built fresh every turn. In channels, attached documents are visible to the model
 
 ## Nodes
 
-- A bot is created on a runner the creator may use (`agentRunners`: their own nodes, plus the space's HTTP runners when they own the space), with a pinned `nodeAgent`. `access` is forced to `editor`. A warning says space editors will run commands on that machine.
-- The bot itself always runs on the built-in agent. The pinned agent is its sub-agent, reached through the tool `run_runner_agent`.
-- Bots know their runner agent: the prompt names its machine and that one's agents, OS, working directory, session limit and shared-jobs flag. `list_nodes` lists the owner's targets, and `spawn_bot` takes a `node` and `nodeAgent` from that list; without them a child bot gets its parent's.
-- Threads copy `node` + `nodeAgent`. A missing node or agent fails the tool call; the bot sees the error.
+- The bot itself always runs on the built-in agent. An agent on a runner is its sub-agent, reached through the tool `run_runner_agent`.
+- Nobody picks a runner. The server takes the one with the fewest open agent sessions from the bot's pool (`agentRunners`: the space's HTTP runners and shared nodes, plus the owner's own nodes for a private bot). The prompt lists the pool.
+- A runner agent's work shows live in a thread on the message the bot is answering. One that a bot starts from within a thread is rooted at that thread's message, but belongs to the channel.
 - Runner sessions are keyed by session (drop `userId` from `chatKey`) and opened with the owner's scope and the bot's token. Identity never changes between turns, so the screen checks still hold, and only the owner sees the screen.
-- `promptChat` and `open` take the pinned agent instead of `agents[0]`.
 - The runner agent gets only the task the bot writes, never the conversation. Its session keeps earlier tasks until it fails or sits idle.
 - Offline, at-capacity, and timeout fail the tool call.
 
 ## API
 
-- `session/new` accepts `visibility`, `rolePrompt`, `avatar`, `access`, `parentSessionId`, `node`, and `nodeAgent`.
+- `session/new` accepts `visibility`, `rolePrompt`, `avatar`, `access`, and `parentSessionId`.
   - Visibility defaults to `private`.
   - Creating a channel requires editor. Creating a thread requires posting rights on the parent.
   - `title` is required for channels and private sessions, and derived for threads.
@@ -135,8 +133,8 @@ Built fresh every turn. In channels, attached documents are visible to the model
 
 ## UI
 
-- Sidebar section with the bot channels. A channel shows the timeline, avatars, composer, streaming state, and node status.
-- Bot editor: name, avatar, role prompt, run target, access.
+- Sidebar section with the bot channels. A channel shows the timeline, avatars, composer, and streaming state.
+- Bot editor: name, avatar, role prompt, visibility.
 - "Reply in thread" on a message, a reply count on the root, and the thread in a side pane.
 - On realtime "round started", viewers who didn't post attach with `session/load`.
 

@@ -2,7 +2,7 @@ import { type AcpStream, acpHttpClient, acpUpdateReader } from "@vektorapp/agent
 import type { Accessor } from "solid-js";
 import type { SetStoreFunction } from "solid-js/store";
 import { produce } from "solid-js/store";
-import type { AgentEvent, ScreenEvent } from "#agent/agent.ts";
+import type { AgentEvent, ScreenEvent, ThreadEvent } from "#agent/agent.ts";
 import { type AIChatMessage, api } from "#api/client.ts";
 import type { ApprovalDecision, ApprovalRequest } from "#chat/approvals.ts";
 import { connectRequestIn } from "#utils/connectRequest.ts";
@@ -152,6 +152,11 @@ export function useAIChat(options: {
     options.setMessages((list) => list.filter((message) => message.role !== "approval"));
   }
 
+  /** After the turn, the message it answered links to the thread. */
+  function removeThreadLinks() {
+    options.setMessages((list) => list.filter((message) => message.role !== "thread"));
+  }
+
   function applyStreamEvent(
     event: AgentEvent,
     assistantMessageIndex: MessageIndex,
@@ -179,6 +184,15 @@ export function useAIChat(options: {
           sessionId: event.sessionId,
           runner: event.runner,
         },
+      });
+    } else if (event.type === "thread") {
+      assistantMessageIndex.value = null;
+      thinkingMessageIndex.value = null;
+      pushMessage({
+        role: "thread",
+        content: event.title,
+        timestamp: Date.now(),
+        threadId: event.sessionId,
       });
     } else if (event.type === "approval_request") {
       const { id, action, details, expiresAt } = event;
@@ -317,6 +331,7 @@ export function useAIChat(options: {
       clearTransientStatusMessages();
       removeThinkingMessages();
       removeApprovals();
+      removeThreadLinks();
       options.scrollToBottomIfFollowing();
     };
     const settleGenerating = () => {
@@ -335,6 +350,7 @@ export function useAIChat(options: {
         onUpdate: (update) => onEvent(readUpdate(update)),
         onNotification: (method, params) => {
           if (method === "vektor/screen") onEvent(params as ScreenEvent);
+          if (method === "vektor/thread") onEvent(params as ThreadEvent);
           if (method === "vektor/approval") {
             onEvent(params as ApprovalRequest | ApprovalDecision);
           }
@@ -395,6 +411,7 @@ export function useAIChat(options: {
     removeThinkingMessages();
     clearTransientStatusMessages();
     removeApprovals();
+    removeThreadLinks();
   }
 
   function cancelGeneration() {

@@ -7,7 +7,7 @@ export function targetFacts(target: RunnerTarget): string[] {
     target.workdir,
     target.maxSessions ? `up to ${target.maxSessions} sessions` : null,
     target.kind === "node" && !target.shared
-      ? "jobs for its owner"
-      : "jobs for the whole space",
+      ? "only for its owner"
+      : "for the whole space",
   ].filter((fact): fact is string => !!fact);
 }

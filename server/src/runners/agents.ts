@@ -43,6 +43,21 @@ const prompting = new Set<string>();
 
 type ChatScope = { spaceId: string; chatId: string };
 
+type AgentRequestOptions = ChatScope & {
+  userId: string;
+  /** The owner of a private bot, whose own nodes it may use. */
+  privateTo: string | null;
+  environmentId?: string;
+  jobToken: string;
+  signal: AbortSignal;
+};
+
+type ChatAgent = {
+  runner: string;
+  agent: string;
+  prompt(text: string, turn: Turn): Promise<PromptResult>;
+};
+
 const chatKey = (scope: ChatScope) => `${scope.spaceId}\0${scope.chatId}`;
 
 const isOpen = (session: AgentSession) =>
@@ -66,59 +81,29 @@ nodeRegistry.watchScreens((sessionId, runnerKey) => {
   session.turn?.onScreen(session.id);
 });
 
-async function open(
-  services: Pick<Services, "authDb" | "fetch" | "identity">,
-  request: {
-    spaceId: string;
-    userId: string;
-    jobToken: string;
-    runner?: string;
-    agent?: string;
-    signal: AbortSignal;
-  },
-  chat: { key: string; environmentId?: string } | null,
-) {
-  const runners = await agentRunners(services, request);
-  request.signal.throwIfAborted();
-  const runner = request.runner
-    ? runners.find((r) => r.name === request.runner)
-    : runners.find(
-        (r) =>
-          hasRoom(r) && (!request.agent || r.description.agents.includes(request.agent)),
-      );
-  if (!runner) {
-    throw new Error(
-      request.runner
-        ? `No runner or node "${request.runner}" is available.`
-        : "No runner or node can run an agent for you. Start a node with `vektor node`.",
-    );
+/** Opens a session on the runner with the fewest, so that work spreads over the pool. */
+function open(runners: Runner[], request: AgentRequestOptions): AgentSession {
+  if (runners.length === 0) {
+    throw new Error("No runner or shared node of this space can run an agent.");
   }
-  const agent = request.agent ?? runner.description.agents[0];
-  if (!runner.description.agents.includes(agent)) {
-    throw new Error(
-      `"${runner.name}" has no "${agent}" agent; it offers ${runner.description.agents.join(", ")}.`,
-    );
-  }
-  if (!hasRoom(runner)) {
-    throw new Error(
-      `"${runner.name}" is running its maximum of ${runner.maxSessions} sessions.`,
-    );
-  }
+  const [runner] = runners.filter(hasRoom).sort((a, b) => openOn(a) - openOn(b));
+  if (!runner) throw new Error("Every runner is at its maximum of agent sessions.");
+  const key = chatKey(request);
   const session: AgentSession = {
     id: `as-${randomUUID()}`,
     spaceId: request.spaceId,
     userId: request.userId,
     runner,
-    agent,
+    agent: runner.description.agents[0],
     jobToken: request.jobToken,
     status: "idle",
     output: "",
     screen: false,
-    chat: chat?.key ?? null,
-    environmentId: chat?.environmentId ?? null,
+    chat: key,
+    environmentId: request.environmentId ?? null,
   };
   sessions.set(session.id, session);
-  if (chat) chats.set(chat.key, session.id);
+  chats.set(key, session.id);
   return session;
 }
 
@@ -231,33 +216,40 @@ function chatSession(scope: ChatScope) {
   return sessions.get(chats.get(chatKey(scope)) ?? "");
 }
 
-/** Gives the chat's runner agent a task; its session, and what it remembers, outlasts the turn. */
-export async function promptChat(
-  services: Pick<Services, "authDb" | "fetch" | "identity" | "jobs">,
-  request: ChatScope & {
-    userId: string;
-    environmentId?: string;
-    runner: string;
-    agent: string;
-    jobToken: string;
-    text: string;
-    signal: AbortSignal;
-  } & Turn,
-): Promise<PromptResult> {
+/**
+ * Lends `work` the chat's runner agent, one caller at a time. Its session, and what it
+ * remembers, outlasts the turn.
+ */
+export async function withChatAgent<T>(
+  services: Pick<Services, "fetch" | "jobs">,
+  request: AgentRequestOptions,
+  work: (agent: ChatAgent) => Promise<T>,
+): Promise<T> {
   const key = chatKey(request);
   if (prompting.has(key)) {
-    throw new Error(`"${request.agent}" is still working on another task of this chat.`);
+    throw new Error("The runner agent is still working on another task of this chat.");
   }
   prompting.add(key);
   try {
-    const session =
-      chatSession(request) ??
-      (await open(services, request, { key, environmentId: request.environmentId }));
-    session.turn = { onUpdate: request.onUpdate, onScreen: request.onScreen };
-    if (session.screen) request.onScreen(session.id);
-    const result = await prompt(services.jobs, session, request.text, request.signal);
-    endTurn(session, result);
-    return result;
+    const runners = await agentRunners(services.fetch, request);
+    request.signal.throwIfAborted();
+    const current = chatSession(request);
+    const usable = runners.some((runner) => runner.key === current?.runner.key);
+    // Its runner went offline, or is no longer one this chat may use.
+    if (current && !usable) settle(current, "cancelled", "The runner is gone.");
+    const session = current && usable ? current : open(runners, request);
+    return await work({
+      runner: session.runner.name,
+      agent: session.agent,
+      async prompt(text, turn) {
+        if (!isOpen(session)) throw new Error("The runner agent's session was closed.");
+        session.turn = turn;
+        if (session.screen) turn.onScreen(session.id);
+        const result = await prompt(services.jobs, session, text, request.signal);
+        endTurn(session, result);
+        return result;
+      },
+    });
   } finally {
     prompting.delete(key);
   }

@@ -35,6 +35,7 @@ import type {
 export type AgentEvent =
   | AgentTurnEvent
   | ScreenEvent
+  | ThreadEvent
   | ApprovalRequest
   | ApprovalDecision;
 
@@ -44,6 +45,9 @@ export type ScreenEvent = {
   runner: string;
   task: string;
 };
+
+/** The bot handed a task to its runner agent, whose work shows in this thread. */
+export type ThreadEvent = { type: "thread"; sessionId: string; title: string };
 
 export async function runAgentInWorker(
   services: Services,
@@ -71,7 +75,7 @@ export async function runAgentInWorker(
     screen?: ScreenContext;
     voiceTurn?: boolean;
     voiceContext?: string;
-    /** The agent on a runner that the bot can hand tasks to. */
+    /** Set where a runner has an agent that the bot can hand tasks to. */
     runnerAgent?: RunnerAgent;
     signal?: AbortSignal;
     onEvent?: (event: AgentEvent) => void | Promise<void>;
@@ -119,10 +123,7 @@ export async function runAgentInWorker(
           mcp,
           spaceSystemPrompt,
           provider: toWorkerProvider(provider),
-          runnerAgent: runnerAgent && {
-            runner: runnerAgent.runner,
-            agent: runnerAgent.agent,
-          },
+          hasRunnerAgent: !!runnerAgent,
         },
       };
       target.postMessage(message);
@@ -284,7 +285,7 @@ async function callHost(host: AgentHost, call: AgentHostCall): Promise<unknown> 
       const [turnId, task] = call.args;
       const { runnerAgent } = runningTurn(turnId);
       if (!runnerAgent) throw new Error(`Turn ${turnId} has no runner agent`);
-      return runnerAgent.run(task);
+      return runnerAgent(task);
     }
     case "integrationAccessToken": {
       const provider = turns.get(call.args[0])?.provider;

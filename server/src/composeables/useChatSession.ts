@@ -266,6 +266,7 @@ function rowsToMessages(rows: ChatMessageRow[]): AIChatMessage[] {
           authorId: row.authorId,
           attachments: metadata.attachments,
           eventFields: eventFields(metadata.event?.data),
+          agent: metadata.agent,
           quiet: metadata.quiet,
         },
       ];
@@ -294,6 +295,7 @@ function rowsToMessages(rows: ChatMessageRow[]): AIChatMessage[] {
           toolCallId: metadata.tool_call_id,
           toolPhase: "result",
           isError: metadata.isError ?? false,
+          agent: metadata.agent,
         },
       ];
     }
@@ -317,6 +319,7 @@ function rowsToMessages(rows: ChatMessageRow[]): AIChatMessage[] {
               seq: row.seq,
               isError: metadata.isError,
               ...(metadata.stopped ? { stopped: true } : {}),
+              agent: metadata.agent,
             },
           ]
         : []),
@@ -344,6 +347,7 @@ function rowsToMessages(rows: ChatMessageRow[]): AIChatMessage[] {
           toolCallId: call.id,
           toolPhase: "call",
           isError: false,
+          agent: metadata.agent,
         };
       }),
     ];

@@ -19,7 +19,7 @@ import {
   type ServerToNodeFrame,
 } from "#runners/nodes/protocol.ts";
 import { createJobEngine } from "#services/bun/jobEngine.ts";
-import { commandAdapter, vektorAdapter } from "./adapters.ts";
+import { commandAdapter } from "./adapters.ts";
 import { terminalConfirm } from "./confirm.ts";
 import { environments, forgetEnvironment } from "./environments.ts";
 import {
@@ -79,7 +79,6 @@ function buildAdapters(options: NodeOptions, connection: Connection) {
       }),
     );
   }
-  if (available.size === 0) available.set("vektor", vektorAdapter(connection));
 
   const names = options.adapters ?? [...available.keys()];
   const missing = names.filter((name) => !available.has(name));
@@ -403,7 +402,7 @@ export async function commandNode(options: NodeOptions): Promise<void> {
   process.once("SIGTERM", () => void stop());
 
   log(
-    `vektor node "${name}" · ${connection.host} · space ${connection.spaceId} · agents ${[...adapters.keys()].join(", ")}${options.shared ? " · runs jobs for the whole space" : ""}`,
+    `vektor node "${name}" · ${connection.host} · space ${connection.spaceId} · agents ${[...adapters.keys()].join(", ") || "none"}${options.shared ? " · runs jobs and agents for the whole space" : ""}`,
   );
   let backoff = MIN_BACKOFF_MS;
   while (true) {

@@ -9,7 +9,7 @@ import {
 } from "#api/http.ts";
 import type { ApiRouteHandler } from "#api/server/types.ts";
 import { invoke } from "#core/client.ts";
-import { agentRunners, jobRunners, runnerTarget } from "#runners/runners.ts";
+import { jobRunners } from "#runners/runners.ts";
 
 async function scopeUser(
   spaceId: string,
@@ -26,7 +26,7 @@ async function scopeUser(
 }
 
 /**
- * List where the caller can run jobs or agents
+ * List where the caller can run jobs
  *
  * @tag Jobs
  * @jobToken
@@ -34,9 +34,8 @@ async function scopeUser(
 export const GET: ApiRouteHandler = (context) =>
   withApiErrorHandling(async () => {
     const spaceId = requireParam(context.var.params, "spaceId");
-    const kind = new URL(context.req.url).searchParams.get("for");
-    if (kind !== "jobs" && kind !== "agents") {
-      throw badRequestResponse('for must be "jobs" or "agents"');
+    if (new URL(context.req.url).searchParams.get("for") !== "jobs") {
+      throw badRequestResponse('for must be "jobs"');
     }
     const auth = await authenticateJobTokenOrSpaceRole(
       context.var.services,
@@ -47,15 +46,6 @@ export const GET: ApiRouteHandler = (context) =>
     const userId = await scopeUser(spaceId, auth);
     if (!userId)
       throw forbiddenResponse("Runs here are a user's; this job token has none");
-    const scope = { spaceId, userId };
-    if (kind === "jobs") {
-      const runners = await jobRunners(context.var.services.fetch, scope);
-      return jsonResponse({ runners: runners.map((runner) => runner.name) });
-    }
-    const targets = (await agentRunners(context.var.services, scope)).map(runnerTarget);
-    return jsonResponse({
-      runners: targets.map((target) => target.name),
-      agents: Object.fromEntries(targets.map((target) => [target.name, target.agents])),
-      targets,
-    });
+    const runners = await jobRunners(context.var.services.fetch, { spaceId, userId });
+    return jsonResponse({ runners: runners.map((runner) => runner.name) });
   }, "Failed to list runners");

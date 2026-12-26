@@ -31,7 +31,7 @@ export function WorkflowRunButton(props: Props) {
   const [promptFields, setPromptFields] = createSignal<WorkflowInputField[] | null>(null);
   const [promptError, setPromptError] = createSignal<string | null>(null);
   const [node, setNode] = createSignal<string | null>(null);
-  const runnerNames = useAvailableRunners("jobs", () => true);
+  const runnerNames = useAvailableRunners(() => true);
 
   const isActiveRun = createMemo(
     () => latestRunStatus() === "running" || latestRunStatus() === "pending",

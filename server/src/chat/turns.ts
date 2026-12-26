@@ -13,6 +13,7 @@ import {
   authorNames,
   compactMemory,
   hydrateMessageImages,
+  isAgentStep,
   isAnsweredRow,
   recentVoiceHistory,
   roundContext,
@@ -129,7 +130,7 @@ export async function revertChat(
   if (!current) throw new Error(`Chat session ${session.id} was deleted`);
   if (seq <= current.memoryThroughSeq) return { ok: false, reason: "in-memory" };
   await invoke(spaceId, "chat.revert", { sessionId: session.id, seq });
-  if (session.node) closeChat({ spaceId, chatId: session.id });
+  closeChat({ spaceId, chatId: session.id });
   announce(session, "reverted");
   return { ok: true };
 }
@@ -615,23 +616,20 @@ async function runRound(
   const turnOver = new AbortController();
   try {
     const context = await roundContext(services, spaceId, session, loop.jobToken);
-    if (session.node && !session.nodeAgent)
-      throw new Error("This session has no agent on its node.");
-    const runnerAgent =
-      session.node && session.nodeAgent
-        ? chatRunnerAgent(services, {
-            spaceId,
-            userId: context.ownerId,
-            environmentId: context.channel.managedBy ? undefined : context.channel.id,
-            chatId: session.id,
-            runner: session.node,
-            agent: session.nodeAgent,
-            jobToken: context.jobToken,
-            signal: AbortSignal.any([signal, turnOver.signal]),
-            onEvent: (event) => emitRoundEvent(round, event),
-          })
-        : undefined;
     const isPrivate = session.visibility === "private";
+    const runnerAgent = context.runners.length
+      ? chatRunnerAgent(services, {
+          spaceId,
+          userId: context.ownerId,
+          privateTo: isPrivate ? context.ownerId : null,
+          session,
+          channel: context.channel,
+          rootSeq: latest.seq,
+          jobToken: context.jobToken,
+          signal: AbortSignal.any([signal, turnOver.signal]),
+          onEvent: (event) => emitRoundEvent(round, event),
+        })
+      : undefined;
     const canvasComment = isPrivate && session.title === CANVAS_COMMENT_SESSION_TITLE;
     const accountsOf = isPrivate ? context.ownerId : speakerOf(batch);
     const [userProfile, integrations, provider, sections] = await Promise.all([
@@ -664,9 +662,9 @@ async function runRound(
       .join("\n\n");
     const messages = await hydrateMessageImages(
       spaceId,
-      history.map((row) =>
-        toModelMessage(row, names, row.seq > session.repliedThroughSeq),
-      ),
+      history
+        .filter((row) => !isAgentStep(row))
+        .map((row) => toModelMessage(row, names, row.seq > session.repliedThroughSeq)),
     );
     const shellSnapshot = await invoke(spaceId, "chat.shellSnapshot", {
       sessionId: session.id,
