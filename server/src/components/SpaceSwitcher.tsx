@@ -1,5 +1,5 @@
 import { createMemo, createSignal, onMount } from "solid-js";
-import { isOwner } from "#acl/permissions.ts";
+import { canAccessSettings, isOwner } from "#acl/permissions.ts";
 import { confirmDialog } from "#composeables/useDialogs.ts";
 import { usePinnedSpaces } from "#composeables/usePinnedSpaces.ts";
 import { type Space as ApiSpace, useSpace } from "#composeables/useSpace.ts";
@@ -12,6 +12,7 @@ import {
   switchMobileHost,
 } from "#utils/nativeApp.ts";
 import { spaceSelectorSlots } from "#utils/pinnedSpaces.ts";
+import { spacePath } from "#utils/utils.ts";
 import { CreateSpaceDialog } from "./CreateSpaceDialog.tsx";
 import { SpaceSelector } from "./SpaceSelector.tsx";
 
@@ -55,6 +56,12 @@ export function SpaceSwitcher(props: Props) {
     const space = currentSpace();
     return !spaceIsLoading() && !!space && !isOwner(space.userRole) && !space.adminAccess;
   });
+
+  // The desktop sidebar has its own settings link.
+  const settingsHref = () =>
+    props.variant === "sheet" && canAccessSettings(currentSpace()?.userRole)
+      ? spacePath(currentSpace()?.slug, "/settings")
+      : undefined;
 
   // The Android app's servers. Only the client can see the app, so they arrive after mount.
   const [hosts, setHosts] = createSignal<MobileHosts>();
@@ -110,6 +117,7 @@ export function SpaceSwitcher(props: Props) {
         spaces={selectorSpaces()}
         current={currentUiSpace()}
         allSpacesHref="/spaces"
+        settingsHref={settingsHref()}
         canCreateSpaces={canCreateSpace() === true}
         canLeave={userCanLeaveSpace()}
         loading={spaceIsLoading()}

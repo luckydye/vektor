@@ -1,7 +1,7 @@
 import { createSignal, onCleanup, onMount } from "solid-js";
 import { isServer } from "solid-js/web";
-import { MOBILE_QUERY } from "#composeables/useIsMobile.ts";
-import { useSwipeDrawer } from "#composeables/useSwipeDrawer.ts";
+import { MOBILE_QUERY, useIsMobile } from "#composeables/useIsMobile.ts";
+import { useDrawerReveal, useSwipeDrawer } from "#composeables/useSwipeDrawer.ts";
 import { useTranslation } from "#composeables/useTranslation.ts";
 import { Actions } from "#utils/actions.ts";
 import { readStored, storedText, writeStored } from "#utils/clientStorage.ts";
@@ -30,6 +30,7 @@ const LAYOUT_FADE_MS = 75;
 
 export function Sidebar(props: Props) {
   const t = useTranslation();
+  const isMobile = useIsMobile();
 
   const defaultWidth = () => props.defaultWidth ?? DEFAULT_SIDEBAR_WIDTH;
   const minWidth = () => props.minWidth ?? MIN_SIDEBAR_WIDTH;
@@ -95,7 +96,8 @@ export function Sidebar(props: Props) {
     }, LAYOUT_FADE_MS + 5);
   }
 
-  const isCompact = () => compactLayout();
+  // The mobile drawer is always full width, whatever rail state the desktop width saved.
+  const isCompact = () => compactLayout() && !isMobile();
   const expandedOpacity = () => (isCompact() ? 0 : 1);
   const labelOpacity = () => (isCompact() ? 0 : 1);
   const labelSpace = () => (isCompact() ? 0 : 1);
@@ -111,14 +113,24 @@ export function Sidebar(props: Props) {
 
   const drawer = useSwipeDrawer({
     side: "left",
-    size: () => window.innerWidth,
+    size: () => {
+      if (!sidebarRef) throw new Error("The sidebar is not mounted");
+      return sidebarRef.offsetWidth;
+    },
     openFromScreen: true,
     isOpen: isMobileOpen,
     setOpen: setIsMobileOpen,
   });
 
+  const reveal = useDrawerReveal();
+
   function closeMobileDrawerOnDesktop() {
     if (!isMobileViewport() && isMobileOpen()) setIsMobileOpen(false);
+  }
+
+  /** The drawer covers the page, so following any link, also one in the dock's sheet, closes it. */
+  function closeMobileDrawerOnLink(e: MouseEvent) {
+    if (e.target instanceof Element && e.target.closest("a")) setIsMobileOpen(false);
   }
 
   function dispatchSidebarResize() {
@@ -198,6 +210,7 @@ export function Sidebar(props: Props) {
 
   onMount(() => {
     window.addEventListener("resize", closeMobileDrawerOnDesktop);
+    document.addEventListener("click", closeMobileDrawerOnLink, { capture: true });
 
     Actions.register("ui:toggle:sidebar", {
       title: t("Toggle Sidebar"),
@@ -240,14 +253,26 @@ export function Sidebar(props: Props) {
 
     if (layoutTimer !== undefined) window.clearTimeout(layoutTimer);
     window.removeEventListener("resize", closeMobileDrawerOnDesktop);
+    document.removeEventListener("click", closeMobileDrawerOnLink, { capture: true });
     Actions.unregister("ui:toggle:sidebar");
     Actions.unregister("sidebar:toggle-mobile");
   });
 
   return (
     <>
-      {/* biome-ignore lint/a11y/noStaticElementInteractions: closes the drawer when a link inside it is followed. */}
-      {/* biome-ignore lint/a11y/useKeyWithClickEvents: the links themselves are the keyboard path. */}
+      <button
+        type="button"
+        aria-label={t("Close")}
+        inert={!isMobileOpen()}
+        class="fixed inset-0 z-40 touch-pan-y transition-[backdrop-filter] md:hidden"
+        style={{
+          "backdrop-filter":
+            reveal.progress() === 0 ? undefined : `blur(${reveal.progress() * 3}px)`,
+          transition: reveal.isDragging() ? "none" : undefined,
+        }}
+        onClick={() => setIsMobileOpen(false)}
+        onTouchStart={drawer.startFromDrawer}
+      />
       <div
         ref={sidebarRef}
         data-mobile-open={isMobileOpen() ? "" : undefined}
@@ -274,15 +299,11 @@ export function Sidebar(props: Props) {
         }}
         class={cn(
           "@container sidebar flex md:p-2",
-          "fixed top-0 bottom-0 w-full touch-pan-y transition-transform will-change-transform md:w-(--sidebar-rendered-width)",
+          "fixed top-0 bottom-0 w-[calc(100%-3rem)] touch-pan-y transition-transform will-change-transform md:w-(--sidebar-rendered-width)",
           "z-40 md:z-10",
           "md:translate-x-0",
           isMobileOpen() || drawer.isDragging() ? "translate-x-0" : "-translate-x-full",
         )}
-        onClick={(e) => {
-          const target = e.target as HTMLElement;
-          if (target.tagName === "A" || target.closest("a")) setIsMobileOpen(false);
-        }}
         onTouchStart={drawer.startFromDrawer}
       >
         <div

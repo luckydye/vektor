@@ -29,6 +29,8 @@ interface Props {
   onAddHost?: () => void;
   current?: SelectorSpace | null;
   allSpacesHref?: string;
+  /** Settings of the current space; omitted without access to them. */
+  settingsHref?: string;
   canCreateSpaces?: boolean;
   canLeave?: boolean;
   loading?: boolean;
@@ -89,6 +91,19 @@ export function SpaceSelector(props: Props) {
       </Index>
 
       <div class="mt-1 flex flex-col gap-0.5 border-line border-t pt-1">
+        <Show when={props.settingsHref}>
+          {(href) => (
+            <a
+              href={href()}
+              class="menu-item"
+              onClick={(event) => dismissPopover(event.currentTarget)}
+            >
+              <Icon name="settings" />
+              <span class="font-medium text-ui leading-none">{t("Space Settings")}</span>
+            </a>
+          )}
+        </Show>
+
         <Show when={props.allSpacesHref}>
           {(href) => (
             <a href={href()} class="menu-item">

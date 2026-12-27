@@ -278,13 +278,17 @@
       opacity 200ms ease;
   }
 
+  & .dialog-panel-centered {
+    --dialog-closed-transform: translateY(0.5rem) scale(0.97);
+  }
+
   &[hidden] .dialog-backdrop {
     opacity: 0;
   }
 
   &[hidden] .dialog-panel {
     opacity: 0;
-    transform: translateY(100%);
+    transform: var(--dialog-closed-transform, translateY(100%));
   }
 
   @variant md {
@@ -300,7 +304,7 @@
 
     &:not([hidden]) .dialog-panel {
       opacity: 0;
-      transform: translateY(100%);
+      transform: var(--dialog-closed-transform, translateY(100%));
     }
   }
 }

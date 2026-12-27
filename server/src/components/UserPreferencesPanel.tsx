@@ -60,7 +60,7 @@ type ViewTransitionDocument = Document & {
 
 const sections = [
   { id: "general", label: "Preferences", icon: "preferences" },
-  { id: "integrations", label: "Integrations", icon: "extension" },
+  { id: "integrations", label: "Connections", icon: "extension" },
   { id: "tokens", label: "Access Tokens", icon: "lock-element" },
   { id: "desktop", label: "Desktop App", icon: "presentation" },
   { id: "mobile", label: "Mobile App", icon: "presentation" },

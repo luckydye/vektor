@@ -246,7 +246,7 @@ The component uses `:host` custom properties:
 --hc-border, --hc-border-strong
 
 --hc-danger, --hc-good
---hc-radius
+--hc-radius, --hc-idle-height
 --hc-font, --hc-mono
 ```
 

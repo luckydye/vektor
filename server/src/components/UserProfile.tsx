@@ -172,9 +172,12 @@ export function UserProfile(props: { variant?: "sidebar" | "dock" }) {
               <Show
                 when={isMobile() ? mobileSection() : null}
                 fallback={
-                  <div class="profile-sheet-view" data-direction={mobileNavDirection()}>
-                    <div class="space-y-0.5 p-1.5">
-                      <Show when={isMobile()}>
+                  <div
+                    class="profile-sheet-view flex flex-col"
+                    data-direction={mobileNavDirection()}
+                  >
+                    <Show when={isMobile()}>
+                      <div class="p-1.5">
                         <button
                           type="button"
                           onClick={() => openMobilePage("spaces")}
@@ -208,7 +211,9 @@ export function UserProfile(props: { variant?: "sidebar" | "dock" }) {
                             name="chevron-right-thin"
                           />
                         </button>
-                      </Show>
+                      </div>
+                    </Show>
+                    <div class="space-y-0.5 p-1.5 max-md:order-last">
                       <For each={sections()}>
                         {(section) => (
                           <button
@@ -221,14 +226,6 @@ export function UserProfile(props: { variant?: "sidebar" | "dock" }) {
                           </button>
                         )}
                       </For>
-                      <a
-                        href="https://github.com/luckydye/vektor"
-                        class="menu-item"
-                        onClick={(event) => dismissPopover(event.currentTarget)}
-                      >
-                        <Icon class="h-4 w-4 flex-none" name="source-code" />
-                        <span>{t("Source")}</span>
-                      </a>
                       {}
                       <Show when={!isNoAuthMode()}>
                         <button
@@ -242,7 +239,7 @@ export function UserProfile(props: { variant?: "sidebar" | "dock" }) {
                       </Show>
                     </div>
 
-                    <div class="border-line border-t p-4">
+                    <div class="border-line border-t p-4 max-md:border-b">
                       <div class="flex items-center gap-3">
                         <div class="min-w-0 flex-1">
                           <p class="truncate font-medium text-ink text-ui">

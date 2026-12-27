@@ -184,7 +184,7 @@ export function Navigation(props: {
     <div class="z-1 flex h-full flex-col">
       {}
       <div
-        class="sticky top-0 z-10 flex-none rounded-t-panel px-2 pt-2 pb-1 max-md:px-4"
+        class="sticky top-0 z-10 flex-none rounded-t-panel px-2 pt-2 pb-1 max-md:hidden"
         classList={{ hidden: documentTree()?.isCategoryPushed === true }}
       >
         <SpaceSwitcher />
@@ -273,7 +273,7 @@ export function Navigation(props: {
             class="contents"
             classList={{ hidden: documentTree()?.isCategoryPushed === true }}
           >
-            <div class="sidebar-shortcuts sidebar-group-pad flex flex-none flex-col gap-0.5 px-2 max-md:grid max-md:auto-cols-fr max-md:grid-flow-col max-md:gap-2 max-md:px-4">
+            <div class="sidebar-group-pad flex flex-none flex-col gap-0.5 px-2 max-md:px-4 max-md:mt-4">
               <MenuLink
                 icon="home"
                 text={t(layout.homeApp() ? "Home" : "Activity")}
@@ -289,6 +289,7 @@ export function Navigation(props: {
               />
               <Show when={userCanAccessSettings()}>
                 <MenuLink
+                  class="max-md:hidden"
                   icon="settings"
                   text={t("Settings")}
                   href={spacePath(currentSpace()?.slug, "/settings")}
@@ -320,35 +321,37 @@ export function Navigation(props: {
                     <Show
                       when={visibleApps().length + drafts().length > 0 && !isLoading()}
                     >
-                      <div class="sidebar-tiles flex flex-none flex-col gap-0.5 px-2 max-md:grid max-md:grid-cols-2 max-md:gap-2 max-md:px-4">
-                        <For each={visibleApps()}>
-                          {(app) => (
-                            <MenuLink
-                              icon="extension"
-                              iconSvg={app.route.menuItem?.icon}
-                              text={app.title}
-                              href={spacePath(
-                                currentSpace()?.slug,
-                                `/x/${app.route.path}`,
-                              )}
-                              isActive={activeRoute() === `x/${app.route.path}`}
-                            />
-                          )}
-                        </For>
-                        <For each={drafts()}>
-                          {(draft) => (
-                            <MenuLink
-                              icon="extension"
-                              text={draft.name}
-                              isOpen={isDraftOpen(draft.id)}
-                              onClick={() => toggleDraft(draft.id)}
-                            >
-                              <span class="sidebar-label-fade shrink-0 rounded-pill bg-accent-soft px-1.5 py-0.5 font-medium text-accent-text text-ui-xs">
-                                {t("Draft")}
-                              </span>
-                            </MenuLink>
-                          )}
-                        </For>
+                      <div class="flex-none px-2 max-md:px-4">
+                        <div class="sidebar-card flex flex-col gap-0.5">
+                          <For each={visibleApps()}>
+                            {(app) => (
+                              <MenuLink
+                                icon="extension"
+                                iconSvg={app.route.menuItem?.icon}
+                                text={app.title}
+                                href={spacePath(
+                                  currentSpace()?.slug,
+                                  `/x/${app.route.path}`,
+                                )}
+                                isActive={activeRoute() === `x/${app.route.path}`}
+                              />
+                            )}
+                          </For>
+                          <For each={drafts()}>
+                            {(draft) => (
+                              <MenuLink
+                                icon="extension"
+                                text={draft.name}
+                                isOpen={isDraftOpen(draft.id)}
+                                onClick={() => toggleDraft(draft.id)}
+                              >
+                                <span class="sidebar-label-fade shrink-0 rounded-pill bg-accent-soft px-1.5 py-0.5 font-medium text-accent-text text-ui-xs">
+                                  {t("Draft")}
+                                </span>
+                              </MenuLink>
+                            )}
+                          </For>
+                        </div>
                       </div>
                     </Show>
                   </Match>

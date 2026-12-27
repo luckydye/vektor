@@ -1209,6 +1209,9 @@ button:focus-visible {
   }
 
   :host([data-idle]) .composer {
+    display: grid;
+    align-content: center;
+    min-height: var(--hc-idle-height, 0);
     border-radius: 999px;
   }
 
@@ -1217,7 +1220,7 @@ button:focus-visible {
   }
 
   :host([data-idle]) .placeholder {
-    top: 12px;
+    top: 10px;
   }
 
   .attach,

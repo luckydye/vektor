@@ -864,8 +864,7 @@ a-lightbox-blur[enabled] {
   }
 }
 
-/* The mobile sidebar fills the screen, so its entries become tiles and grouped cards. In the
-   components layer, so an entry's own selected and pressed fills still win. */
+/* The mobile sidebar fills the screen, so its entries become grouped cards. */
 @layer components {
   @media (width < 48rem) {
     .sidebar {
@@ -873,24 +872,10 @@ a-lightbox-blur[enabled] {
       --sidebar-bot-avatar-size: 1.75rem !important;
       --sidebar-bot-emoji-size: 1rem !important;
     }
-    .sidebar-tiles > .sidebar-section-label,
-    .sidebar-tiles > :only-child {
-      grid-column: 1 / -1;
-    }
-    .sidebar-shortcuts > a {
-      padding-block: 0.75rem;
-    }
-    .sidebar-shortcuts > a > span {
-      flex-direction: column;
-    }
-    .sidebar-card,
-    .sidebar-tiles :is(a, button),
-    .sidebar-shortcuts > a {
+    .sidebar-card {
       border: 1px solid var(--color-line);
       border-radius: var(--radius-card);
       background-color: var(--color-surface);
-    }
-    .sidebar-card {
       padding: 0.25rem;
     }
   }
@@ -943,9 +928,10 @@ a-lightbox-blur[enabled] {
     position: fixed;
     left: 4.875rem;
     right: 4.875rem;
-    bottom: calc(var(--safe-area-bottom) + 0.5rem + 2px);
+    bottom: calc(var(--safe-area-bottom) + 0.5rem);
     z-index: 1002;
     width: auto;
+    --hc-idle-height: 54px;
   }
   body:has(.sidebar[data-mobile-open]) .mobile-dock {
     --mobile-dock-fade: var(--color-app);

@@ -17,6 +17,8 @@ interface Props {
   panelHeight?: string;
   bodyClass?: string;
   expand?: boolean;
+  /** Stays a centered dialog on phones, above the dock, instead of becoming a sheet. */
+  centered?: boolean;
   header?: JSX.Element;
   footer?: JSX.Element;
   children?: JSX.Element;
@@ -37,6 +39,7 @@ export function Dialog(props: Props) {
       panelHeight: "",
       bodyClass: "px-5 pt-2 pb-5 overflow-y-auto",
       expand: false,
+      centered: false,
     },
     props,
   );
@@ -70,7 +73,11 @@ export function Dialog(props: Props) {
       <a-blur
         attr:hidden={merged.show ? undefined : ""}
         attr:enabled={merged.show ? "" : undefined}
-        class="dialog-layer fixed z-100 flex items-end justify-center md:items-center"
+        class={`dialog-layer fixed flex justify-center ${
+          merged.centered
+            ? "z-[1010] items-center px-4"
+            : "z-100 items-end md:items-center"
+        }`}
         style={viewportLayerStyle(viewport())}
         on:exit={onDismiss}
       >
@@ -86,17 +93,26 @@ export function Dialog(props: Props) {
         <div
           role="dialog"
           aria-modal="true"
-          class={`dialog-panel relative flex w-full flex-col overflow-clip rounded-t-panel border border-line bg-surface shadow-e4 max-md:pb-[var(--mobile-dock-space)] md:rounded-panel ${merged.maxWidth} ${merged.panelHeight} ${
+          class={`dialog-panel relative flex w-full flex-col overflow-clip border border-line bg-surface shadow-e4 ${
+            merged.centered
+              ? "dialog-panel-centered max-w-[28rem] rounded-panel"
+              : "rounded-t-panel max-md:pb-[var(--mobile-dock-space)] md:rounded-panel"
+          } ${merged.maxWidth} ${merged.panelHeight} ${
             merged.expand ? "h-[90%] md:h-[85%]" : "max-h-[90%] md:max-h-[85%]"
           }`}
           onClick={(event) => event.stopPropagation()}
         >
-          <div class="flex flex-none justify-center pt-2 pb-1 md:hidden">
-            <div class="h-1 w-9 rounded-full bg-line-emphasis" />
-          </div>
+          <Show when={!merged.centered}>
+            <div class="flex flex-none justify-center pt-2 pb-1 md:hidden">
+              <div class="h-1 w-9 rounded-full bg-line-emphasis" />
+            </div>
+          </Show>
 
           <Show when={merged.title || merged.header}>
-            <div class="flex flex-none items-center justify-between gap-3 px-5 pt-3 pb-2 md:pt-5">
+            <div
+              class="flex flex-none items-center justify-between gap-3 px-5 pb-2 md:pt-5"
+              classList={{ "pt-5": merged.centered, "pt-3": !merged.centered }}
+            >
               <Show
                 when={merged.header}
                 fallback={

@@ -128,7 +128,7 @@ export function PinnedDocuments() {
     <category-target
       attr:data-category-id={PINNED_CATEGORY_ID}
       attr:data-space-id={currentSpace()?.id}
-      class="sidebar-tiles flex flex-none flex-col gap-0.5 rounded-md px-2 max-md:grid max-md:grid-cols-2 max-md:gap-2 max-md:px-4 not-has-[page-target]:-mt-3xs [&[data-drag-over]]:outline-accent"
+      class="flex flex-none flex-col gap-0.5 rounded-md px-2 max-md:px-4 not-has-[page-target]:-mt-3xs [&[data-drag-over]]:outline-accent"
       classList={{
         "outline-2 -outline-offset-2 outline-neutral-400 outline-dashed":
           !!draggedDocument() && (pinnedDocuments().length > 0 || showEmptyTarget()),
@@ -136,29 +136,31 @@ export function PinnedDocuments() {
     >
       <Show when={documents().length > 0}>
         <SectionLabel text={t("Pinned")} />
+        <div class="sidebar-card flex flex-col gap-0.5">
+          <For each={documents()}>
+            {(doc: DocumentWithProperties) => {
+              const url = () => spacePath(currentSpace()?.slug, `/doc/${doc.slug}`);
+              return (
+                <page-target
+                  attr:data-document-id={doc.id}
+                  attr:data-document-type={doc.type ?? undefined}
+                  attr:data-space-id={currentSpace()?.id}
+                  attr:data-document-url={url()}
+                  attr:data-reorderable=""
+                  class="block [&[data-dragging]]:opacity-50 [&[data-drop-placement=after]]:shadow-[0_1px_0_0_var(--color-neutral-400)] [&[data-drop-placement=before]]:shadow-[0_-1px_0_0_var(--color-neutral-400)]"
+                >
+                  <MenuLink
+                    icon={documentTypeIcon(doc.type)}
+                    text={documentTitle(doc, lang)}
+                    href={url()}
+                    isActive={activeDocSlug() === doc.slug}
+                  />
+                </page-target>
+              );
+            }}
+          </For>
+        </div>
       </Show>
-      <For each={documents()}>
-        {(doc: DocumentWithProperties) => {
-          const url = () => spacePath(currentSpace()?.slug, `/doc/${doc.slug}`);
-          return (
-            <page-target
-              attr:data-document-id={doc.id}
-              attr:data-document-type={doc.type ?? undefined}
-              attr:data-space-id={currentSpace()?.id}
-              attr:data-document-url={url()}
-              attr:data-reorderable=""
-              class="block [&[data-dragging]]:opacity-50 [&[data-drop-placement=after]]:shadow-[0_1px_0_0_var(--color-neutral-400)] [&[data-drop-placement=before]]:shadow-[0_-1px_0_0_var(--color-neutral-400)]"
-            >
-              <MenuLink
-                icon={documentTypeIcon(doc.type)}
-                text={documentTitle(doc, lang)}
-                href={url()}
-                isActive={activeDocSlug() === doc.slug}
-              />
-            </page-target>
-          );
-        }}
-      </For>
       <Show when={showEmptyTarget()}>
         <div class="flex min-h-[32px] items-center gap-1.5 @max-rail:justify-start rounded-md px-3xs text-neutral-500 text-size-normal">
           <Icon class="h-3.5 w-3.5 flex-none" name="pin-to-home" />
