@@ -4,7 +4,7 @@ const SPACE = process.env.VEKTOR_E2E_SPACE;
 
 /** Opens a fresh copy of a seeded canvas, so no test sees what another one drew. */
 export async function openCanvasCopy(page: Page, documentId: string | undefined) {
-  if (!SPACE || !documentId) throw new Error("Run these through `task test:e2e`");
+  if (!SPACE || !documentId) throw new Error("Run these through `make test-e2e`");
   const spaces = (await (await page.request.get("/api/v1/spaces")).json()) as Array<{
     id: string;
     slug: string;

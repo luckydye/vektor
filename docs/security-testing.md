@@ -74,7 +74,7 @@ hours of false positives.
 
 ## 3. Environment setup
 
-The binary is `server/vektor` (build with `mise exec -- task compile` from repo root; run `bun i` at
+The binary is `server/vektor` (build with `mise exec -- make compile` from repo root; run `bun i` at
 root and in `server/` first if Astro/tsconfig errors). Copy it into isolated run dirs so each server
 has its own data.
 

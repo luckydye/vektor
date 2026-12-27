@@ -18,11 +18,11 @@ bun i          # once, to install @napi-rs/cli
 bun run build  # → ../../src/files/native/image-<platform>-<arch>.node
 ```
 
-`task setup` (repo root) runs this automatically.
+`make setup` (repo root) runs this automatically.
 
 The output filename encodes Bun's `process.platform`/`process.arch` so a
 checkout can hold addons for multiple platforms side by side. The artifacts are
-git-ignored — they're rebuilt by `task setup` locally and per-runner in CI.
+git-ignored — they're rebuilt by `make setup` locally and per-runner in CI.
 
 ## How it's wired in
 
