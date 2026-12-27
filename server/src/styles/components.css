@@ -940,11 +940,15 @@ a-lightbox-blur[enabled] {
      shadow root): the dock buttons belong to the page, not over the keyboard. */
   body:has(input:focus, textarea:focus, [contenteditable="true"]:focus) .mobile-dock,
   body:has(hearth-composer:focus-within) .mobile-dock,
+  /* A chat's full composer takes the dock's place, except under the open sidebar. */
+  body:has(.chat-composer-slot hearth-composer:not([data-idle])):not(
+    :has(.sidebar[data-mobile-open])
+  ) .mobile-dock,
   body:has(.search-filter-sheet[enabled]) .mobile-dock {
     display: none;
   }
-  /* The dock is gone while typing, so the composer does not keep its height below it. */
-  .chat-composer-slot:has(hearth-composer:focus-within) {
+  /* The dock is gone beside the full composer, which does not keep its height below it. */
+  .chat-composer-slot:has(hearth-composer:not([data-idle])) {
     padding-bottom: calc(0.5rem + var(--safe-area-bottom));
   }
   /* The filter sheet pins its header and "Show results" footer; only the middle scrolls. */
