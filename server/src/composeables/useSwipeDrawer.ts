@@ -87,7 +87,11 @@ export function useSwipeDrawer(options: Options) {
   function isGestureExcluded(e: Event) {
     return e.composedPath().some((target) => {
       if (!(target instanceof Element)) return false;
-      if (target.matches("a-track, input[type='range'], [role='slider']")) return true;
+      if (
+        target.matches("a-lightbox-blur, a-track, input[type='range'], [role='slider']")
+      ) {
+        return true;
+      }
       const style = getComputedStyle(target);
       if (axis === "x") {
         return (

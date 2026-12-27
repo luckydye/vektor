@@ -1,6 +1,7 @@
 package de.vektor.app;
 
 import android.Manifest;
+import android.app.DownloadManager;
 import android.app.NativeActivity;
 import android.app.role.RoleManager;
 import android.content.Intent;
@@ -8,6 +9,7 @@ import android.content.pm.PackageManager;
 import android.graphics.PixelFormat;
 import android.net.Uri;
 import android.os.Bundle;
+import android.os.Environment;
 import android.security.NetworkSecurityPolicy;
 import android.view.Gravity;
 import android.view.KeyEvent;
@@ -17,12 +19,14 @@ import android.view.WindowManager;
 import android.webkit.CookieManager;
 import android.webkit.JavascriptInterface;
 import android.webkit.PermissionRequest;
+import android.webkit.URLUtil;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.widget.Toast;
 
 import org.json.JSONException;
 import org.json.JSONObject;
@@ -264,6 +268,8 @@ public final class VektorActivity extends NativeActivity {
                     runOnUiThread(() -> answerMicrophoneRequest(request));
                 }
             });
+            view.setDownloadListener((download, userAgent, disposition, mimeType, length) ->
+                    download(download, userAgent, disposition, mimeType));
             // The panel has the keyboard focus, so Back arrives here: it goes back in the page's
             // history, and from its first page to the home screen, like any root screen.
             view.setOnKeyListener((v, keyCode, event) -> {
@@ -664,6 +670,25 @@ public final class VektorActivity extends NativeActivity {
     private static void dispatchAssistant(JSONObject event) {
         VektorActivity activity = instance;
         if (activity != null) activity.runOnUiThread(() -> assistant(event.toString()));
+    }
+
+    /** Saves a file the page offers for download to the device's Downloads folder. */
+    private void download(String url, String userAgent, String disposition, String mimeType) {
+        // DownloadManager runs outside the WebView: it cannot read the page's blob: and data: URLs.
+        if (!URLUtil.isNetworkUrl(url)) {
+            Toast.makeText(this, "The app cannot save this file yet.", Toast.LENGTH_LONG).show();
+            return;
+        }
+        // Images are served `inline`, and `guessFileName` only reads the name of an `attachment`.
+        String name = URLUtil.guessFileName(
+                url, disposition.replaceFirst("(?i)^\\s*inline", "attachment"), mimeType);
+        getSystemService(DownloadManager.class).enqueue(new DownloadManager.Request(Uri.parse(url))
+                .addRequestHeader("Cookie", CookieManager.getInstance().getCookie(url))
+                .addRequestHeader("User-Agent", userAgent)
+                .setMimeType(mimeType)
+                .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+                .setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, name));
+        Toast.makeText(this, "Downloading " + name, Toast.LENGTH_SHORT).show();
     }
 
     /** Grants or denies a page's audio capture request, asking the user once if needed. */

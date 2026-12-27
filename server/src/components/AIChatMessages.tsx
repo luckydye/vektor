@@ -14,6 +14,7 @@ import type { AIChatMessage, ChatDocumentRef } from "#api/client.ts";
 import type { ChatAuthor } from "#composeables/useBotChannels.ts";
 import type { ChatConnections } from "#composeables/useChatConnections.ts";
 import type { RoleChange, RoleProposalStatus } from "#composeables/useChatSession.ts";
+import { useLightboxNavigation } from "#composeables/useLightboxNavigation.ts";
 import { useLocale } from "#composeables/useTranslation.ts";
 import { highlightStaticCodeBlocks } from "#editor/prism.ts";
 import { withTransformParams } from "#files/transformUrl.ts";
@@ -616,17 +617,7 @@ function MarkdownContent(props: { content: string; class?: string }) {
     void swap(next, offset);
   }
 
-  onMount(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (!lightbox?.opened) return;
-      const offset = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
-      if (offset === 0) return;
-      event.preventDefault();
-      step(offset);
-    };
-    window.addEventListener("keydown", onKeyDown);
-    onCleanup(() => window.removeEventListener("keydown", onKeyDown));
-  });
+  useLightboxNavigation({ isOpen: () => lightbox?.opened ?? false, step });
 
   return (
     <>
@@ -663,7 +654,10 @@ function MarkdownContent(props: { content: string; class?: string }) {
               class="max-h-[85vh] max-w-[90vw] rounded-lg object-contain shadow-2xl"
               alt={item().alt}
             />
-            <div slot="content" class="fixed top-4 right-4 flex items-center gap-4xs">
+            <div
+              slot="content"
+              class="fixed top-[calc(1rem+var(--safe-area-top))] right-4 flex items-center gap-4xs"
+            >
               <a
                 href={item().url}
                 download={item().alt || "image"}

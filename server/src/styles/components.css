@@ -609,6 +609,8 @@ details[open] .details-chevron {
 }
 
 a-lightbox-blur {
+  /* Sideways swipes change the image (useLightboxNavigation). */
+  touch-action: pan-y pinch-zoom;
   backdrop-filter: blur(0);
   transition: backdrop-filter 180ms ease;
 }
