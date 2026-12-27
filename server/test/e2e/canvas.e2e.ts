@@ -1,5 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
-import { openCanvasCopy } from "./canvasCopy.ts";
+import { openCanvasCopy, scenePixel } from "./canvasCopy.ts";
 
 const SPACE = process.env.VEKTOR_E2E_SPACE ?? "visual";
 const CANVAS = process.env.VEKTOR_E2E_CANVAS;
@@ -149,6 +149,8 @@ test("repaints while a shape is dragged", async ({ page }) => {
   await openCanvas(page);
   const before = await noteLeft(page);
   const grab = await grabPoint(page);
+  const inside = { x: before + 12, y: grab.y + 8 };
+  const color = await scenePixel(page, inside);
 
   await page.mouse.move(grab.x, grab.y);
   await page.mouse.down();
@@ -156,9 +158,15 @@ test("repaints while a shape is dragged", async ({ page }) => {
     await page.mouse.move(grab.x + step * 14, grab.y + step * 6);
   }
 
+  // The elements in the page hold still until the drag ends, so only the paint can tell.
   await expect
-    .poll(() => noteLeft(page), { message: "the shape must follow the pointer" })
-    .toBeGreaterThan(before + 60);
+    .poll(() => scenePixel(page, { x: inside.x + 12 * 14, y: inside.y + 12 * 6 }), {
+      message: "the shape must follow the pointer",
+    })
+    .toEqual(color);
+  expect(await scenePixel(page, inside), "the shape must leave its place").not.toEqual(
+    color,
+  );
 
   await page.mouse.up();
   await expect.poll(() => noteLeft(page)).toBeGreaterThan(before + 60);

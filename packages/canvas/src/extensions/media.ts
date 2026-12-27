@@ -259,7 +259,8 @@ export const CanvasImage = CanvasElement.create({
   },
 
   addEditing() {
-    return { handles: outlineHandles };
+    // Further in than on other shapes, clear of the edges that drag the crop.
+    return { handles: (shape) => outlineHandles(shape, 26) };
   },
 
   addProperties() {

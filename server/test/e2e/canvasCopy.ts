@@ -19,3 +19,21 @@ export async function openCanvasCopy(page: Page, documentId: string | undefined)
   await page.goto(`/${SPACE}/doc/${document.slug}`);
   await page.waitForSelector("vektor-canvas .canvas-viewport", { timeout: 30_000 });
 }
+
+/** The painted colour of the canvas at a point of the page. */
+export function scenePixel(page: Page, point: { x: number; y: number }) {
+  return page.evaluate(({ x, y }) => {
+    const canvas = document.querySelector<HTMLCanvasElement>("canvas.canvas-scene");
+    if (!canvas) throw new Error("no scene layer");
+    const rect = canvas.getBoundingClientRect();
+    const copy = document.createElement("canvas");
+    copy.width = canvas.width;
+    copy.height = canvas.height;
+    const context = copy.getContext("2d")!;
+    context.drawImage(canvas, 0, 0);
+    const scale = canvas.width / rect.width;
+    const px = Math.round((x - rect.left) * scale);
+    const py = Math.round((y - rect.top) * scale);
+    return Array.from(context.getImageData(px, py, 1, 1).data);
+  }, point);
+}

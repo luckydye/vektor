@@ -72,7 +72,7 @@ afterAll(() => {
 });
 
 describe("bot channels", () => {
-  it("lists channels, never private sessions", async () => {
+  it("lists shared channels beside the caller's own private sessions", async () => {
     const channelId = await newSession({
       visibility: "space",
       title: "Release bot",
@@ -85,7 +85,7 @@ describe("bot channels", () => {
     const { sessions } = await response.json();
     const titles = sessions.map((session: { title: string }) => session.title);
     expect(titles).toContain("Release bot");
-    expect(titles).not.toContain("My private chat");
+    expect(titles).toContain("My private chat");
     expect(sessions.find((s: { id: string }) => s.id === channelId)).toMatchObject({
       visibility: "space",
       access: "editor",

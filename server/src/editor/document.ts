@@ -42,6 +42,7 @@ import {
   type EditorContext,
 } from "./extensions.ts";
 import { highlightStaticCodeBlocks } from "./prism.ts";
+import { addCreateRange } from "./shadowRange.ts";
 
 type ProsemirrorMapping = Parameters<typeof relativePositionToAbsolutePosition>[3];
 
@@ -626,17 +627,6 @@ class DocumentView extends HTMLElement {
     return style;
   }
 
-  private ensureShadowRootCompatibility(shadow: ShadowRoot) {
-    if (
-      typeof (shadow as ShadowRoot & { createRange?: unknown }).createRange !== "function"
-    ) {
-      Object.defineProperty(shadow, "createRange", {
-        configurable: true,
-        value: document.createRange.bind(document),
-      });
-    }
-  }
-
   private ensureShadowRoot() {
     let shadow = this.root;
     if (!shadow) {
@@ -648,7 +638,7 @@ class DocumentView extends HTMLElement {
         shadow.replaceChildren(clone);
       }
     }
-    this.ensureShadowRootCompatibility(shadow);
+    addCreateRange(shadow);
     return shadow;
   }
 

@@ -12,6 +12,7 @@ import {
 } from "#editor/collaboration.ts";
 import codeStyles from "#editor/css/code.css?inline";
 import { Collaboration } from "#editor/extensions/Collaboration.ts";
+import { addCreateRange } from "#editor/shadowRange.ts";
 
 export interface CodeEditorElementApi extends HTMLElement {
   value: string;
@@ -282,10 +283,7 @@ if (
       constructor() {
         super();
         this.shadow = this.attachShadow({ mode: "open" });
-        const shadowWithRange = this.shadow as ShadowRoot & {
-          createRange?: () => Range;
-        };
-        shadowWithRange.createRange ??= () => document.createRange();
+        addCreateRange(this.shadow);
         const style = document.createElement("style");
         style.textContent = SHADOW_STYLES;
         this.shadow.appendChild(style);
