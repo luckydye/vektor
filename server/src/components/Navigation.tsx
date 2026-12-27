@@ -184,7 +184,7 @@ export function Navigation(props: {
     <div class="z-1 flex h-full flex-col">
       {}
       <div
-        class="sticky top-0 z-10 flex-none rounded-t-panel px-2 pt-2 pb-1 max-md:hidden"
+        class="sticky top-0 z-10 flex-none rounded-t-panel px-2 pt-2 pb-1 max-md:px-4"
         classList={{ hidden: documentTree()?.isCategoryPushed === true }}
       >
         <SpaceSwitcher />
@@ -273,7 +273,7 @@ export function Navigation(props: {
             class="contents"
             classList={{ hidden: documentTree()?.isCategoryPushed === true }}
           >
-            <div class="sidebar-group-pad flex flex-none flex-col gap-0.5 px-2">
+            <div class="sidebar-shortcuts sidebar-group-pad flex flex-none flex-col gap-0.5 px-2 max-md:grid max-md:auto-cols-fr max-md:grid-flow-col max-md:gap-2 max-md:px-4">
               <MenuLink
                 icon="home"
                 text={t(layout.homeApp() ? "Home" : "Activity")}
@@ -320,7 +320,7 @@ export function Navigation(props: {
                     <Show
                       when={visibleApps().length + drafts().length > 0 && !isLoading()}
                     >
-                      <div class="flex flex-none flex-col gap-0.5 px-2">
+                      <div class="sidebar-tiles flex flex-none flex-col gap-0.5 px-2 max-md:grid max-md:grid-cols-2 max-md:gap-2 max-md:px-4">
                         <For each={visibleApps()}>
                           {(app) => (
                             <MenuLink
@@ -367,7 +367,7 @@ export function Navigation(props: {
                     <PinnedDocuments />
                   </Match>
                   <Match when={section === "categories"}>
-                    <div class="sidebar-categories px-2">
+                    <div class="sidebar-categories px-2 max-md:px-4">
                       <Show when={documentTree()?.isEditMode}>
                         <div class="mb-1 flex min-h-[20px] items-center justify-between gap-3xs px-2">
                           <span class="truncate text-ink-subtle text-ui-xs">

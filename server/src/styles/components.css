@@ -862,6 +862,38 @@ a-lightbox-blur[enabled] {
   }
 }
 
+/* The mobile sidebar fills the screen, so its entries become tiles and grouped cards. In the
+   components layer, so an entry's own selected and pressed fills still win. */
+@layer components {
+  @media (width < 48rem) {
+    .sidebar {
+      --sidebar-icon-size: 1.25rem !important;
+      --sidebar-bot-avatar-size: 1.75rem !important;
+      --sidebar-bot-emoji-size: 1rem !important;
+    }
+    .sidebar-tiles > .sidebar-section-label,
+    .sidebar-tiles > :only-child {
+      grid-column: 1 / -1;
+    }
+    .sidebar-shortcuts > a {
+      padding-block: 0.75rem;
+    }
+    .sidebar-shortcuts > a > span {
+      flex-direction: column;
+    }
+    .sidebar-card,
+    .sidebar-tiles :is(a, button),
+    .sidebar-shortcuts > a {
+      border: 1px solid var(--color-line);
+      border-radius: var(--radius-card);
+      background-color: var(--color-surface);
+    }
+    .sidebar-card {
+      padding: 0.25rem;
+    }
+  }
+}
+
 @media (width < 48rem) {
   .menu-item {
     min-height: 2.75rem;
@@ -912,6 +944,9 @@ a-lightbox-blur[enabled] {
     bottom: calc(var(--safe-area-bottom) + 0.5rem + 2px);
     z-index: 1002;
     width: auto;
+  }
+  body:has(.sidebar[data-mobile-open]) .mobile-dock {
+    --mobile-dock-fade: var(--color-app);
   }
   /* The keyboard is up while a text field is focused (the chat composer edits inside its
      shadow root): the dock buttons belong to the page, not over the keyboard. */

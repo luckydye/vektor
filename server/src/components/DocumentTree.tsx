@@ -682,12 +682,12 @@ export function DocumentTree(props: Props) {
           </Show>
         </Show>
 
-        <Show when={!isLoading()}>
-          <div class="space-y-1 px-0">
+        <Show when={!isLoading() && (isEditMode() || categories().length > 0)}>
+          <div class="sidebar-card space-y-1">
             <Show when={pushedCategory()}>
               {(category) => (
                 <div>
-                  <div class="sticky top-0 z-20 -mx-2 grid h-14 grid-cols-[1fr_auto_1fr] items-center gap-2 bg-surface/95 px-3 backdrop-blur-md">
+                  <div class="sticky top-0 z-20 grid h-14 grid-cols-[1fr_auto_1fr] items-center gap-2 rounded-t-card bg-surface/95 px-3 backdrop-blur-md">
                     <Button
                       variant="ghost"
                       icon="chevron-left-large"
@@ -769,12 +769,12 @@ export function DocumentTree(props: Props) {
                             <button
                               type="button"
                               onClick={() => openCategory(category())}
-                              class="flex flex-1 items-center gap-2 py-1 pr-2 pl-2 max-md:py-2.5 text-left overflow-hidden whitespace-nowrap hyphens-auto group-hover/category:clip-right group-focus-within/category:clip-right"
+                              class="flex flex-1 items-center gap-2 py-1 pr-2 pl-2 max-md:min-h-11 max-md:gap-2.5 text-left overflow-hidden whitespace-nowrap hyphens-auto group-hover/category:clip-right group-focus-within/category:clip-right"
                               aria-expanded={isCategoryOpen(category())}
                             >
                               <CategoryBadge
                                 category={category()}
-                                class="h-[18px] w-[18px]"
+                                class="h-[18px] w-[18px] max-md:h-7 max-md:w-7"
                               >
                                 <Icon
                                   class={cn(

@@ -443,6 +443,7 @@
   --safe-area-bottom: env(safe-area-inset-bottom, 0px);
   --app-height: calc(100dvh - var(--safe-area-top));
   --mobile-dock-space: calc(4.5rem + var(--safe-area-bottom));
+  --mobile-dock-fade: var(--color-background);
 }
 
 @media (prefers-color-scheme: dark) {
