@@ -2,6 +2,7 @@ use vektor_core::blob::bytes_stream;
 use vektor_core::files::ingest::{IndexedUpload, NewUpload};
 use vektor_core::Error;
 
+use crate::chat::channel;
 use crate::{strings, TestSpace};
 
 fn upload(name: &str, reference_id: Option<&str>) -> NewUpload {
@@ -109,18 +110,8 @@ async fn text_the_core_cannot_read_is_left_to_the_consumer() {
 
 #[tokio::test]
 async fn deleting_a_chat_session_removes_its_referenced_files() {
-    use vektor_core::ai::chat_sessions::{ChatSessionSource, NewChatSession};
-
     let space = TestSpace::new().await;
-    let session = space
-        .chat()
-        .create(NewChatSession {
-            title: "Bot".into(),
-            source: ChatSessionSource::Chat,
-            ..Default::default()
-        })
-        .await
-        .unwrap();
+    let session = space.chat().create(channel("Bot")).await.unwrap();
     let attached = store(&space, "chat-photo.png", Some(&session.id), &png_header(10, 10)).await;
     let listed = space.files().list_by_reference(&session.id).await.unwrap();
     assert_eq!(listed.len(), 1);

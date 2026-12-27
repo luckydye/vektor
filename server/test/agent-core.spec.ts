@@ -244,7 +244,7 @@ describe("Vektor's agent", () => {
     const requested = new URL(String(requests[0]?.url));
     expect(requested.pathname).toBe("/api/v1/spaces/space/uploads");
     expect(requested.searchParams.get("filename")).toBe("report.txt");
-    expect(requested.searchParams.get("documentId")).toBe("document-1");
+    expect(requested.searchParams.get("referenceId")).toBe("document-1");
     const headers = new Headers(requests[0]?.init?.headers);
     expect(headers.get("content-type")).toBe("text/plain");
     expect(String(requests[0]?.init?.body)).toBe("report body");

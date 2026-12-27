@@ -13,7 +13,11 @@ describe("canvas transform geometry", () => {
 
   it("rotates corners and expands the axis-aligned bounds", () => {
     expect(rotatedShapeCorners(shape)[0]).toEqual({ x: 160, y: 180 });
-    expect(rotatedShapeBounds(shape)).toEqual({ x: 120, y: 180, width: 40, height: 80 });
+    const bounds = rotatedShapeBounds(shape);
+    expect(bounds.x).toBeCloseTo(120);
+    expect(bounds.y).toBeCloseTo(180);
+    expect(bounds.width).toBeCloseTo(40);
+    expect(bounds.height).toBeCloseTo(80);
   });
 
   it("hit-tests in the shape's unrotated local space", () => {

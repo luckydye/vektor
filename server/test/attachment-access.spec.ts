@@ -43,7 +43,7 @@ async function upload(
   documentId?: string,
 ): Promise<Response> {
   const query = new URLSearchParams({ filename });
-  if (documentId) query.set("documentId", documentId);
+  if (documentId) query.set("referenceId", documentId);
 
   return fetch(`${BASE_URL}/api/v1/spaces/${spaceId}/uploads?${query}`, {
     method: "POST",

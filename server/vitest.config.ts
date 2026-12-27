@@ -13,7 +13,7 @@ function textImports() {
     enforce: "pre",
     async load(id: string) {
       const file = id.split("?")[0];
-      if (!/\.(txt|md)$/.test(file)) return null;
+      if (!/\.(txt|md)$|\/extensions\/app\/runtime\.js$/.test(file)) return null;
       return `export default ${JSON.stringify(await readFile(file, "utf8"))};`;
     },
   };

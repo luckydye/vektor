@@ -95,6 +95,7 @@ interface Probe {
   pattern: string;
   method: string;
   results: Record<IdentityName, number | null>;
+  sentToSignIn: IdentityName[];
   outsiderBodies: Partial<Record<"anonymous" | "outsider", string>>;
   unresolved: string[];
 }
@@ -104,8 +105,10 @@ let sessions: Record<Exclude<IdentityName, "anonymous">, string>;
 let fixtures: Record<IdentityName, Fixture>;
 let probes: Probe[] = [];
 
-function outcomeOf(status: number | null): Outcome {
+function outcomeOf(probe: Probe, identity: IdentityName): Outcome {
+  const status = probe.results[identity];
   if (status === null) return "not-probed";
+  if (probe.sentToSignIn.includes(identity)) return "denied";
   if (status >= 200 && status < 400) return "allowed";
   if (status === 401 || status === 403) return "denied";
   // 503 answers for an engine this instance does not run; a crash is a 500.
@@ -178,7 +181,12 @@ async function probeRoute(
   pattern: string,
   method: string,
   identity: IdentityName,
-): Promise<{ status: number; body: string; unresolved: string[] }> {
+): Promise<{
+  status: number;
+  body: string;
+  unresolved: string[];
+  sentToSignIn: boolean;
+}> {
   const fixture = fixtures[identity];
   const { path, unresolved } = buildPath(pattern, fixture);
 
@@ -197,8 +205,16 @@ async function probeRoute(
 
   const body = await response.text().catch(() => "");
   const location = response.headers.get("location");
-  const recorded = location ? `${location}\n${body}` : body;
-  return { status: response.status, body: recorded.slice(0, 20_000), unresolved };
+  // Exactly the way back to what was asked for, so it tells the caller nothing new.
+  const { pathname } = new URL(path, BASE_URL);
+  const sentToSignIn = location === `/login?next=${encodeURIComponent(pathname)}`;
+  const recorded = location && !sentToSignIn ? `${location}\n${body}` : body;
+  return {
+    status: response.status,
+    body: recorded.slice(0, 20_000),
+    unresolved,
+    sentToSignIn,
+  };
 }
 
 async function createFixture(ownerToken: string, label: string): Promise<Fixture> {
@@ -333,6 +349,7 @@ beforeAll(async () => {
         editor: null,
         owner: null,
       },
+      sentToSignIn: [],
       outsiderBodies: {},
       unresolved: [],
     });
@@ -348,8 +365,13 @@ beforeAll(async () => {
     for (const { pattern, method } of ordered) {
       const probe = collected.get(`${pattern} ${method}`);
       if (!probe) continue;
-      const { status, body, unresolved } = await probeRoute(pattern, method, identity);
+      const { status, body, unresolved, sentToSignIn } = await probeRoute(
+        pattern,
+        method,
+        identity,
+      );
       probe.results[identity] = status;
+      if (sentToSignIn) probe.sentToSignIn.push(identity);
       probe.unresolved = unresolved;
       if (identity === "anonymous" || identity === "outsider") {
         probe.outsiderBodies[identity] = body;
@@ -414,7 +436,7 @@ function renderCsv(rows: Probe[]): string {
         probe.method,
         identity,
         probe.results[identity] === null ? "" : String(probe.results[identity]),
-        outcomeOf(probe.results[identity]),
+        outcomeOf(probe, identity),
         scopeOf(probe),
         noteFor(probe),
       ]
@@ -459,7 +481,7 @@ describe("route access matrix", () => {
       const admitted = probes
         .filter(spaceScoped)
         .filter((probe) => probe.method !== "OPTIONS")
-        .filter((probe) => outcomeOf(probe.results[identity]) === "allowed")
+        .filter((probe) => outcomeOf(probe, identity) === "allowed")
         .map((probe) => `${probe.method} ${probe.pattern} → ${probe.results[identity]}`);
 
       expect(admitted).toEqual([]);
@@ -503,16 +525,14 @@ describe("route access matrix", () => {
           : await apiRequest(path, sessions.outsider, init);
       await response.text().catch(() => "");
 
-      expect(outcomeOf(response.status)).toBe("denied");
+      expect([401, 403]).toContain(response.status);
     });
   }
 
   it("answers every caller with a verdict, not a crash", () => {
     const crashes = probes
       .flatMap((probe) =>
-        IDENTITIES.filter(
-          (identity) => outcomeOf(probe.results[identity]) === "error",
-        ).map(
+        IDENTITIES.filter((identity) => outcomeOf(probe, identity) === "error").map(
           (identity) =>
             `${probe.method} ${probe.pattern} → ${identity} ${probe.results[identity]}`,
         ),
@@ -532,9 +552,7 @@ describe("route access matrix", () => {
     const rows = sortedProbes();
 
     const inconclusive = rows.flatMap((probe) =>
-      IDENTITIES.filter(
-        (identity) => outcomeOf(probe.results[identity]) === "inconclusive",
-      ),
+      IDENTITIES.filter((identity) => outcomeOf(probe, identity) === "inconclusive"),
     ).length;
 
     const summary = [
