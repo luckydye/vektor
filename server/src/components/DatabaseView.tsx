@@ -489,7 +489,7 @@ export function DatabaseView(props: Props) {
           ...columns.map((col) => cellValue(row.properties, col.name)),
         ]),
       ]);
-      downloadBlob(
+      await downloadBlob(
         new Blob([csv], { type: "text/csv;charset=utf-8" }),
         safeFileName(props.title ?? "", "csv"),
       );

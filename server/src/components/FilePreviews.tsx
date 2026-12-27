@@ -1,13 +1,6 @@
 import "@atrium-ui/elements/lightbox";
-import {
-  createMemo,
-  createSignal,
-  For,
-  type JSX,
-  onCleanup,
-  onMount,
-  Show,
-} from "solid-js";
+import { createMemo, createSignal, For, type JSX, Show } from "solid-js";
+import { useLightboxNavigation } from "#composeables/useLightboxNavigation.ts";
 import { useSpace } from "#composeables/useSpace.ts";
 import { useTranslation } from "#composeables/useTranslation.ts";
 import { withTransformParams } from "#files/transformUrl.ts";
@@ -235,20 +228,7 @@ export function FilePreviews(props: Props) {
     if (lightbox && trigger) lightbox.lastActiveElement = trigger;
   }
 
-  onMount(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (!lightbox?.opened) return;
-
-      const offset = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
-      if (offset === 0) return;
-
-      event.preventDefault();
-      step(offset);
-    };
-
-    window.addEventListener("keydown", onKeyDown);
-    onCleanup(() => window.removeEventListener("keydown", onKeyDown));
-  });
+  useLightboxNavigation({ isOpen: () => lightbox?.opened ?? false, step });
 
   return (
     <>
@@ -310,7 +290,10 @@ export function FilePreviews(props: Props) {
             />
 
             {}
-            <div slot="content" class="fixed top-4 right-4 flex items-center gap-4xs">
+            <div
+              slot="content"
+              class="fixed top-[calc(1rem+var(--safe-area-top))] right-4 flex items-center gap-4xs"
+            >
               {}
               <a href={item().url} download={item().title} class="button-primary">
                 <Icon name="download" />

@@ -68,6 +68,8 @@ declare global {
       switchHost(url: string): void;
       /** The app's own host picker, where new hosts are added. */
       openHostPicker(): void;
+      /** Writes a file to the device's Downloads folder; `data` is base64. */
+      saveFile(name: string, data: string): void;
     };
     vektorAssistant?: AndroidAssistant;
     ipc?: { postMessage(message: string): void };
@@ -114,6 +116,18 @@ export function switchMobileHost(url: string): void {
 export function openMobileHostPicker(): void {
   if (!window.vektorAndroid) throw new Error("not running in the Android app");
   window.vektorAndroid.openHostPicker();
+}
+
+/** Android's WebView can't download `blob:` URLs, so the app takes the bytes. */
+export async function saveInAndroidApp(blob: Blob, fileName: string): Promise<void> {
+  if (!window.vektorAndroid) throw new Error("not running in the Android app");
+  const dataUrl = await new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result as string);
+    reader.onerror = () => reject(reader.error);
+    reader.readAsDataURL(blob);
+  });
+  window.vektorAndroid.saveFile(fileName, dataUrl.slice(dataUrl.indexOf(",") + 1));
 }
 
 export function androidAssistant(): AndroidAssistant | undefined {
