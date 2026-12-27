@@ -78,6 +78,10 @@ pub fn eval_js_sync(
     }
 }
 
+#[napi]
+pub fn parse_js_module(source: String) -> Result<Json> {
+    module::parse(&source).map_err(Error::from_reason)
+}
 
 #[napi(object)]
 pub struct VmOptions {

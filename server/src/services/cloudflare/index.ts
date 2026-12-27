@@ -16,6 +16,7 @@ import { assertOutsideTransaction } from "#utils/transactionScope.ts";
 import { startObjectAgent } from "./agent.ts";
 import { currentCore } from "./core.ts";
 import { objectImageTransformer } from "./images.ts";
+import { wasmModuleParser } from "./moduleParser.ts";
 import { wasmPdfReader } from "./pdf.ts";
 import { QueryCache } from "./queryCache.ts";
 import { createObjectSpaceDatabase } from "./spaceDatabase.ts";
@@ -59,7 +60,7 @@ export function createCloudflareServices(fetchApi: FetchApi): Services {
       }),
     },
     docSerializer: poolDocSerializer,
-    moduleParser: { parse: async () => unavailable("Parsing JavaScript") },
+    moduleParser: wasmModuleParser,
     mailer: {
       available: () => false,
       send: async () => unavailable("Sending email"),

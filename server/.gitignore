@@ -18,6 +18,7 @@ src/core/native/index.d.ts
 native/core-wasm/target/
 src/core/wasm/
 native/pdf-wasm/target/
+native/exec-wasm/target/
 src/services/cloudflare/wasm/
 .wrangler/
 

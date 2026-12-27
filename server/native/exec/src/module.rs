@@ -3,35 +3,14 @@
 use std::convert::Infallible;
 use std::ops::ControlFlow;
 
-use boa_engine::ast::declaration::{ImportDeclaration, ImportKind};
-use boa_engine::ast::expression::{Expression, TaggedTemplate};
-use boa_engine::ast::scope::Scope;
-use boa_engine::ast::visitor::{VisitWith, Visitor};
-use boa_engine::ast::Spanned;
-use boa_engine::interner::{Interner, Sym};
-use boa_engine::parser::{Parser, Source};
-use napi::bindgen_prelude::*;
-use napi_derive::napi;
-
-#[napi(object)]
-pub struct JsModuleImport {
-    pub specifier: String,
-    pub names: Vec<String>,
-}
-
-#[napi(object)]
-pub struct JsModuleTemplate {
-    pub tag: String,
-    pub strings: Vec<String>,
-    pub lines: Vec<u32>,
-}
-
-#[napi(object)]
-pub struct JsModule {
-    pub imports: Vec<JsModuleImport>,
-    pub exports: Vec<String>,
-    pub templates: Vec<JsModuleTemplate>,
-}
+use boa_ast::declaration::{ImportDeclaration, ImportKind};
+use boa_ast::expression::{Expression, TaggedTemplate};
+use boa_ast::scope::Scope;
+use boa_ast::visitor::{VisitWith, Visitor};
+use boa_ast::Spanned;
+use boa_interner::{Interner, Sym};
+use boa_parser::{Parser, Source};
+use serde_json::{json, Value};
 
 fn text(interner: &Interner, sym: Sym) -> String {
     interner.resolve_expect(sym).to_string()
@@ -39,8 +18,8 @@ fn text(interner: &Interner, sym: Sym) -> String {
 
 struct Reader<'a> {
     interner: &'a Interner,
-    imports: Vec<JsModuleImport>,
-    templates: Vec<JsModuleTemplate>,
+    imports: Vec<Value>,
+    templates: Vec<Value>,
 }
 
 impl<'ast> Visitor<'ast> for Reader<'_> {
@@ -59,10 +38,10 @@ impl<'ast> Visitor<'ast> for Reader<'_> {
                 names.push(text(self.interner, specifier.export_name()));
             }
         }
-        self.imports.push(JsModuleImport {
-            specifier: text(self.interner, node.specifier().sym()),
-            names,
-        });
+        self.imports.push(json!({
+            "specifier": text(self.interner, node.specifier().sym()),
+            "names": names,
+        }));
         ControlFlow::Continue(())
     }
 
@@ -70,26 +49,24 @@ impl<'ast> Visitor<'ast> for Reader<'_> {
         if let Expression::Identifier(tag) = node.tag() {
             let mut lines = vec![node.tag().span().end().line_number()];
             lines.extend(node.exprs().iter().map(|e| e.span().end().line_number()));
-            self.templates.push(JsModuleTemplate {
-                tag: text(self.interner, tag.sym()),
-                strings: node
-                    .raws()
-                    .iter()
-                    .map(|raw| text(self.interner, *raw))
-                    .collect(),
-                lines,
-            });
+            let strings: Vec<_> =
+                node.raws().iter().map(|raw| text(self.interner, *raw)).collect();
+            self.templates.push(json!({
+                "tag": text(self.interner, tag.sym()),
+                "strings": strings,
+                "lines": lines,
+            }));
         }
         node.visit_with(self)
     }
 }
 
-#[napi]
-pub fn parse_js_module(source: String) -> Result<JsModule> {
+/// The `JsModule` of `index.d.ts`, or what is wrong with the syntax.
+pub fn parse(source: &str) -> Result<Value, String> {
     let mut interner = Interner::default();
-    let module = Parser::new(Source::from_bytes(&source))
+    let module = Parser::new(Source::from_bytes(source))
         .parse_module(&Scope::new_global(), &mut interner)
-        .map_err(|error| Error::from_reason(error.to_string()))?;
+        .map_err(|error| error.to_string())?;
     let mut reader = Reader {
         interner: &interner,
         imports: Vec::new(),
@@ -97,14 +74,11 @@ pub fn parse_js_module(source: String) -> Result<JsModule> {
     };
     let _ = reader.visit_module(&module);
     let (imports, templates) = (reader.imports, reader.templates);
-    Ok(JsModule {
-        imports,
-        templates,
-        exports: module
-            .items()
-            .exported_names()
-            .into_iter()
-            .map(|name| text(&interner, name))
-            .collect(),
-    })
+    let exports: Vec<_> = module
+        .items()
+        .exported_names()
+        .into_iter()
+        .map(|name| text(&interner, name))
+        .collect();
+    Ok(json!({ "imports": imports, "exports": exports, "templates": templates }))
 }

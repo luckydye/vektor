@@ -60,13 +60,15 @@ $(CORE_ADDON): $(call native_sources,core) core/Cargo.toml core/scripts/fetch-mo
 
 CORE_WASM := server/src/core/wasm/core_bg.wasm
 PDF_WASM := server/src/services/cloudflare/wasm/pdf_bg.wasm
+EXEC_WASM := server/src/services/cloudflare/wasm/exec_bg.wasm
 
 wasm_sources = $(addprefix server/native/$(1)/,Cargo.toml Cargo.lock build.ts) \
 	server/native/build-wasm.ts $(shell find server/native/$(1)/src -name '*.rs')
 
-.PHONY: native-core-wasm native-pdf-wasm
+.PHONY: native-core-wasm native-pdf-wasm native-exec-wasm
 native-core-wasm: $(CORE_WASM) ## Build the vektor-core data layer for Cloudflare Workers.
 native-pdf-wasm: $(PDF_WASM) ## Build the PDF reader for Cloudflare Workers.
+native-exec-wasm: $(EXEC_WASM) ## Build the JavaScript parser for Cloudflare Workers.
 
 $(CORE_WASM): $(call wasm_sources,core-wasm) \
 		$(addprefix server/native/core/src/,calls.rs reservations.rs) \
@@ -77,8 +79,11 @@ $(CORE_WASM): $(call wasm_sources,core-wasm) \
 $(PDF_WASM): $(call wasm_sources,pdf-wasm) server/native/pdf/src/reader.rs
 	cd server/native/pdf-wasm && bun build.ts
 
+$(EXEC_WASM): $(call wasm_sources,exec-wasm) server/native/exec/src/module.rs
+	cd server/native/exec-wasm && bun build.ts
+
 .PHONY: build-worker
-build-worker: native-core-wasm native-pdf-wasm ## Build the web client, the core and the PDF reader for Cloudflare Workers.
+build-worker: native-core-wasm native-pdf-wasm native-exec-wasm ## Build the web client and the WebAssembly modules for Cloudflare Workers.
 	cd server && bun ./scripts/build-web.ts
 	cd server && bun ./scripts/client-manifest.ts
 	cd server && cp src/services/cloudflare/assets/_headers src/services/cloudflare/assets/.assetsignore dist/client/
