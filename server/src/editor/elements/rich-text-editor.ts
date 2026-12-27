@@ -9,6 +9,7 @@ import {
 } from "#editor/extensions/MentionSuggestions.ts";
 import { Placeholder } from "#editor/extensions/Placeholder.ts";
 import { createBaseEditor } from "#editor/extensions.ts";
+import { addCreateRange } from "#editor/shadowRange.ts";
 import { renderMessageMarkdown, tiptapJsonToMarkdown } from "#utils/markdown.ts";
 
 export type RichTextEditorFormat = "bold" | "italic" | "bulletList" | "orderedList";
@@ -162,6 +163,7 @@ if (
       constructor() {
         super();
         this.shadow = this.attachShadow({ mode: "open" });
+        addCreateRange(this.shadow);
         const style = document.createElement("style");
         style.textContent = SHADOW_STYLES;
         this.shadow.appendChild(style);
