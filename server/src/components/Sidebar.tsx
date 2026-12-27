@@ -250,6 +250,7 @@ export function Sidebar(props: Props) {
       {/* biome-ignore lint/a11y/useKeyWithClickEvents: the links themselves are the keyboard path. */}
       <div
         ref={sidebarRef}
+        data-mobile-open={isMobileOpen() ? "" : undefined}
         style={{
           "--sidebar-rendered-width": `${displayWidth()}px`,
           "--sidebar-row-width": `${rowWidth()}px`,
@@ -286,7 +287,7 @@ export function Sidebar(props: Props) {
       >
         <div
           class={cn(
-            "sidebar-panel relative flex h-full w-full flex-col max-md:pt-(--safe-area-top) overflow-hidden bg-surface *:relative *:z-10 transition-shadow border-line md:rounded-panel md:border md:shadow-e2",
+            "sidebar-panel relative flex h-full w-full flex-col max-md:pt-(--safe-area-top) overflow-hidden bg-surface max-md:bg-app *:relative *:z-10 transition-shadow border-line md:rounded-panel md:border md:shadow-e2",
           )}
         >
           <div
