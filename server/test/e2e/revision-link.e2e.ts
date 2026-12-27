@@ -1,6 +1,5 @@
 import { expect, test } from "@playwright/test";
 
-
 const SPACE = process.env.VEKTOR_E2E_SPACE ?? "visual";
 
 test("a diff link renders the redline for both of its revisions", async ({

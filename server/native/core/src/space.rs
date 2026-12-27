@@ -127,11 +127,11 @@ impl CoreSpace {
     pub async fn store_upload(
         &self,
         original_name: String,
-        document_id: Option<String>,
+        reference_id: Option<String>,
         mime_type: Option<String>,
         #[napi(ts_arg_type = "() => Promise<Buffer | null>")] body: BodySource,
     ) -> Result<String> {
-        let upload = NewUpload { original_name, document_id, mime_type };
+        let upload = NewUpload { original_name, reference_id, mime_type };
         let stored =
             self.inner.files().store_upload(upload, body_from(body)).await.map_err(napi_err)?;
         serde_json::to_string(&stored).map_err(|error| Error::from_reason(error.to_string()))

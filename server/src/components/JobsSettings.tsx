@@ -2,13 +2,13 @@ import { useNavigate } from "@solidjs/router";
 import { createEffect, createMemo, createSignal, For, on, onMount, Show } from "solid-js";
 import { api, type WorkflowSchedule } from "#api/client.ts";
 import { useInfiniteQuery } from "#composeables/query.ts";
+import { confirmDialog } from "#composeables/useDialogs.ts";
 import { useSpace } from "#composeables/useSpace.ts";
 import { useLocale } from "#composeables/useTranslation.ts";
 import { propertyValueToText } from "#documents/properties.ts";
 import { formatDateTime } from "#utils/dateFormat.ts";
 import { Button } from "./Button.tsx";
 import { SettingsSection } from "./SettingsSection.tsx";
-import { confirmDialog } from "#composeables/useDialogs.ts";
 
 type WorkflowRunsPage = Awaited<ReturnType<typeof api.workflows.listRuns>>;
 type WorkflowRunRow = WorkflowRunsPage["runs"][number];
@@ -458,7 +458,9 @@ export function JobsSettings() {
                     <div>
                       <dt class="text-neutral-500">Last run</dt>
                       <dd class="mt-0.5">
-                        {schedule.lastRunAt ? formatDateTime(schedule.lastRunAt, lang) : "—"}
+                        {schedule.lastRunAt
+                          ? formatDateTime(schedule.lastRunAt, lang)
+                          : "—"}
                       </dd>
                     </div>
                   </dl>

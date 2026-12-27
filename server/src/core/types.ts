@@ -316,9 +316,22 @@ export interface SeriesRow {
 }
 
 export interface FileIndexEntry {
-  documentId: string | null;
+  referenceId: string | null;
   originalName: string | null;
   mimeType: string | null;
+}
+
+export interface FileRow {
+  path: string;
+  referenceId: string | null;
+  originalName: string | null;
+  mimeType: string | null;
+  size: number | null;
+  width: number | null;
+  height: number | null;
+  url: string | null;
+  updatedAt: number | null;
+  extractedText: string | null;
 }
 
 export interface PendingFileText {
@@ -425,8 +438,6 @@ export interface NewChatSession {
   access: ChatAccess;
   rolePrompt: string | null;
   avatar: string | null;
-  node: string | null;
-  nodeAgent: string | null;
   managedBy: string | null;
   parentSessionId: string | null;
   threadRootSeq: number | null;
@@ -491,6 +502,8 @@ interface ChatMessageMetadata {
   roleApplied?: { callId: string };
   interrupted?: true;
   restart?: true;
+  /** The runner agent that wrote this row, or on a user row, that got it as a task. */
+  agent?: string;
 }
 
 export interface StoredChatMessage {

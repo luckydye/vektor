@@ -16,6 +16,9 @@ pub async fn dispatch(space: &SpaceHandle, method: &str, args: &Args) -> Result<
             let paths = args.strings("paths")?;
             to_value(files().get_many(&paths).await?)?
         }
+        "files.listByReference" => {
+            to_value(files().list_by_reference(args.str("referenceId")?).await?)?
+        }
         "files.delete" => serde_json::json!(files().delete(args.str("path")?).await?),
         "files.claimText" => to_value(files().claim_text().await?)?,
         "files.finishText" => {

@@ -122,7 +122,9 @@ describe("OTLP log export", () => {
       const resource = request.body.resourceLogs[0].resource.attributes;
       expect(attribute(resource, "service.name")).toEqual({ stringValue: "vektor-test" });
 
-      expect(request.body.resourceLogs[0].scopeLogs[0].scope.name).toBe("@vektorapp/server");
+      expect(request.body.resourceLogs[0].scopeLogs[0].scope.name).toBe(
+        "@vektorapp/server",
+      );
 
       const [record] = onlyRecords(request.body);
       expect(record.body).toEqual({ stringValue: "document saved" });

@@ -91,6 +91,9 @@ fn channel_patch(args: &Args) -> Result<ChannelPatch> {
     if args.raw("avatar").is_some() {
         patch.avatar = Some(args.opt_string("avatar"));
     }
+    if let Some(visibility) = args.opt_str("visibility") {
+        patch.visibility = Some(ChatVisibility::parse(visibility)?);
+    }
     if let Some(access) = args.opt_str("access") {
         patch.access = Some(ChatAccess::parse(access)?);
     }

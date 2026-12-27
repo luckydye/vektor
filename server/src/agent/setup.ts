@@ -4,7 +4,10 @@ import { getRecipe } from "#agent/recipes/recipes.ts";
 import { spaceRequest } from "#agent/toolkit/api.ts";
 import type { ToolConfig } from "#agent/toolkit/config.ts";
 import { bash, bashCommands } from "#agent/tools/bash.ts";
-import { type ConnectOffer, connectIntegration } from "#agent/tools/connectIntegration.ts";
+import {
+  type ConnectOffer,
+  connectIntegration,
+} from "#agent/tools/connectIntegration.ts";
 import { endVoiceSession } from "#agent/tools/endVoiceSession.ts";
 import { generateImage } from "#agent/tools/generateImage.ts";
 import { agentTools } from "#agent/tools/index.ts";
@@ -12,6 +15,7 @@ import { javascript, javascriptFunctions } from "#agent/tools/javascript.ts";
 import { readScreen, type ScreenContext } from "#agent/tools/readScreen.ts";
 import { recipes } from "#agent/tools/recipes.ts";
 import { type AskApproval, requestApproval } from "#agent/tools/requestApproval.ts";
+import { type RunnerAgent, runRunnerAgent } from "#agent/tools/runRunnerAgent.ts";
 import { webSearch } from "#agent/tools/webSearch.ts";
 import type { ImageProvider } from "#integrations/aiConfig.ts";
 import { getNativeExec } from "#services/bun/native.ts";
@@ -36,8 +40,10 @@ export async function prepareVektorTurn(options: {
   screen?: ScreenContext;
   voiceTurn?: boolean;
   voiceContext?: string;
+  runnerAgent?: RunnerAgent;
 }) {
-  const { config, imageProvider, mcpTools, connectOffers, askApproval } = options;
+  const { config, imageProvider, mcpTools, connectOffers, askApproval, runnerAgent } =
+    options;
   const { allowedTools } = config;
   const documentId = options.skipDocumentContext ? undefined : config.documentId;
 
@@ -51,6 +57,7 @@ export async function prepareVektorTurn(options: {
     ),
     ...(askApproval && !allowedTools ? [requestApproval(askApproval)] : []),
     ...(connectOffers.length && !allowedTools ? [connectIntegration(connectOffers)] : []),
+    ...(runnerAgent ? [runRunnerAgent(runnerAgent)] : []),
     ...(options.voiceTurn ? [endVoiceSession] : []),
     ...(options.screen ? [readScreen(options.screen, config)] : []),
     ...agentTools(config),

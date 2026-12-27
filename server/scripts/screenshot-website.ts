@@ -1,5 +1,5 @@
 import { existsSync } from "node:fs";
-import { chromium, type Browser, type Page } from "@playwright/test";
+import { type Browser, chromium, type Page } from "@playwright/test";
 import * as Y from "yjs";
 import { transform } from "#files/native/addon.ts";
 import { WsMsgType, wsDecode, wsDecodeYjsUpdate, wsEncode } from "#realtime/protocol.ts";
@@ -365,6 +365,10 @@ function buildCanvasContent(): string {
   const span = STORY.length * COLUMN.width + (STORY.length - 1) * COLUMN.gap;
   const left = -span / 2;
   let clock = 1_000;
+  const nextTimestamp = () => {
+    clock += 1_000;
+    return clock;
+  };
 
   shapes.push({
     id: "shape-story-title",
@@ -372,7 +376,7 @@ function buildCanvasContent(): string {
     frame: { x: left, y: COLUMN.top - 90, width: 700, height: 48, rotation: 0 },
     style: { color: "transparent" },
     data: { text: "From scattered work to shared momentum", fontScale: 1 },
-    updatedAt: (clock += 1_000),
+    updatedAt: nextTimestamp(),
   });
 
   for (const [index, column] of STORY.entries()) {
@@ -390,7 +394,7 @@ function buildCanvasContent(): string {
       },
       style: { color: column.color },
       data: { text: column.title },
-      updatedAt: (clock += 1_000),
+      updatedAt: nextTimestamp(),
     });
 
     for (const [slot, note] of column.notes.entries()) {
@@ -414,7 +418,7 @@ function buildCanvasContent(): string {
           valign: "top",
           text: noteMarkdown(note.heading, note.body),
         },
-        updatedAt: (clock += 1_000),
+        updatedAt: nextTimestamp(),
       });
     }
   }

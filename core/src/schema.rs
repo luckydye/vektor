@@ -269,7 +269,7 @@ pub const SPACE_SCHEMA: &[&str] = &[
 )"#,
     r#"CREATE TABLE IF NOT EXISTS file (
   "path" TEXT PRIMARY KEY NOT NULL,
-  "document_id" TEXT,
+  "reference_id" TEXT,
   "original_name" TEXT,
   "mime_type" TEXT,
   "size" INTEGER,
@@ -278,8 +278,7 @@ pub const SPACE_SCHEMA: &[&str] = &[
   "url" TEXT,
   "updated_at" INTEGER,
   "extracted_text" TEXT,
-  "text_due" INTEGER,
-  FOREIGN KEY ("document_id") REFERENCES "document"("id") ON DELETE CASCADE
+  "text_due" INTEGER
 )"#,
     r#"CREATE TABLE IF NOT EXISTS series (
   "id" TEXT PRIMARY KEY NOT NULL,
@@ -319,6 +318,7 @@ pub const SPACE_SCHEMA: &[&str] = &[
 )"#,
     "CREATE INDEX IF NOT EXISTS document_updated_at_idx ON document (updated_at DESC, id DESC)",
     "CREATE INDEX IF NOT EXISTS file_text_due_idx ON file (text_due) WHERE text_due IS NOT NULL",
+    "CREATE INDEX IF NOT EXISTS file_reference_id_idx ON file (reference_id)",
     "CREATE INDEX IF NOT EXISTS document_parent_id_idx ON document (parent_id)",
     "CREATE INDEX IF NOT EXISTS document_slug_idx ON document (slug)",
     "CREATE INDEX IF NOT EXISTS document_id_archived_updated_idx ON document (id, archived, updated_at)",

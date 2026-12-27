@@ -23,12 +23,19 @@ interface StubIssuer {
 }
 
 const { privateKey } = generateKeyPairSync("ed25519");
-const publicJwk = { ...createPublicKey({ key: privateKey.export({ format: "jwk" }), format: "jwk" }).export({
-    format: "jwk",
-  }), kid: "stub", alg: "EdDSA" };
+const publicJwk = {
+  ...createPublicKey({ key: privateKey.export({ format: "jwk" }), format: "jwk" }).export(
+    {
+      format: "jwk",
+    },
+  ),
+  kid: "stub",
+  alg: "EdDSA",
+};
 
 function signJwt(claims: Record<string, unknown>, key = privateKey): string {
-  const encode = (value: unknown) => Buffer.from(JSON.stringify(value)).toString("base64url");
+  const encode = (value: unknown) =>
+    Buffer.from(JSON.stringify(value)).toString("base64url");
   const input = `${encode({ alg: "EdDSA", kid: "stub", typ: "JWT" })}.${encode(claims)}`;
   return `${input}.${sign(null, Buffer.from(input), key).toString("base64url")}`;
 }
@@ -123,7 +130,9 @@ async function signIn(): Promise<string> {
   });
   expect(start.status).toBe(302);
   const flowCookie = cookiesFrom(start).join("; ");
-  const atIssuer = await fetch(start.headers.get("location") as string, { redirect: "manual" });
+  const atIssuer = await fetch(start.headers.get("location") as string, {
+    redirect: "manual",
+  });
   const callback = await fetch(atIssuer.headers.get("location") as string, {
     redirect: "manual",
     headers: { Cookie: flowCookie },
@@ -166,9 +175,15 @@ describe("headless auth", () => {
     const cookie = await signIn();
 
     const session = await (await getSession(cookie)).json();
-    expect(session.user).toMatchObject({ id: SUBJECT, email: EMAIL, name: "Headless Person" });
+    expect(session.user).toMatchObject({
+      id: SUBJECT,
+      email: EMAIL,
+      name: "Headless Person",
+    });
 
-    const me = await fetch(`${BASE_URL}/api/v1/users/me`, { headers: { Cookie: cookie } });
+    const me = await fetch(`${BASE_URL}/api/v1/users/me`, {
+      headers: { Cookie: cookie },
+    });
     expect(me.status).toBe(200);
     expect((await me.json()).isAdmin).toBe(true);
   });
@@ -247,14 +262,22 @@ describe("headless auth", () => {
     await Bun.sleep(1_100);
 
     const before = issuer.tokenRequests;
-    const responses = await Promise.all([getSession(cookie), getSession(cookie), getSession(cookie)]);
+    const responses = await Promise.all([
+      getSession(cookie),
+      getSession(cookie),
+      getSession(cookie),
+    ]);
     expect(issuer.tokenRequests).toBe(before + 1);
     for (const response of responses) {
       expect((await response.json()).user.id).toBe(SUBJECT);
-      expect(cookiesFrom(response).some((c) => c.startsWith("vektor.oidc_session="))).toBe(true);
+      expect(
+        cookiesFrom(response).some((c) => c.startsWith("vektor.oidc_session=")),
+      ).toBe(true);
     }
 
-    const me = await fetch(`${BASE_URL}/api/v1/users/me`, { headers: { Cookie: cookie } });
+    const me = await fetch(`${BASE_URL}/api/v1/users/me`, {
+      headers: { Cookie: cookie },
+    });
     expect((await me.json()).isAdmin).toBe(false);
     issuer.groups = ["editors", "vektor-admins"];
   });

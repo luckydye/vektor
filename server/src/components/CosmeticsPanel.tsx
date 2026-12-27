@@ -7,9 +7,9 @@ import type {
 } from "#cosmetics/types.ts";
 import "#cosmetics/CosmeticElement.ts";
 import "#components/AvatarElement.ts";
+import { useTranslation } from "#composeables/useTranslation.ts";
 import type { TranslationKey } from "#utils/lang.ts";
 import { Icon } from "./Icon.tsx";
-import { useTranslation } from "#composeables/useTranslation.ts";
 
 interface Props {
   inventory: readonly CosmeticAsset[];

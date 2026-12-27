@@ -21,7 +21,6 @@ import type { StoredChatSession } from "#core/types.ts";
 import { appLogger } from "#observability/logger.ts";
 import { sendSyncEvent } from "#realtime/events.ts";
 import { realtimeTopics } from "#realtime/protocol.ts";
-import { agentRunners } from "#runners/runners.ts";
 import type { AccessServices } from "#services/services.ts";
 
 const MAX_MANAGED_BOTS = 12;
@@ -53,32 +52,16 @@ export const GET: ApiRouteHandler = (context) =>
 
     const { userId } = await authenticateChatCaller(services, credentials, spaceId);
     const channels = await invoke(spaceId, "chat.channels", { viewerId: userId });
-    const runnersOf = new Map<string, Promise<string[]>>();
-    const nodesOf = (owner: string) => {
-      let names = runnersOf.get(owner);
-      if (!names) {
-        names = agentRunners(services, { spaceId, userId: owner }).then((runners) =>
-          runners.map((runner) => runner.name),
-        );
-        runnersOf.set(owner, names);
-      }
-      return names;
-    };
     return jsonResponse({
-      sessions: await Promise.all(
-        channels.map(async (channel) => ({
-          ...withRunning(toChatSessionSummary(channel)),
-          threadCount: channel.threadCount,
-          unreadCount: channel.unreadCount,
-          lastMessageSeq: channel.lastMessageSeq,
-          lastMessageAt: channel.lastMessageAt,
-          lastMessagePreview: channel.lastMessagePreview,
-          lastMessageAuthorId: channel.lastMessageAuthorId,
-          ...(channel.node
-            ? { nodeOnline: (await nodesOf(channel.createdBy)).includes(channel.node) }
-            : {}),
-        })),
-      ),
+      sessions: channels.map((channel) => ({
+        ...withRunning(toChatSessionSummary(channel)),
+        threadCount: channel.threadCount,
+        unreadCount: channel.unreadCount,
+        lastMessageSeq: channel.lastMessageSeq,
+        lastMessageAt: channel.lastMessageAt,
+        lastMessagePreview: channel.lastMessagePreview,
+        lastMessageAuthorId: channel.lastMessageAuthorId,
+      })),
     });
   }, "Failed to list chat sessions");
 
@@ -179,24 +162,6 @@ export const POST: ApiRouteHandler = (context) =>
     }
     const rolePrompt = optionalText(body, "rolePrompt");
     const task = optionalText(body, "task");
-    const node = optionalText(body, "node");
-    const nodeAgent = optionalText(body, "nodeAgent");
-    if (node || nodeAgent) {
-      if (!node || !nodeAgent) {
-        throw badRequestResponse("node and nodeAgent go together");
-      }
-      const owner = parent?.createdBy ?? principal;
-      const runner = (await agentRunners(services, { spaceId, userId: owner })).find(
-        (candidate) => candidate.name === node,
-      );
-      if (!runner) {
-        throw badRequestResponse(`No node or runner "${node}" can run agents for you`);
-      }
-      if (!runner.description.agents.includes(nodeAgent)) {
-        throw badRequestResponse(`"${node}" has no "${nodeAgent}" agent`);
-      }
-    }
-
     const bot = await invoke(
       spaceId,
       "chat.create",
@@ -205,11 +170,9 @@ export const POST: ApiRouteHandler = (context) =>
           title: name,
           source: parent?.source ?? "chat",
           visibility: "space",
-          access: node !== undefined || !parent || parent.node ? "editor" : parent.access,
+          access: parent?.access ?? "editor",
           rolePrompt: rolePrompt ?? null,
           avatar: null,
-          node: node ?? parent?.node ?? null,
-          nodeAgent: nodeAgent ?? parent?.nodeAgent ?? null,
           managedBy: parent?.id ?? null,
           parentSessionId: null,
           threadRootSeq: null,

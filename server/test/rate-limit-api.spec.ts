@@ -8,7 +8,6 @@ import {
   waitForServer,
 } from "./helpers/server.ts";
 
-
 process.env.AUTH_SECRET ??= "rate-limit-test-secret-do-not-use-in-production";
 
 const PORT = 7489;

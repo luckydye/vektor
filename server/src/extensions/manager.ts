@@ -9,8 +9,8 @@ import { api, type ExtensionInfo, type ExtensionRoute } from "#api/client.ts";
 import { useCanvasCursorColor } from "#composeables/useCanvasCursorColor.ts";
 import { useDockedWindows } from "#composeables/useDockedWindows.ts";
 import { extensionPresenceRoom, type PresenceMessage } from "#realtime/protocol.ts";
-import { getAvatarColor } from "#utils/avatarColor.ts";
 import { type ActionOptions, Actions } from "#utils/actions.ts";
+import { getAvatarColor } from "#utils/avatarColor.ts";
 import { type BlockType, createBlockTypes } from "./blocks.ts";
 import {
   registerSuggestionProvider,

@@ -21,7 +21,9 @@ use crate::documents::stored_content::{
 };
 use crate::documents::sql::{ARCHIVED_DOCUMENT_CONDITION, DOCUMENT_TYPE_UNALIASED_SQL, NON_ARCHIVED_DOCUMENT_CONDITION};
 use crate::space::email_notification_preferences::delete_document_email_preferences;
-use crate::files::store::{filter_accessible_files, FileRow};
+use crate::files::store::{
+    delete_files_for_references_tx, filter_accessible_files, readable_chat_session_ids, FileRow,
+};
 use crate::documents::property_store::PropertyRow;
 use crate::documents::property_triggers::sync_property_triggers;
 use crate::documents::revisions::{delete_revision_snapshots, get_revision_content};
@@ -850,10 +852,6 @@ pub(crate) async fn delete_document(
         let id = id.to_owned();
         let expected: Option<Vec<i64>> = expected.map(|list| list.to_vec());
         s.tx(move |tx| async move {
-            let files: Vec<String> = tx
-                .db
-                .query_all("SELECT path FROM file WHERE document_id = ?", params![&id], |r| r.string(0))
-                .await?;
             let children: Vec<String> = tx
                 .db
                 .query_all("SELECT id FROM document WHERE parent_id = ?", params![&id], |r| r.string(0))
@@ -862,6 +860,8 @@ pub(crate) async fn delete_document(
             if !delete_document_row(&tx, &id, expected.as_deref()).await? {
                 return Ok(None);
             }
+
+            let files = delete_files_for_references_tx(&tx, std::slice::from_ref(&id)).await?;
 
             touch_documents(
                 &tx,
@@ -944,7 +944,7 @@ async fn sync_file_index(s: &SpaceStore) -> Result<()> {
             .map(|d| d.as_secs() as i64)
             .unwrap_or(0);
         s.db.execute(
-            "INSERT INTO file (path, document_id, original_name, mime_type, size, width, height, \
+            "INSERT INTO file (path, reference_id, original_name, mime_type, size, width, height, \
              url, updated_at, extracted_text) VALUES (?, NULL, ?, NULL, ?, ?, ?, ?, ?, ?) \
              ON CONFLICT DO NOTHING",
             params![
@@ -1263,10 +1263,12 @@ pub(crate) async fn list_documents(s: &SpaceStore, options: ListDocumentsOptions
         || (options.include_files && options.document_type.is_none());
     if wants_files {
         let _ = sync_file_index(s).await;
-        let sql = "SELECT path, document_id, original_name, mime_type, size, width, height, url, updated_at, NULL \
+        let sql = "SELECT path, reference_id, original_name, mime_type, size, width, height, url, updated_at, NULL \
                    FROM file ORDER BY updated_at DESC";
         let files = s.db.query_all(sql, params![], FileRow::from_row).await?;
-        let visible = filter_accessible_files(files, options.readable.as_ref(), true);
+        let readable_chats = readable_chat_session_ids(s, true).await?;
+        let visible =
+            filter_accessible_files(files, options.readable.as_ref(), Some(&readable_chats), true);
         let file_results: Vec<DocumentMeta> = visible.iter().map(file_row_to_document).collect();
 
         if options.document_type.as_deref() == Some("file") {
@@ -1931,7 +1933,7 @@ mod tests {
     fn file_rows_become_pseudo_documents() {
         let row = FileRow {
             path: "ab/x.png".into(),
-            document_id: None,
+            reference_id: None,
             original_name: Some("x.png".into()),
             mime_type: None,
             size: Some(10),

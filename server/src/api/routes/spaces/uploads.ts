@@ -1,11 +1,5 @@
-import type { Identity } from "@vektorapp/identity";
-import {
-  authenticateJobTokenOrSpaceRole,
-  authenticateSpaceAccess,
-  spaceAccessToViewer,
-} from "#acl/guards.ts";
-import { type AclViewer, Permission, ResourceType } from "#acl/permissions.ts";
-import { filterReadableResources } from "#acl/store.ts";
+import { authenticateSpaceAccess, spaceAccessToViewer } from "#acl/guards.ts";
+import { Permission } from "#acl/permissions.ts";
 import {
   badRequestResponse,
   errorResponse,
@@ -18,38 +12,13 @@ import { coreSpace, invoke } from "#core/client.ts";
 import { parseCoreError } from "#core/errors.ts";
 import { withBodySource } from "#core/streams.ts";
 import { blobs } from "#files/blobs.ts";
+import {
+  authorizeReferenceRead,
+  authorizeReferenceUpload,
+  filterAccessibleFiles,
+} from "#files/reference.ts";
 import type { StoredUpload } from "#files/storage.ts";
 import { appLogger } from "#observability/logger.ts";
-
-async function filterAccessibleFiles<T extends { documentId: string | null }>(
-  identity: Identity,
-  spaceId: string,
-  files: T[],
-  viewer: AclViewer | null,
-): Promise<T[]> {
-  if (!viewer) return files;
-
-  const parentIds = [
-    ...new Set(
-      files
-        .map((file) => file.documentId)
-        .filter((documentId): documentId is string => documentId !== null),
-    ),
-  ];
-  const readableParentIds = await filterReadableResources(
-    identity,
-    spaceId,
-    ResourceType.DOCUMENT,
-    parentIds,
-    viewer,
-  );
-
-  return files.filter((file) =>
-    file.documentId === null
-      ? !viewer.documentScope
-      : readableParentIds.has(file.documentId),
-  );
-}
 
 /**
  * List the files uploaded to a space
@@ -61,6 +30,35 @@ export const GET: ApiRouteHandler = (context) =>
   withApiErrorHandling(
     async () => {
       const spaceId = requireParam(context.var.params, "spaceId");
+      const query = new URL(context.req.raw.url).searchParams;
+      const referenceId = query.get("referenceId");
+
+      if (referenceId) {
+        await authorizeReferenceRead(
+          context.var.services,
+          context.var.credentials,
+          spaceId,
+          referenceId,
+        );
+        const rows = await invoke(spaceId, "files.listByReference", { referenceId });
+        return jsonResponse(
+          {
+            files: rows.map((row) => ({
+              key: row.path,
+              size: row.size ?? 0,
+              updatedAt: row.updatedAt
+                ? new Date(row.updatedAt * 1000).toISOString()
+                : new Date(0).toISOString(),
+              referenceId: row.referenceId,
+              originalName: row.originalName,
+              mimeType: row.mimeType,
+              url: row.url ?? blobs.url(spaceId, row.path),
+            })),
+          },
+          200,
+        );
+      }
+
       const access = await authenticateSpaceAccess(
         context.var.services,
         context.var.credentials,
@@ -71,7 +69,6 @@ export const GET: ApiRouteHandler = (context) =>
         },
       );
 
-      const query = new URL(context.req.raw.url).searchParams;
       const limitParam = query.get("limit");
       const limit = limitParam === null ? undefined : Number(limitParam);
       if (limit !== undefined && (!Number.isInteger(limit) || limit < 1)) {
@@ -93,7 +90,7 @@ export const GET: ApiRouteHandler = (context) =>
           const entry = index[f.key];
           return {
             ...f,
-            documentId: entry?.documentId ?? null,
+            referenceId: entry?.referenceId ?? null,
             originalName: entry?.originalName ?? null,
             mimeType: entry?.mimeType ?? null,
           };
@@ -134,38 +131,27 @@ export const POST: ApiRouteHandler = (context) =>
     async () => {
       const spaceId = requireParam(context.var.params, "spaceId");
 
-      await authenticateSpaceAccess(
-        context.var.services,
-        context.var.credentials,
-        spaceId,
-        Permission.EDITOR,
-        {
-          allowResourceGrants: true,
-        },
-      );
-
       const query = new URL(context.req.raw.url).searchParams;
       const originalName = query.get("filename") ?? "upload";
-      const documentId = query.get("documentId");
+      const referenceId = query.get("referenceId");
       const body = context.req.raw.body;
 
       if (!body) {
         return badRequestResponse("No file provided");
       }
 
-      await authenticateJobTokenOrSpaceRole(
+      await authorizeReferenceUpload(
         context.var.services,
         context.var.credentials,
         spaceId,
-        Permission.EDITOR,
-        documentId ? { type: ResourceType.DOCUMENT, id: documentId } : undefined,
+        referenceId,
       );
 
       const space = await coreSpace(spaceId);
       const stored = await withBodySource(body, (source) =>
         space.storeUpload(
           originalName,
-          documentId,
+          referenceId,
           context.req.raw.headers.get("content-type"),
           source,
         ),

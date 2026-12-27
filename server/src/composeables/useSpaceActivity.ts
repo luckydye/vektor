@@ -5,8 +5,8 @@ import { documentTitle } from "#documents/title.ts";
 import { t } from "#utils/lang.ts";
 import { userDisplayName } from "#utils/userDisplay.ts";
 import { spacePath } from "#utils/utils.ts";
-import { useBotChannels } from "./useBotChannels.ts";
 import { access, type MaybeAccessor, useQuery } from "./query.ts";
+import { useBotChannels } from "./useBotChannels.ts";
 import { useDocuments } from "./useDocuments.ts";
 import { useSpace } from "./useSpace.ts";
 

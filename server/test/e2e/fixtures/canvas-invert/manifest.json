@@ -3,5 +3,7 @@
   "name": "Canvas invert",
   "version": "1.0.0",
   "description": "Test fixture: an image inspector and processor that inverts colours.",
-  "entries": { "frontend": "index.js" }
+  "entries": {
+    "frontend": "index.js"
+  }
 }

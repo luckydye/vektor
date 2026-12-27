@@ -1,11 +1,4 @@
-import {
-  createEffect,
-  createMemo,
-  createSignal,
-  For,
-  onMount,
-  Show,
-} from "solid-js";
+import { createEffect, createMemo, createSignal, For, onMount, Show } from "solid-js";
 import { isServer } from "solid-js/web";
 import type { GitTreeEntry } from "#api/ApiClient.ts";
 import { api } from "#api/client.ts";

@@ -92,9 +92,7 @@ describe("attachmentInputs", () => {
     expect(uploads).toHaveLength(2);
     const imageUpload = new URL(String(uploads[0]?.url));
     expect(imageUpload.searchParams.get("filename")).toBe("photo.png");
-    expect(new Headers(uploads[0]?.init?.headers).get("content-type")).toBe(
-      "image/png",
-    );
+    expect(new Headers(uploads[0]?.init?.headers).get("content-type")).toBe("image/png");
     const fileUpload = new URL(String(uploads[1]?.url));
     expect(fileUpload.searchParams.get("filename")).toBe("resume.pdf");
     expect(new Headers(uploads[1]?.init?.headers).get("content-type")).toBe(
@@ -108,7 +106,9 @@ describe("attachmentInputs", () => {
     expect(inputs.files).toHaveLength(1);
     expect(inputs.files[0]?.name).toBe("resume.pdf");
     expect(inputs.files[0]?.contentType).toBe("application/pdf");
-    expect(inputs.files[0]?.size).toBe("bytes of https://cdn.discordapp.com/attachments/1/3/resume.pdf".length);
+    expect(inputs.files[0]?.size).toBe(
+      "bytes of https://cdn.discordapp.com/attachments/1/3/resume.pdf".length,
+    );
     expect(inputs.files[0]?.url).toBe("/api/v1/spaces/space/uploads/ab/abcd.pdf");
   });
 

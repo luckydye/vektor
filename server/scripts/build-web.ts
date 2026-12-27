@@ -1,5 +1,5 @@
 import { build } from "vite";
-import { CLIENT_ENTRY } from "../src/web/pages.ts";
+import { CLIENT_ENTRY } from "#web/pages.ts";
 
 await build({
   logLevel: "info",

@@ -7,7 +7,6 @@ import {
   usePersistedState,
 } from "#composeables/usePersistedState.ts";
 
-
 let dispose: (() => void) | undefined;
 let host: HTMLElement | undefined;
 let firstRenderValue: unknown;

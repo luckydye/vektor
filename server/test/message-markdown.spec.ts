@@ -95,7 +95,6 @@ describe("message markdown", () => {
   });
 });
 
-
 describe("mentionsToText", () => {
   test("reduces composer document references to their label", () => {
     expect(mentionsToText("Ask [Composer Notes](doc:doc_1) now")).toBe(

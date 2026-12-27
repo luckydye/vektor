@@ -8,9 +8,9 @@ import {
 } from "solid-js";
 import { api } from "#api/client.ts";
 import type { IconName } from "#components/Icon.tsx";
+import { useQuery } from "#composeables/query.ts";
 import { useDocumentContext } from "#composeables/useDocument.ts";
 import { useDocuments } from "#composeables/useDocuments.ts";
-import { useQuery } from "#composeables/query.ts";
 import { useSpace } from "#composeables/useSpace.ts";
 import { useLocale } from "#composeables/useTranslation.ts";
 import { documentTypeIcon } from "#documents/icons.ts";

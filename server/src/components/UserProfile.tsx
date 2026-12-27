@@ -1,29 +1,29 @@
 import { createMemo, createSignal, For, onMount, Show } from "solid-js";
-import { isNoAuthMode } from "#config";
 import { authClient } from "#composeables/auth-client.ts";
 import { useCosmetics } from "#composeables/useCosmetics.ts";
 import { useIsMobile } from "#composeables/useIsMobile.ts";
 import { useSpace } from "#composeables/useSpace.ts";
 import { useUserProfile } from "#composeables/useUserProfile.ts";
+import { isNoAuthMode } from "#config";
 import {
   applyThemePreference,
   getStoredThemePreference,
 } from "#utils/themePreference.ts";
 import "./AvatarElement.ts";
 import "@atrium-ui/elements/popover";
+import { useToast } from "#composeables/useToast.ts";
 import { useTranslation } from "#composeables/useTranslation.ts";
 import { Button } from "./Button.tsx";
 import { Icon } from "./Icon.tsx";
 import { SpaceLogo } from "./SpaceLogo.tsx";
 import { SpaceSwitcher } from "./SpaceSwitcher.tsx";
+import { UserPreferencesDialog } from "./UserPreferencesDialog.tsx";
 import {
   type PreferenceSectionItem,
   type PreferencesSection,
   preferenceSections,
   UserPreferencesPanel,
 } from "./UserPreferencesPanel.tsx";
-import { UserPreferencesDialog } from "./UserPreferencesDialog.tsx";
-import { useToast } from "#composeables/useToast.ts";
 
 export function UserProfile(props: { variant?: "sidebar" | "dock" }) {
   const t = useTranslation();
@@ -48,9 +48,9 @@ export function UserProfile(props: { variant?: "sidebar" | "dock" }) {
   const [mobileSection, setMobileSection] = createSignal<
     "spaces" | PreferencesSection | null
   >(null);
-  const [mobileNavDirection, setMobileNavDirection] = createSignal<
-    "forward" | "back"
-  >("forward");
+  const [mobileNavDirection, setMobileNavDirection] = createSignal<"forward" | "back">(
+    "forward",
+  );
 
   function openMobilePage(section: "spaces" | PreferencesSection) {
     setMobileNavDirection("forward");
@@ -68,15 +68,10 @@ export function UserProfile(props: { variant?: "sidebar" | "dock" }) {
   }
 
   function dismissPopover(target: EventTarget | null) {
-    (target as Element | null)?.dispatchEvent(
-      new CustomEvent("exit", { bubbles: true }),
-    );
+    (target as Element | null)?.dispatchEvent(new CustomEvent("exit", { bubbles: true }));
   }
 
-  function openPreferences(
-    event: MouseEvent,
-    section: PreferencesSection,
-  ) {
+  function openPreferences(event: MouseEvent, section: PreferencesSection) {
     if (isMobile()) {
       openMobilePage(section);
       return;
@@ -128,7 +123,9 @@ export function UserProfile(props: { variant?: "sidebar" | "dock" }) {
     <>
       <a-popover-trigger
         class={
-          isDock() ? "group relative z-10 block" : "group relative z-10 block max-md:w-full"
+          isDock()
+            ? "group relative z-10 block"
+            : "group relative z-10 block max-md:w-full"
         }
       >
         {}
@@ -176,11 +173,11 @@ export function UserProfile(props: { variant?: "sidebar" | "dock" }) {
                 when={isMobile() ? mobileSection() : null}
                 fallback={
                   <div
-                    class="profile-sheet-view"
+                    class="profile-sheet-view flex flex-col"
                     data-direction={mobileNavDirection()}
                   >
-                    <div class="space-y-0.5 p-1.5">
-                      <Show when={isMobile()}>
+                    <Show when={isMobile()}>
+                      <div class="p-1.5">
                         <button
                           type="button"
                           onClick={() => openMobilePage("spaces")}
@@ -214,7 +211,9 @@ export function UserProfile(props: { variant?: "sidebar" | "dock" }) {
                             name="chevron-right-thin"
                           />
                         </button>
-                      </Show>
+                      </div>
+                    </Show>
+                    <div class="space-y-0.5 p-1.5 max-md:order-last">
                       <For each={sections()}>
                         {(section) => (
                           <button
@@ -227,14 +226,6 @@ export function UserProfile(props: { variant?: "sidebar" | "dock" }) {
                           </button>
                         )}
                       </For>
-                      <a
-                        href="https://github.com/luckydye/vektor"
-                        class="menu-item"
-                        onClick={(event) => dismissPopover(event.currentTarget)}
-                      >
-                        <Icon class="h-4 w-4 flex-none" name="source-code" />
-                        <span>{t("Source")}</span>
-                      </a>
                       {}
                       <Show when={!isNoAuthMode()}>
                         <button
@@ -248,7 +239,7 @@ export function UserProfile(props: { variant?: "sidebar" | "dock" }) {
                       </Show>
                     </div>
 
-                    <div class="border-line border-t p-4">
+                    <div class="border-line border-t p-4 max-md:border-b">
                       <div class="flex items-center gap-3">
                         <div class="min-w-0 flex-1">
                           <p class="truncate font-medium text-ink text-ui">

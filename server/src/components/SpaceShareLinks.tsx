@@ -1,11 +1,11 @@
 import { createEffect, createMemo, createSignal, For, on, Show } from "solid-js";
 import type { ShareLink } from "#api/client.ts";
 import { api } from "#api/client.ts";
+import { confirmDialog } from "#composeables/useDialogs.ts";
 import { useSpace } from "#composeables/useSpace.ts";
 import { useLocale, useTranslation } from "#composeables/useTranslation.ts";
 import { formatAbsoluteDate } from "#utils/dateFormat.ts";
 import { Icon } from "./Icon.tsx";
-import { confirmDialog } from "#composeables/useDialogs.ts";
 
 type ShareLinkStatus = "active" | "expired" | "revoked";
 

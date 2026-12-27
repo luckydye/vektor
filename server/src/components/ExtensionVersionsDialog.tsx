@@ -23,14 +23,17 @@ export function ExtensionVersionsDialog(props: Props) {
       toast.success(`${props.extension.name} is back on version ${version.version}`);
       props.onClose();
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Failed to restore the version");
+      toast.error(
+        error instanceof Error ? error.message : "Failed to restore the version",
+      );
     }
   }
 
   return (
     <Dialog show title={`Versions of ${props.extension.name}`} onClose={props.onClose}>
       <p class="mb-3 text-ink-subtle text-ui-sm">
-        Version {props.extension.version} is installed. Restoring another one keeps it here.
+        Version {props.extension.version} is installed. Restoring another one keeps it
+        here.
       </p>
       <Show when={history.error()}>
         <p class="form-error">{history.error()?.message}</p>
@@ -40,7 +43,9 @@ export function ExtensionVersionsDialog(props: Props) {
           <For
             each={history.versions()}
             fallback={
-              <li class="py-4 text-ink-subtle text-ui">There are no earlier versions yet.</li>
+              <li class="py-4 text-ink-subtle text-ui">
+                There are no earlier versions yet.
+              </li>
             }
           >
             {(version) => (

@@ -13,11 +13,10 @@ import {
   authorNames,
   compactMemory,
   hydrateMessageImages,
+  isAgentStep,
   isAnsweredRow,
   recentVoiceHistory,
   roundContext,
-  rowLine,
-  rowsFromEvents,
   rowsFromMessages,
   sessionSections,
   speakerOf,
@@ -38,7 +37,7 @@ import { appLogger } from "#observability/logger.ts";
 import { sendSyncEvent } from "#realtime/events.ts";
 import { realtimeTopics } from "#realtime/protocol.ts";
 import { closeChat } from "#runners/agents.ts";
-import { runChatOnRunner } from "#runners/chat.ts";
+import { chatRunnerAgent } from "#runners/chat.ts";
 import type { Services } from "#services/services.ts";
 
 export type ChatRound = {
@@ -81,8 +80,6 @@ type ChatLoop = {
 const loops = new Map<string, ChatLoop>();
 
 const LOOP_RETENTION_MS = 5 * 60_000;
-
-const PREAMBLE_ROWS = 12;
 
 const loopKey = (spaceId: string, sessionId: string) => `${spaceId}:${sessionId}`;
 
@@ -133,7 +130,7 @@ export async function revertChat(
   if (!current) throw new Error(`Chat session ${session.id} was deleted`);
   if (seq <= current.memoryThroughSeq) return { ok: false, reason: "in-memory" };
   await invoke(spaceId, "chat.revert", { sessionId: session.id, seq });
-  if (session.node) closeChat({ spaceId, chatId: session.id });
+  closeChat({ spaceId, chatId: session.id });
   announce(session, "reverted");
   return { ok: true };
 }
@@ -584,7 +581,6 @@ async function runRound(
   const restored = rows.filter(
     (row) => row.seq > round.target && (row.metadata.interrupted || row.metadata.restart),
   );
-  const restartNote = restored.findLast((row) => row.metadata.restart);
   const screen = loop.screens.get(round.target);
   loop.screens.delete(round.target);
   const voiceTurn = loop.voiceTurns.delete(round.target);
@@ -617,143 +613,102 @@ async function runRound(
 
   let closing: NewChatMessage[];
   let finalShellSnapshot: Uint8Array | null = null;
+  const turnOver = new AbortController();
   try {
     const context = await roundContext(services, spaceId, session, loop.jobToken);
-    if (session.node) {
-      if (!session.nodeAgent) throw new Error("This session has no agent on its node.");
-      const preamble = [
-        await sessionSections(services.identity, spaceId, session, context, names),
-        history
-          .filter((row) => row.seq <= session.repliedThroughSeq && row.visible)
-          .slice(-PREAMBLE_ROWS)
-          .map((row) => rowLine(row, names))
-          .join("\n\n"),
-      ]
-        .filter(Boolean)
-        .join("\n\n## Earlier messages\n");
-      const result = await runChatOnRunner(services, {
-        spaceId,
-        userId: context.ownerId,
-        environmentId: context.channel.managedBy ? undefined : context.channel.id,
-        chatId: session.id,
-        runner: session.node,
-        agent: session.nodeAgent,
-        jobToken: context.jobToken,
-        text: [
-          ...batch
-            .filter((row) => row.role === "user")
-            .map((row) => toModelMessage(row, names, true).content),
-          ...(restartNote
-            ? [
-                restartNote.content,
-                ...restored
-                  .filter((row) => row.metadata.interrupted && row.visible)
-                  .map((row) => rowLine(row, names)),
-              ]
-            : []),
-        ].join("\n\n"),
-        preamble,
-        signal,
-        onEvent: (event) => {
-          emitRoundEvent(round, event);
-          if (event.type === "tool_result") {
-            saveStep(
-              rowsFromEvents(round.events.slice(written.events)),
-              { messages: 0 },
-              null,
-            );
-          }
-        },
-      });
-      closing = rowsFromEvents(round.events.slice(written.events));
-      if (closing.length === 0 && steps.length === 0)
-        closing = [{ role: "assistant", content: result.content }];
-    } else {
-      const isPrivate = session.visibility === "private";
-      const canvasComment = isPrivate && session.title === CANVAS_COMMENT_SESSION_TITLE;
-      const accountsOf = isPrivate ? context.ownerId : speakerOf(batch);
-      const [userProfile, integrations, provider, sections] = await Promise.all([
-        isPrivate
-          ? invoke(spaceId, "preferences.profile", {
-              userId: context.ownerId,
-            })
-          : null,
-        accountsOf ? invoke(spaceId, "oauth.list", { userId: accountsOf }) : [],
-        resolveUserAIProvider(services.fetch, spaceId, context.ownerId),
-        sessionSections(services.identity, spaceId, session, context, names),
-      ]);
-      const connectedProviders = integrations.map((integration) => integration.provider);
-      const connectable = canvasComment
-        ? []
-        : await listConnectOffers(spaceId, connectedProviders);
-      const speaker = accountsOf && (names.get(accountsOf) ?? accountsOf);
-      const sectionText = [
-        sections,
-        canvasComment ? CANVAS_COMMENT_SYSTEM_INSTRUCTIONS : "",
-        isPrivate
-          ? ""
-          : accountsSection(
-              speaker,
-              connectedProviders,
-              connectable.map((offer) => offer.label),
-            ),
-      ]
-        .filter(Boolean)
-        .join("\n\n");
-      const messages = await hydrateMessageImages(
-        spaceId,
-        history.map((row) =>
-          toModelMessage(row, names, row.seq > session.repliedThroughSeq),
-        ),
-      );
-      const shellSnapshot = await invoke(spaceId, "chat.shellSnapshot", {
-        sessionId: session.id,
-      });
-      const result = await runAgentInWorker(services, {
-        chatId: session.id,
-        messages,
-        userProfile: userProfile ?? undefined,
-        sessionSections: sectionText || undefined,
-        timeZone: latest.metadata.timeZone,
-        connectedProviders,
-        connectOffers: accountsOf
-          ? connectable.map((offer) =>
-              isPrivate ? offer : { ...offer, userId: accountsOf },
-            )
-          : [],
-        canApprove: !isPrivate,
-        provider,
-        userId: isPrivate || connectedProviders.length ? accountsOf : null,
-        apiUrl: getLocalOrigin(),
-        spaceId,
-        documentId: latest.metadata.documentId,
-        skipDocumentContext: canvasComment,
-        jobToken:
-          accountsOf && !isPrivate
-            ? createJobToken(
-                spaceId,
-                context.principal,
-                { app: "agent" },
-                { accountsOf },
-              )
-            : context.jobToken,
-        shellSnapshot,
-        idAliases: latest.metadata.idAliases,
-        screen,
-        voiceTurn,
-        voiceContext,
-        signal,
-        onEvent: (event) => emitRoundEvent(round, event),
-        onStep: (step) =>
-          saveStep(
-            rowsFromMessages(step.messages.slice(written.messages), round.events),
-            { messages: step.messages.length },
-            step.shellSnapshot,
+    const isPrivate = session.visibility === "private";
+    const runnerAgent = context.runners.length
+      ? chatRunnerAgent(services, {
+          spaceId,
+          userId: context.ownerId,
+          privateTo: isPrivate ? context.ownerId : null,
+          session,
+          channel: context.channel,
+          rootSeq: latest.seq,
+          jobToken: context.jobToken,
+          signal: AbortSignal.any([signal, turnOver.signal]),
+          onEvent: (event) => emitRoundEvent(round, event),
+        })
+      : undefined;
+    const canvasComment = isPrivate && session.title === CANVAS_COMMENT_SESSION_TITLE;
+    const accountsOf = isPrivate ? context.ownerId : speakerOf(batch);
+    const [userProfile, integrations, provider, sections] = await Promise.all([
+      isPrivate
+        ? invoke(spaceId, "preferences.profile", {
+            userId: context.ownerId,
+          })
+        : null,
+      accountsOf ? invoke(spaceId, "oauth.list", { userId: accountsOf }) : [],
+      resolveUserAIProvider(services.fetch, spaceId, context.ownerId),
+      sessionSections(services.identity, spaceId, session, context, names),
+    ]);
+    const connectedProviders = integrations.map((integration) => integration.provider);
+    const connectable = canvasComment
+      ? []
+      : await listConnectOffers(spaceId, connectedProviders);
+    const speaker = accountsOf && (names.get(accountsOf) ?? accountsOf);
+    const sectionText = [
+      sections,
+      canvasComment ? CANVAS_COMMENT_SYSTEM_INSTRUCTIONS : "",
+      isPrivate
+        ? ""
+        : accountsSection(
+            speaker,
+            connectedProviders,
+            connectable.map((offer) => offer.label),
           ),
-      });
-      closing = rowsFromMessages(result.messages.slice(written.messages), round.events);
-      finalShellSnapshot = result.shellSnapshot;
-    }
+    ]
+      .filter(Boolean)
+      .join("\n\n");
+    const messages = await hydrateMessageImages(
+      spaceId,
+      history
+        .filter((row) => !isAgentStep(row))
+        .map((row) => toModelMessage(row, names, row.seq > session.repliedThroughSeq)),
+    );
+    const shellSnapshot = await invoke(spaceId, "chat.shellSnapshot", {
+      sessionId: session.id,
+    });
+    const result = await runAgentInWorker(services, {
+      chatId: session.id,
+      messages,
+      userProfile: userProfile ?? undefined,
+      sessionSections: sectionText || undefined,
+      timeZone: latest.metadata.timeZone,
+      connectedProviders,
+      connectOffers: accountsOf
+        ? connectable.map((offer) =>
+            isPrivate ? offer : { ...offer, userId: accountsOf },
+          )
+        : [],
+      canApprove: !isPrivate,
+      provider,
+      userId: isPrivate || connectedProviders.length ? accountsOf : null,
+      apiUrl: getLocalOrigin(),
+      spaceId,
+      documentId: latest.metadata.documentId,
+      skipDocumentContext: canvasComment,
+      jobToken:
+        accountsOf && !isPrivate
+          ? createJobToken(spaceId, context.principal, { app: "agent" }, { accountsOf })
+          : context.jobToken,
+      shellSnapshot,
+      idAliases: latest.metadata.idAliases,
+      screen,
+      voiceTurn,
+      voiceContext,
+      runnerAgent,
+      signal,
+      onEvent: (event) => emitRoundEvent(round, event),
+      onStep: (step) =>
+        saveStep(
+          rowsFromMessages(step.messages.slice(written.messages), round.events),
+          { messages: step.messages.length },
+          step.shellSnapshot,
+        ),
+    });
+    closing = rowsFromMessages(result.messages.slice(written.messages), round.events);
+    finalShellSnapshot = result.shellSnapshot;
   } catch (error) {
     if (signal.aborted) {
       const text = partialText(round.events.slice(written.events));
@@ -775,6 +730,9 @@ async function runRound(
         },
       ];
     }
+  } finally {
+    // A sub-agent of the bot may have left the runner agent working.
+    turnOver.abort();
   }
 
   await saving;
@@ -789,7 +747,7 @@ async function runRound(
     });
   });
 
-  if (session.visibility === "private" && !session.node && !round.error) {
+  if (session.visibility === "private" && !round.error) {
     scheduleProfileUpdate(services.fetch, {
       spaceId,
       userId: session.createdBy,

@@ -2,7 +2,7 @@ import { createEffect, createSignal, onCleanup, onMount } from "solid-js";
 import { useSwipeDrawer } from "./useSwipeDrawer.ts";
 
 const PANEL_SELECTOR =
-  ".popover-sheet[enabled] > * > *, .dialog-layer[enabled] .dialog-panel";
+  ".popover-sheet[enabled] > * > *, .dialog-layer[enabled] .dialog-panel:not(.dialog-panel-centered)";
 
 export function usePopoverSheets() {
   let panel: HTMLElement | null = null;

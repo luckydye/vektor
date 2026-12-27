@@ -169,4 +169,4 @@ its selection accent).
 Next: finish migrating the remaining feature screens (`WorkflowView`,
 `JobsSettings`, `Search`, extensions settings, repository views) and the
 remaining hand-rolled buttons in them, then delete the legacy palette aliases
-and enforce `task styles:audit --strict` in CI.
+and enforce `make styles-audit ARGS=--strict` in CI.

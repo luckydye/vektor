@@ -1,7 +1,7 @@
 import * as Y from "yjs";
+import type { DocNode } from "#documents/schema/specs.ts";
 import { fragmentToNodes } from "#documents/schema/yDecode.ts";
 import { docNodesToY } from "#documents/schema/yEncode.ts";
-import type { DocNode } from "#documents/schema/specs.ts";
 
 function blocksOf(update: Uint8Array): DocNode[] {
   const doc = new Y.Doc();

@@ -1,11 +1,11 @@
 import { createEffect, createSignal, For, on, onMount, Show } from "solid-js";
 import { api, type SpaceSecret } from "#api/client.ts";
+import { confirmDialog, promptDialog } from "#composeables/useDialogs.ts";
 import { useSpace } from "#composeables/useSpace.ts";
 import { useLocale } from "#composeables/useTranslation.ts";
 import { formatAbsoluteDate } from "#utils/dateFormat.ts";
 import { Button } from "./Button.tsx";
 import { SettingsSection } from "./SettingsSection.tsx";
-import { confirmDialog, promptDialog } from "#composeables/useDialogs.ts";
 
 export function SpaceSecretsSettings() {
   const lang = useLocale();

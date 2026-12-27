@@ -122,10 +122,7 @@ export function splitMessageSegments(source: string): MessageSegment[] {
  * (strings, numbers, booleans, null, and nested literal arrays/objects), and text/element children.
  * Tolerant of incomplete input while streaming.
  */
-export function parseUiMarkup(
-  source: string,
-  extraTags?: ReadonlySet<string>,
-): UiNode[] {
+export function parseUiMarkup(source: string, extraTags?: ReadonlySet<string>): UiNode[] {
   let pos = 0;
   const len = source.length;
 

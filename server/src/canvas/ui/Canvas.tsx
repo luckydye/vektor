@@ -112,7 +112,7 @@ export function Canvas(props: Props) {
           new File([draft.image], "canvas-selection.png", { type: "image/png" }),
           {
             spaceId: props.spaceId,
-            documentId: props.documentId,
+            referenceId: props.documentId,
             progressToast: false,
             errorToast: false,
           },
@@ -194,7 +194,11 @@ export function Canvas(props: Props) {
     host.gridtype = documentData()?.properties?.gridtype as string | undefined;
     host.documents = () => documents();
     host.spaces = () => spaces();
-    host.uploadfile = (file, target) => uploadFile(file, target);
+    host.uploadfile = (file, target) =>
+      uploadFile(file, {
+        spaceId: target.spaceId,
+        referenceId: target.documentId,
+      });
     host.createcollaboration = createCollaboration;
     host.save = (snapshot) => saveDocument(snapshot as string, { format: "serialized" });
     host.error = (message) => toast.error(message);

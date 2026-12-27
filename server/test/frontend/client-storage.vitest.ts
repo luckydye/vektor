@@ -6,7 +6,6 @@ import {
   writeStored,
 } from "#utils/clientStorage.ts";
 
-
 beforeEach(() => {
   localStorage.clear();
   sessionStorage.clear();

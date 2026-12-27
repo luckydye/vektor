@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { getNativeImage } from "#services/bun/native.ts";
 import { withTransformParams } from "#files/transformUrl.ts";
+import { getNativeImage } from "#services/bun/native.ts";
 import {
   createApiRequest,
   startTestServer,
@@ -19,7 +19,6 @@ if (!native) {
 function meta(buf: Buffer) {
   return native.metadata(buf);
 }
-
 
 describe("withTransformParams", () => {
   const uploadUrl = "/api/v1/spaces/space_1/uploads/ab/abc123.jpg";
@@ -60,7 +59,6 @@ describe("withTransformParams", () => {
     expect(result).toBe(`${uploadUrl}?format=webp`);
   });
 });
-
 
 const PORT = 7483;
 const BASE_URL = testBaseUrl(PORT);

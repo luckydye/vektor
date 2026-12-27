@@ -1,6 +1,6 @@
 # Runners
 
-A runner runs a space's extension jobs and workflow scripts outside the Vektor server, and, if it offers them, chat agents. With the integrated runner off (`VEKTOR_INTEGRATED_RUNNER=0`), runners are the only place job code runs, so none of it runs in our environment.
+A runner runs a space's extension jobs and workflow scripts outside the Vektor server, and, if it offers them, agents that bots hand tasks to. With the integrated runner off (`VEKTOR_INTEGRATED_RUNNER=0`), runners are the only place job code runs, so none of it runs in our environment.
 
 There are two kinds, with one contract:
 
@@ -78,7 +78,9 @@ The job keeps running after the answer, so the process must outlive the request.
 
 ## Agents
 
-A runner that names agents when asked to `describe` runs them. The owner clicks Check on the runner after giving it its secret, and the server keeps the answer. Each turn of a session is one `agent` request:
+A runner that names agents when asked to `describe` runs them. The owner clicks Check on the runner after giving it its secret, and the server keeps the answer.
+
+A chat bot always runs on Vektor's built-in agent. While the space has a runner with an agent, it also has the tool `run_runner_agent`, which hands an agent a task and waits for its answer. Nobody picks the runner: the server takes the one with the fewest open agent sessions, and its first agent, from the bot's pool. A chat stays on that runner until the session ends or the runner goes away. The runner agent gets the task alone, not the conversation. Each task is one `agent` request:
 
 ```json
 {
@@ -96,14 +98,14 @@ A runner that names agents when asked to `describe` runs them. The owner clicks 
 }
 ```
 
-- **`sessionId`** stays the same across a chat's turns. A runner that keeps its agent session between turns keeps the conversation; one that starts fresh each turn simply has no memory of earlier ones. `agent.close` says the session is over.
+- **`sessionId`** stays the same across a chat's tasks. A runner that keeps its agent session between tasks remembers them; one that starts fresh each time simply has no memory of earlier ones. `agent.close` says the session is over.
 - **`environmentId`** names the bot across sessions, shared by its channel and threads, so a managed environment can keep one stable name for it even after the agent session is replaced.
 - **`agent`** is one of the names `describe` returned.
-- **`mcp`** is the Vektor tool surface as an MCP server over HTTP. Hand `url` and `headers` to the agent's MCP client. It acts as the session's user, with a short-lived token. A chat bot also gets `list_bots` and `send_bot_message` to talk to other bots, `spawn_bot`, `archive_bot`, `restore_bot` and `remove_bot` to manage the ones it owns, and `direct_message` to send its owner a Discord DM. `list_nodes` lists the machines and runners that can run agents for it, with each one's agents, OS, working directory, session limit and shared-jobs flag; `spawn_bot` takes a `node` and `nodeAgent` from that list, and otherwise runs the new bot where its parent runs. Sub-agents are the runner agent's own; Vektor does not start them or relay messages between devices.
-- **Updates** stream the agent's ACP `session/update` updates: `{ "name": "updates", "args": [[update, …]] }`. Send as many per call as have queued up.
+- **`mcp`** is the Vektor tool surface as an MCP server over HTTP. Hand `url` and `headers` to the agent's MCP client. It acts as the session's user, with a short-lived token. It also gets `list_bots` and `send_bot_message` to talk to other bots, `spawn_bot`, `archive_bot`, `restore_bot` and `remove_bot` to manage the ones it owns, and `direct_message` to send its owner a Discord DM. Sub-agents are the runner agent's own; Vektor does not start them or relay messages between devices.
+- **Updates** stream the agent's ACP `session/update` updates: `{ "name": "updates", "args": [[update, …]] }`. Send as many per call as have queued up. The message chunks become the answer. The task, messages and tool calls show, as they happen, in a thread on the message the bot is answering.
 - **The result** ends the turn: `{ "name": "result", "args": [{ "stopReason": "end_turn" }] }`, with `"cancelled"`, or `"error"` and an `error` message.
 
-Agents on an HTTP runner are for the space's owners only. Nodes serve their own user's agents.
+A bot's pool is the space's HTTP runners and its shared nodes. A private bot, which only its owner can write to, also gets that owner's own nodes.
 
 ## Capabilities of your own
 
@@ -133,8 +135,8 @@ A runner brings those itself. The JS prelude uses the runtime's `fetch`. A node 
 
 ## Who may use which
 
-- An HTTP runner runs jobs for the whole space, and agents for its owners.
-- A node serves its own user's jobs and agents. With `--shared` it runs jobs for anyone in the space, including runs that have no user.
+- An HTTP runner runs jobs and agents for the whole space.
+- A node serves its own user's jobs and private bots. With `--shared` it runs jobs for anyone in the space, including runs that have no user, and agents for every bot, so anyone who can write to a shared bot can have it work on that machine.
 
 ## Nodes
 

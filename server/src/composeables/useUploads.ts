@@ -20,7 +20,7 @@ interface ActiveUpload {
 
 interface UploadOptions {
   spaceId: string;
-  documentId?: string;
+  referenceId?: string;
   label?: string;
   progressToast?: boolean;
   errorToast?: boolean;
@@ -142,7 +142,7 @@ export function useUploads() {
         options.spaceId,
         file,
         file.name || label,
-        options.documentId,
+        options.referenceId,
         {
           signal: controller.signal,
           onProgress: (progress) => {
@@ -215,7 +215,7 @@ export function useUploads() {
               options.spaceId,
               file,
               file.name || "file",
-              options.documentId,
+              options.referenceId,
               {
                 signal: controller.signal,
                 onProgress: (progress) => {

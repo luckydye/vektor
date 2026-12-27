@@ -220,7 +220,7 @@ describe("opening a share link", () => {
 describe("the attachments of a shared page", () => {
   async function ownerUpload(): Promise<string> {
     const response = await fetch(
-      `${BASE_URL}/api/v1/spaces/${spaceId}/uploads?filename=note.txt&documentId=${documentId}`,
+      `${BASE_URL}/api/v1/spaces/${spaceId}/uploads?filename=note.txt&referenceId=${documentId}`,
       {
         method: "POST",
         headers: {
@@ -288,7 +288,7 @@ describe("the cookie a shared page hands back", () => {
 
   async function attach(document: string): Promise<string> {
     const uploaded = await fetch(
-      `${BASE_URL}/api/v1/spaces/${spaceId}/uploads?filename=note.txt&documentId=${document}`,
+      `${BASE_URL}/api/v1/spaces/${spaceId}/uploads?filename=note.txt&referenceId=${document}`,
       {
         method: "POST",
         headers: {

@@ -539,12 +539,18 @@ ${sheetRelationships}
   return zipSync(files, { level: 6 });
 }
 
-export function downloadExcelRows(rows: ExcelCell[][], fileName: string): void {
-  downloadExcelSheets([{ name: "Data", rows }], fileName);
+export async function downloadExcelRows(
+  rows: ExcelCell[][],
+  fileName: string,
+): Promise<void> {
+  await downloadExcelSheets([{ name: "Data", rows }], fileName);
 }
 
-export function downloadExcelSheets(sheets: ExcelSheet[], fileName: string): void {
-  downloadBlob(
+export async function downloadExcelSheets(
+  sheets: ExcelSheet[],
+  fileName: string,
+): Promise<void> {
+  await downloadBlob(
     new Blob([writeXlsx(sheets)], { type: XLSX_MIME }),
     excelFileName(fileName),
   );

@@ -9,7 +9,6 @@ import {
   waitForServer,
 } from "./helpers/server.ts";
 
-
 const PORT = 7520;
 const BASE_URL = testBaseUrl(PORT);
 const apiRequest = createSessionApiRequest(BASE_URL);
@@ -327,7 +326,7 @@ describe("SV Wiki roles — independent acceptance suite", () => {
   it("AT-08 PM-17/IT-07: image/PDF uploads work and direct URLs reject outsiders", async () => {
     const attachmentDoc = await createDocument("Media", "<p>Media</p>");
     const uploaded = await fetch(
-      `${BASE_URL}/api/v1/spaces/${spaceId}/uploads?filename=briefing.pdf&documentId=${attachmentDoc.id}`,
+      `${BASE_URL}/api/v1/spaces/${spaceId}/uploads?filename=briefing.pdf&referenceId=${attachmentDoc.id}`,
       {
         method: "POST",
         headers: {

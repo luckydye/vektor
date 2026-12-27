@@ -1,10 +1,8 @@
-import { canAccess } from "#acl/guards.ts";
-import { Permission, ResourceType } from "#acl/permissions.ts";
 import { config, getLocalOrigin } from "#config";
 import { invoke } from "#core/client.ts";
 import { assertEgressAllowed } from "#jobs/runtime/capabilities.ts";
 import { type NodeScreens, nodeRegistry } from "#runners/nodes/registry.ts";
-import type { RunnerLink, Services } from "#services/services.ts";
+import type { RunnerLink } from "#services/services.ts";
 import type { SafeFetch } from "#utils/ssrf.ts";
 import {
   NO_AGENTS,
@@ -141,19 +139,25 @@ export async function jobRunners(
   ];
 }
 
+/**
+ * The space's machines with an agent for a bot: its HTTP runners and shared nodes, and for
+ * a private bot, whose owner alone can ask it anything, also that owner's own nodes.
+ */
 export async function agentRunners(
-  services: Pick<Services, "authDb" | "fetch" | "identity">,
-  scope: { spaceId: string; userId: string },
+  safeFetch: SafeFetch,
+  scope: { spaceId: string; privateTo: string | null },
 ): Promise<Runner[]> {
-  const owner = await canAccess(
-    services,
-    scope.spaceId,
-    { type: ResourceType.SPACE, id: scope.spaceId },
-    scope.userId,
-    Permission.OWNER,
-  );
-  return [
-    ...nodeRegistry.runners({ ...scope, shared: false }),
-    ...(owner ? await httpRunners(services.fetch, scope.spaceId) : []),
-  ].filter((runner) => runner.description.agents.length > 0);
+  const runners = await jobRunners(safeFetch, {
+    spaceId: scope.spaceId,
+    userId: scope.privateTo,
+  });
+  return runners
+    .map((runner) => ({
+      ...runner,
+      description: {
+        // @deprecated Older nodes without an agent of their own offer the server's as "vektor".
+        agents: runner.description.agents.filter((agent) => agent !== "vektor"),
+      },
+    }))
+    .filter((runner) => runner.description.agents.length > 0);
 }

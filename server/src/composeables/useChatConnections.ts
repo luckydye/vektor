@@ -66,7 +66,8 @@ export function useChatConnections(
     } catch (error) {
       setFailure({
         provider: asked.provider,
-        message: error instanceof Error ? error.message : "Could not check the connection",
+        message:
+          error instanceof Error ? error.message : "Could not check the connection",
       });
     } finally {
       isChecking = false;

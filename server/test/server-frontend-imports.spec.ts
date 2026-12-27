@@ -3,7 +3,6 @@ import { dirname, join, relative, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { subpathImports } from "./helpers/subpathImports.ts";
 
-
 const APP_ROOT = resolve(import.meta.dirname, "..");
 
 const FRONTEND_PACKAGES = [
@@ -106,8 +105,7 @@ function readModule(path: string): string | null {
   for (const candidate of candidates) {
     try {
       return readFileSync(candidate, "utf8");
-    } catch {
-    }
+    } catch {}
   }
   return null;
 }

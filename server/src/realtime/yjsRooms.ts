@@ -15,7 +15,7 @@ import {
 } from "#documents/serialization.ts";
 import { documentIsReadonly } from "#documents/types.ts";
 import { appLogger } from "#observability/logger.ts";
-import { traced, } from "#observability/trace.ts";
+import { traced } from "#observability/trace.ts";
 import type { DocSerializer } from "#services/services.ts";
 import { every } from "#utils/every.ts";
 import { sanitizeDocumentHtml } from "#utils/html.ts";
@@ -267,7 +267,10 @@ const PERSIST_DEBOUNCE_MS = 1000;
 const COLLABORATION_REVISION_INTERVAL_MS = 3 * 60 * 60 * 1000;
 const MIN_PERSIST_INTERVAL_MS = 5000;
 
-export async function persistYRoomDraft(docSerializer: DocSerializer, key: string): Promise<void> {
+export async function persistYRoomDraft(
+  docSerializer: DocSerializer,
+  key: string,
+): Promise<void> {
   const timer = persistTimers.get(key);
   if (timer) {
     clearTimeout(timer);
@@ -323,11 +326,9 @@ export async function persistYRoomDraft(docSerializer: DocSerializer, key: strin
 
   if (format !== "html" || !room.lastEditorId) return;
 
-  const latestRevisionCreatedAt = await invoke(
-    ids.spaceId,
-    "revisions.latestCreatedAt",
-    { documentId: ids.documentId },
-  );
+  const latestRevisionCreatedAt = await invoke(ids.spaceId, "revisions.latestCreatedAt", {
+    documentId: ids.documentId,
+  });
   const revisionIsDue =
     !latestRevisionCreatedAt ||
     Date.now() - latestRevisionCreatedAt.getTime() >= COLLABORATION_REVISION_INTERVAL_MS;
@@ -348,7 +349,10 @@ export async function persistYRoomDraft(docSerializer: DocSerializer, key: strin
   );
 }
 
-export function persistYRoomDraftBestEffort(docSerializer: DocSerializer, key: string): void {
+export function persistYRoomDraftBestEffort(
+  docSerializer: DocSerializer,
+  key: string,
+): void {
   void settledPersist(docSerializer, key);
 }
 
@@ -453,7 +457,11 @@ const AGENT_PRESENCE_USER: PresenceUser = {
 const AGENT_PRESENCE_TTL_MS = 10_000;
 const agentPresenceTimers = new Map<string, ReturnType<typeof setTimeout>>();
 
-function clearAgentPresence(docSerializer: DocSerializer, key: string, documentId: string): void {
+function clearAgentPresence(
+  docSerializer: DocSerializer,
+  key: string,
+  documentId: string,
+): void {
   agentPresenceTimers.delete(key);
   const room = yRooms.get(key);
   if (!room?.presences.has(AGENT_CLIENT_ID)) return;
@@ -722,8 +730,7 @@ export async function transformDocumentContent(
   const room = yRooms.get(roomKey(spaceId, documentId));
   if (!room?.doc) {
     const persisted =
-      (await invoke(spaceId, "documents.content", { id: documentId })) ??
-      "";
+      (await invoke(spaceId, "documents.content", { id: documentId })) ?? "";
     const skipNormalize =
       format !== "html" ||
       isJsonContent(persisted) ||
@@ -783,10 +790,7 @@ export async function transformDocumentContent(
       broadcastToRoom(room, wsEncodeYjsUpdate(documentId, update));
     }
     return {
-      content: await docSerializer.serialize(
-        collaborationContentFormat(dbDoc.type),
-        doc,
-      ),
+      content: await docSerializer.serialize(collaborationContentFormat(dbDoc.type), doc),
       live: true,
     };
   }
@@ -818,10 +822,7 @@ export async function transformDocumentContent(
   }
 
   return {
-    content: await docSerializer.serialize(
-      collaborationContentFormat(dbDoc.type),
-      doc,
-    ),
+    content: await docSerializer.serialize(collaborationContentFormat(dbDoc.type), doc),
     live: true,
   };
 }

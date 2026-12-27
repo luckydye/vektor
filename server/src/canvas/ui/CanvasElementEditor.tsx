@@ -386,6 +386,7 @@ export function PaletteMenu(props: {
   return (
     <>
       <Show when={props.chip.gradient !== undefined}>
+        {/* biome-ignore lint/a11y/useSemanticElements: a fieldset brings its own box and layout. */}
         <div class="canvas-edit-segments" role="group" aria-label={props.chip.label}>
           <For each={FILL_KINDS}>
             {(kind) => {
@@ -462,10 +463,7 @@ export function PaletteMenu(props: {
         </For>
       </div>
       {/* Keyed because the picker only reads its value on mount. */}
-      <Show
-        when={`${props.chip.id}|${end() ? "end" : "start"}|${presetsPicked()}`}
-        keyed
-      >
+      <Show when={`${props.chip.id}|${end() ? "end" : "start"}|${presetsPicked()}`} keyed>
         <MenuColorPicker
           value={color()}
           alpha={props.chip.id === "fill"}

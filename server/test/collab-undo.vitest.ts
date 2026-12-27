@@ -8,7 +8,6 @@ import { docToYDoc } from "#documents/schema/yEncode.ts";
 import { Collaboration } from "#editor/extensions/Collaboration.ts";
 import { contentExtensions } from "#editor/extensions.ts";
 
-
 let editor: Editor | null = null;
 
 function mountEditor(): { editor: Editor; ydoc: Y.Doc } {

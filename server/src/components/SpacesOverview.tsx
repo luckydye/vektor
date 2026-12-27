@@ -1,11 +1,11 @@
 import { createMemo, For, Show } from "solid-js";
+import { useLocale, useTranslation } from "#composeables/useTranslation.ts";
 import { memberCountLabel } from "#utils/utils.ts";
 import { Button } from "./Button.tsx";
 import { ContextMenu, ContextMenuSeparator } from "./ContextMenu.tsx";
 import { ContextMenuItem } from "./ContextMenuItem.tsx";
 import { Icon } from "./Icon.tsx";
 import { SpaceLogo } from "./SpaceLogo.tsx";
-import { useLocale, useTranslation } from "#composeables/useTranslation.ts";
 
 export interface OverviewSpace {
   id: string;

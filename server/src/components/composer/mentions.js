@@ -1,18 +1,18 @@
-import { escapeHtml, formatBytes, initialsOf, safeColor, splitFileName } from './util.js';
-import { icon } from './icons.js';
+import { icon } from "./icons.js";
+import { escapeHtml, formatBytes, initialsOf, safeColor, splitFileName } from "./util.js";
 
-const iconForDoc = () => icon('file', 'mm-doc-icon');
+const iconForDoc = () => icon("file", "mm-doc-icon");
 
 export function createMentionPill({ kind, id, label, color, initials }) {
-  const pill = document.createElement('span');
+  const pill = document.createElement("span");
   pill.className = `mention-pill ${kind}`;
-  pill.contentEditable = 'false';
+  pill.contentEditable = "false";
   pill.dataset.mentionId = id;
   pill.dataset.kind = kind;
   pill.dataset.label = label;
 
-  if (kind === 'doc') {
-    pill.innerHTML = `${icon('file', 'pill-icon')}<span>${escapeHtml(label)}</span>`;
+  if (kind === "doc") {
+    pill.innerHTML = `${icon("file", "pill-icon")}<span>${escapeHtml(label)}</span>`;
     return pill;
   }
 
@@ -32,17 +32,17 @@ export class MentionMenu {
     this.sources = { people: [], documents: [] };
     this.items = [];
     this.selected = 0;
-    this.mode = 'channel';
+    this.mode = "channel";
     this.opened = false;
 
-    this.element.addEventListener('mousedown', (event) => event.preventDefault());
-    this.element.addEventListener('click', (event) => {
-      const row = event.target.closest('[data-index]');
+    this.element.addEventListener("mousedown", (event) => event.preventDefault());
+    this.element.addEventListener("click", (event) => {
+      const row = event.target.closest("[data-index]");
       if (!row) return;
       this.pick(Number(row.dataset.index));
     });
-    this.element.addEventListener('mousemove', (event) => {
-      const row = event.target.closest('[data-index]');
+    this.element.addEventListener("mousemove", (event) => {
+      const row = event.target.closest("[data-index]");
       if (!row) return;
       this.selected = Number(row.dataset.index);
       this.applySelection();
@@ -73,39 +73,47 @@ export class MentionMenu {
   buildItems() {
     const query = this.query.toLowerCase();
     const files = (this.sources.files ?? [])
-      .filter((file) => `${file.name} ${file.type ?? ''}`.toLowerCase().includes(query))
+      .filter((file) => `${file.name} ${file.type ?? ""}`.toLowerCase().includes(query))
       .map((file) => {
-        const ext = file.name.includes('.') ? file.name.split('.').pop().toUpperCase() : 'FILE';
+        const ext = file.name.includes(".")
+          ? file.name.split(".").pop().toUpperCase()
+          : "FILE";
         return {
-          kind: 'file',
+          kind: "file",
           id: file.id,
           name: file.name,
           meta: `${formatBytes(file.size)} · ${ext}`,
-          group: 'Files',
+          group: "Files",
         };
       });
 
     const people = (this.sources.people ?? [])
-      .filter((person) => `${person.name} ${person.handle ?? ''} ${person.meta ?? ''}`.toLowerCase().includes(query))
+      .filter((person) =>
+        `${person.name} ${person.handle ?? ""} ${person.meta ?? ""}`
+          .toLowerCase()
+          .includes(query),
+      )
       .map((person) => ({
-        kind: 'person',
+        kind: "person",
         id: person.id,
         name: person.name,
-        meta: person.meta ?? person.role ?? '',
+        meta: person.meta ?? person.role ?? "",
         color: safeColor(person.color),
         initials: person.initials ?? initialsOf(person.name),
-        group: person.kind === 'group' ? 'Groups' : 'People',
+        group: person.kind === "group" ? "Groups" : "People",
       }));
 
     const documents = (this.sources.documents ?? [])
-      .filter((doc) => `${doc.title} ${doc.type ?? ''} ${doc.meta ?? ''}`.toLowerCase().includes(query))
+      .filter((doc) =>
+        `${doc.title} ${doc.type ?? ""} ${doc.meta ?? ""}`.toLowerCase().includes(query),
+      )
       .map((doc) => ({
-        kind: 'doc',
+        kind: "doc",
         id: doc.id,
         title: doc.title,
-        meta: [doc.type, doc.meta].filter(Boolean).join(' · '),
+        meta: [doc.type, doc.meta].filter(Boolean).join(" · "),
         color: safeColor(doc.color),
-        group: 'Documents',
+        group: "Documents",
       }));
 
     this.items = [...files, ...people, ...documents];
@@ -113,7 +121,8 @@ export class MentionMenu {
 
   render() {
     if (!this.items.length) {
-      this.element.innerHTML = '<div class="mm-empty">No files, people or documents match</div>';
+      this.element.innerHTML =
+        '<div class="mm-empty">No files, people or documents match</div>';
       return;
     }
 
@@ -131,10 +140,10 @@ export class MentionMenu {
           .map((item) => {
             const current = index;
             index += 1;
-            if (item.kind === 'file') {
+            if (item.kind === "file") {
               const { head, tail } = splitFileName(item.name);
               return `
-                <div class="mm-item${current === this.selected ? ' is-selected' : ''}" data-index="${current}" role="option">
+                <div class="mm-item${current === this.selected ? " is-selected" : ""}" data-index="${current}" role="option">
                   <span class="mm-doc" style="--mm-tint:#94a3b8">${iconForDoc()}</span>
                   <span class="mm-copy">
                     <span class="mm-name mm-file-name"><span class="file-name-head">${escapeHtml(head)}</span><span class="file-name-tail">${escapeHtml(tail)}</span></span>
@@ -142,9 +151,9 @@ export class MentionMenu {
                   </span>
                 </div>`;
             }
-            if (item.kind === 'person') {
+            if (item.kind === "person") {
               return `
-                <div class="mm-item${current === this.selected ? ' is-selected' : ''}" data-index="${current}" role="option">
+                <div class="mm-item${current === this.selected ? " is-selected" : ""}" data-index="${current}" role="option">
                   <span class="mm-avatar" style="--mm-tint:${item.color}">${escapeHtml(item.initials)}</span>
                   <span class="mm-copy">
                     <span class="mm-name">${escapeHtml(item.name)}</span>
@@ -153,7 +162,7 @@ export class MentionMenu {
                 </div>`;
             }
             return `
-              <div class="mm-item${current === this.selected ? ' is-selected' : ''}" data-index="${current}" role="option">
+              <div class="mm-item${current === this.selected ? " is-selected" : ""}" data-index="${current}" role="option">
                 <span class="mm-doc" style="--mm-tint:${item.color}">${iconForDoc()}</span>
                 <span class="mm-copy">
                   <span class="mm-name">${escapeHtml(item.title)}</span>
@@ -161,10 +170,10 @@ export class MentionMenu {
                 </span>
               </div>`;
           })
-          .join('');
+          .join("");
         return `<div class="mm-group"><div class="mm-label">${escapeHtml(group.name)}</div>${rows}</div>`;
       })
-      .join('');
+      .join("");
 
     this.element.innerHTML = body;
   }
@@ -177,17 +186,12 @@ export class MentionMenu {
     const menuRect = this.element.getBoundingClientRect();
     const height = menuRect.height;
 
-    const left = Math.max(
-      8,
-      Math.min(anchorRect.left, window.innerWidth - width - 8),
-    );
+    const left = Math.max(8, Math.min(anchorRect.left, window.innerWidth - width - 8));
     const spaceAbove = anchorRect.top - 8;
     const spaceBelow = window.innerHeight - anchorRect.bottom - 8;
     const openUp = spaceAbove >= height + 10 || spaceAbove >= spaceBelow;
 
-    let top = openUp
-      ? anchorRect.top - height - 10
-      : anchorRect.bottom + 10;
+    let top = openUp ? anchorRect.top - height - 10 : anchorRect.bottom + 10;
     top = Math.max(8, Math.min(top, window.innerHeight - height - 8));
 
     this.element.style.left = `${left - wrapRect.left}px`;
@@ -196,10 +200,10 @@ export class MentionMenu {
   }
 
   applySelection() {
-    for (const row of this.element.querySelectorAll('[data-index]')) {
-      row.classList.toggle('is-selected', Number(row.dataset.index) === this.selected);
+    for (const row of this.element.querySelectorAll("[data-index]")) {
+      row.classList.toggle("is-selected", Number(row.dataset.index) === this.selected);
     }
-    this.element.querySelector('.is-selected')?.scrollIntoView({ block: 'nearest' });
+    this.element.querySelector(".is-selected")?.scrollIntoView({ block: "nearest" });
   }
 
   move(delta) {
@@ -217,19 +221,19 @@ export class MentionMenu {
 
   handleKey(event) {
     if (!this.opened) return false;
-    if (event.key === 'ArrowDown') {
+    if (event.key === "ArrowDown") {
       this.move(1);
       return true;
     }
-    if (event.key === 'ArrowUp') {
+    if (event.key === "ArrowUp") {
       this.move(-1);
       return true;
     }
-    if (event.key === 'Enter' || event.key === 'Tab') {
+    if (event.key === "Enter" || event.key === "Tab") {
       this.pick();
       return true;
     }
-    if (event.key === 'Escape') {
+    if (event.key === "Escape") {
       this.close();
       return true;
     }

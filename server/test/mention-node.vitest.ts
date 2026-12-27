@@ -4,7 +4,6 @@ import { Document, Paragraph, Text } from "#editor/extensions/baseExtensions.ts"
 import { Mentions } from "#editor/extensions/Mentions.ts";
 import type { SuggestionProps } from "#editor/suggestion.ts";
 
-
 type MentionItem = { id: string; label: string };
 
 let editor: Editor | null = null;

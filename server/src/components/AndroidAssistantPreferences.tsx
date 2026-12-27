@@ -7,10 +7,7 @@ import {
   readAssistantTarget,
   writeAssistantTarget,
 } from "#utils/androidAssistant.ts";
-import {
-  androidAssistant,
-  type AndroidAssistantStatus,
-} from "#utils/nativeApp.ts";
+import { type AndroidAssistantStatus, androidAssistant } from "#utils/nativeApp.ts";
 import { Button } from "./Button.tsx";
 
 export function AndroidAssistantPreferences() {
@@ -148,10 +145,9 @@ export function AndroidAssistantPreferences() {
           </label>
           <Show when={target() && target()?.spaceId !== currentSpace()?.id}>
             <p class="mt-2 text-label text-neutral-500">
-              {t("The assistant currently uses {name}. Switch spaces to change it.").replace(
-                "{name}",
-                target()?.title ?? "",
-              )}
+              {t(
+                "The assistant currently uses {name}. Switch spaces to change it.",
+              ).replace("{name}", target()?.title ?? "")}
             </p>
           </Show>
           <p class="mt-2 text-label text-neutral-500">

@@ -2,7 +2,7 @@ use super::conn::Db;
 use crate::{params, schema, Error, Result};
 use crate::time;
 
-pub const LATEST_SPACE_MIGRATION: i64 = 35;
+pub const LATEST_SPACE_MIGRATION: i64 = 36;
 
 pub const SPACE_MIGRATIONS: &[(i64, &str)] = &[
     (23, "baseline"),
@@ -18,6 +18,7 @@ pub const SPACE_MIGRATIONS: &[(i64, &str)] = &[
     (33, "shell snapshots in object storage"),
     (34, "background text extraction"),
     (35, "extension versions and drafts"),
+    (36, "file reference id"),
 ];
 
 struct Pending {
@@ -126,6 +127,15 @@ const AFTER_CHAT_SESSIONS: &[Pending] = &[
             "CREATE TABLE IF NOT EXISTS extension_version (\"id\" INTEGER PRIMARY KEY AUTOINCREMENT, \"extension_id\" TEXT NOT NULL, \"snapshot\" BLOB NOT NULL, \"source\" TEXT NOT NULL, \"source_ref\" TEXT, \"source_publisher\" TEXT, \"replaced_at\" INTEGER NOT NULL)",
             "CREATE INDEX IF NOT EXISTS extension_version_extension_idx ON extension_version (extension_id, id)",
             "CREATE TABLE IF NOT EXISTS extension_draft (\"extension_id\" TEXT PRIMARY KEY NOT NULL, \"snapshot\" BLOB NOT NULL, \"updated_at\" INTEGER NOT NULL, \"created_by\" TEXT NOT NULL)",
+        ],
+    },
+    Pending {
+        id: 36,
+        name: "file reference id",
+        columns: &[],
+        statements: &[
+            "CREATE INDEX IF NOT EXISTS file_text_due_idx ON file (text_due) WHERE text_due IS NOT NULL",
+            "CREATE INDEX IF NOT EXISTS file_reference_id_idx ON file (reference_id)",
         ],
     },
 ];
@@ -245,6 +255,38 @@ async fn migrate_chat_sessions(db: &Db) -> Result<()> {
     Ok(())
 }
 
+async fn migrate_file_reference_id(db: &Db) -> Result<()> {
+    if !table_exists(db, "file").await? || !column_exists(db, "file", "document_id").await? {
+        return Ok(());
+    }
+    db.execute(
+        r#"CREATE TABLE "file_new" (
+  "path" TEXT PRIMARY KEY NOT NULL,
+  "reference_id" TEXT,
+  "original_name" TEXT,
+  "mime_type" TEXT,
+  "size" INTEGER,
+  "width" INTEGER,
+  "height" INTEGER,
+  "url" TEXT,
+  "updated_at" INTEGER,
+  "extracted_text" TEXT,
+  "text_due" INTEGER
+)"#,
+        params![],
+    )
+    .await?;
+    db.execute(
+        "INSERT INTO file_new (path, reference_id, original_name, mime_type, size, width, height, url, updated_at, extracted_text, text_due) \
+         SELECT path, document_id, original_name, mime_type, size, width, height, url, updated_at, extracted_text, text_due FROM file",
+        params![],
+    )
+    .await?;
+    db.execute("DROP TABLE file", params![]).await?;
+    db.execute("ALTER TABLE file_new RENAME TO file", params![]).await?;
+    Ok(())
+}
+
 async fn apply_pending(db: &Db, from: i64) -> Result<()> {
     let mut current = from;
     if current < 24 {
@@ -256,6 +298,9 @@ async fn apply_pending(db: &Db, from: i64) -> Result<()> {
     for migration in AFTER_CHAT_SESSIONS.iter().filter(|m| m.id > current) {
         if migration.id == 33 {
             drop_column(db, "chat_session", "shell_snapshot").await?;
+        }
+        if migration.id == 36 {
+            migrate_file_reference_id(db).await?;
         }
         for (table, definition) in migration.columns {
             add_column(db, table, definition).await?;

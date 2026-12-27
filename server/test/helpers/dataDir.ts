@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
-export default function setup() {
+export function setup() {
   if (process.env.VEKTOR_DATA_DIR) return;
 
   const directory = mkdtempSync(path.join(tmpdir(), "vektor-test-"));

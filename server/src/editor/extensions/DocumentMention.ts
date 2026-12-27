@@ -48,8 +48,7 @@ if (
             composed: true,
             cancelable: true,
           });
-          const newTab =
-            event.metaKey || event.ctrlKey || event.shiftKey || event.altKey;
+          const newTab = event.metaKey || event.ctrlKey || event.shiftKey || event.altKey;
           if (!newTab && !this.dispatchEvent(open)) {
             event.preventDefault();
             event.stopPropagation();

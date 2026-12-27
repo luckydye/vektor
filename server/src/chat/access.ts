@@ -49,12 +49,11 @@ export async function authenticateChatCaller(
 }
 
 export function chatRoleNeeded(
-  channel: StoredChatSession,
+  _channel: StoredChatSession,
   need: "read" | "post" | "edit",
 ): Permission {
-  if (need === "read") return Permission.VIEWER;
   if (need === "edit") return Permission.EDITOR;
-  return channel.access === "viewer" ? Permission.VIEWER : Permission.EDITOR;
+  return Permission.VIEWER;
 }
 
 export async function requireChatSession(

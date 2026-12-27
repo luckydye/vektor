@@ -221,7 +221,7 @@ function killPortIfBusy(port: number): void {
 
 function startServer(): ReturnType<typeof Bun.spawn> {
   if (!existsSync(BINARY)) {
-    throw new Error(`Release binary not found at ${BINARY}. Run 'task compile' first.`);
+    throw new Error(`Release binary not found at ${BINARY}. Run 'make compile' first.`);
   }
 
   killPortIfBusy(PORT);

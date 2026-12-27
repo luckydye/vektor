@@ -110,7 +110,8 @@ function LayerPanel(props: {
                       onDragOver={(side) => {
                         const moved = byId().get(dragged() ?? "");
                         const isSibling = moved?.sectionId === layer().sectionId;
-                        if (!isSibling || moved.id === id || !layer().editable) return false;
+                        if (!isSibling || moved.id === id || !layer().editable)
+                          return false;
                         setDrop({ id, side });
                         return true;
                       }}

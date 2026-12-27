@@ -8,8 +8,7 @@ export const spawnBot: VektorTool = {
   name: "spawn_bot",
   description:
     "Spawn a bot with its own channel and environment. Give it a name and role, and optionally " +
-    "a task to start now. It runs where you run unless you pass another node from list_nodes. " +
-    "Archive it with archive_bot when it is done, or remove_bot to delete it.",
+    "a task to start now. Archive it with archive_bot when it is done, or remove_bot to delete it.",
   inputSchema: {
     type: "object",
     properties: {
@@ -26,15 +25,6 @@ export const spawnBot: VektorTool = {
         type: "string",
         description: "What to ask it to do now. Omit to message it later.",
       },
-      node: {
-        type: "string",
-        description:
-          "Name of the machine to run it on, from list_nodes. Defaults to the machine you run on.",
-      },
-      nodeAgent: {
-        type: "string",
-        description: "The agent to run on that machine. Required with node.",
-      },
     },
     required: ["name"],
   },
@@ -49,16 +39,12 @@ export const spawnBot: VektorTool = {
           name: expectString(args, "name"),
           rolePrompt: expectString(args, "rolePrompt", { optional: true }),
           task: expectString(args, "task", { optional: true }),
-          node: expectString(args, "node", { optional: true }),
-          nodeAgent: expectString(args, "nodeAgent", { optional: true }),
         },
       },
     );
     return {
       botId: bot.id,
       name: bot.title,
-      node: bot.node,
-      nodeAgent: bot.nodeAgent,
       note: "Started; give it a task with send_bot_message or wait for the one it has, then archive_bot when done.",
     };
   },

@@ -3,7 +3,6 @@ import { channelOfBotPrincipal, sourceOfEventAuthor } from "#acl/permissions.ts"
 import { api, type ChatSession, type CurrentUser, type User } from "#api/client.ts";
 import type { PublicUserAppearance } from "#cosmetics/types.ts";
 import { realtimeTopics } from "#realtime/protocol.ts";
-import type { RunnerTarget } from "#runners/contract.ts";
 import { useQuery, useQueryClient } from "./query.ts";
 import { useCosmetics } from "./useCosmetics.ts";
 import { useSpace } from "./useSpace.ts";
@@ -100,9 +99,7 @@ export type BotDraft = {
   title: string;
   avatar: string;
   rolePrompt: string;
-  access: "viewer" | "editor";
-  node: string | null;
-  nodeAgent: string | null;
+  visibility: "space" | "private";
 };
 
 export function useBotActions() {
@@ -121,13 +118,10 @@ export function useBotActions() {
   return {
     async create(draft: BotDraft): Promise<string> {
       const id = await api.chatSessions.create(spaceId(), {
-        visibility: "space",
+        visibility: draft.visibility,
         title: draft.title,
         avatar: draft.avatar || undefined,
         rolePrompt: draft.rolePrompt || undefined,
-        access: draft.access,
-        node: draft.node,
-        nodeAgent: draft.nodeAgent,
       });
       refresh();
       return id;
@@ -137,7 +131,7 @@ export function useBotActions() {
         title: draft.title,
         avatar: draft.avatar || null,
         rolePrompt: draft.rolePrompt || null,
-        access: draft.access,
+        visibility: draft.visibility,
       });
       refresh();
     },
@@ -166,7 +160,6 @@ export function useBotActions() {
     },
     async openThread(channelId: string, rootSeq: number): Promise<string> {
       const id = await api.chatSessions.create(spaceId(), {
-        visibility: "space",
         parentSessionId: channelId,
         threadRootSeq: rootSeq,
       });
@@ -174,14 +167,4 @@ export function useBotActions() {
       return id;
     },
   };
-}
-
-export function useAgentRunnerTargets(enabled: Accessor<boolean>) {
-  const { currentSpaceId } = useSpace();
-  const { data } = useQuery<RunnerTarget[]>({
-    queryKey: createMemo(() => ["runner-agents", currentSpaceId()]),
-    queryFn: async () => await api.runners.agentTargets(currentSpaceId() as string),
-    enabled: createMemo(() => !!currentSpaceId() && enabled()),
-  });
-  return data;
 }

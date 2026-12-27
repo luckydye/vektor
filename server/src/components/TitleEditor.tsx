@@ -1,8 +1,8 @@
 import { useNavigate } from "@solidjs/router";
 import { createEffect, createSignal, on, Show } from "solid-js";
 import { Dynamic } from "solid-js/web";
-import { cn } from "#utils/cn.ts";
 import { api } from "#api/client.ts";
+import { cn } from "#utils/cn.ts";
 
 interface Props {
   title: string;

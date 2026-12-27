@@ -1,8 +1,8 @@
-import { styles } from './styles.js';
-import { icon } from './icons.js';
-import { MentionMenu, createMentionPill } from './mentions.js';
-import { createFilePill, createFilePillPlaceholder, updateFilePill } from './files.js';
-import { toMarkdown, renderMarkdown, markdownPreview } from './markdown.js';
+import { createFilePill, createFilePillPlaceholder, updateFilePill } from "./files.js";
+import { icon } from "./icons.js";
+import { markdownPreview, renderMarkdown, toMarkdown } from "./markdown.js";
+import { createMentionPill, MentionMenu } from "./mentions.js";
+import { styles } from "./styles.js";
 import {
   clamp,
   debounce,
@@ -13,35 +13,35 @@ import {
   safeColor,
   splitFileName,
   uid,
-} from './util.js';
+} from "./util.js";
 
 const DEFAULT_MAX_FILE_SIZE = 10 * 1024 * 1024;
-const DRAFT_PREFIX = 'hearth-composer:draft:';
+const DRAFT_PREFIX = "hearth-composer:draft:";
 
 const ALLOWED_TAGS = new Set([
-  'B',
-  'STRONG',
-  'I',
-  'EM',
-  'U',
-  'S',
-  'CODE',
-  'A',
-  'BR',
-  'DIV',
-  'P',
-  'H1',
-  'H2',
-  'H3',
-  'UL',
-  'OL',
-  'LI',
-  'SPAN',
-  'BLOCKQUOTE',
+  "B",
+  "STRONG",
+  "I",
+  "EM",
+  "U",
+  "S",
+  "CODE",
+  "A",
+  "BR",
+  "DIV",
+  "P",
+  "H1",
+  "H2",
+  "H3",
+  "UL",
+  "OL",
+  "LI",
+  "SPAN",
+  "BLOCKQUOTE",
 ]);
 
 function sanitizeEditorHtml(html) {
-  const template = document.createElement('template');
+  const template = document.createElement("template");
   template.innerHTML = html;
 
   const walk = (parent) => {
@@ -52,12 +52,12 @@ function sanitizeEditorHtml(html) {
         continue;
       }
 
-      if (node.tagName === 'SPAN' && node.dataset?.mentionId) {
+      if (node.tagName === "SPAN" && node.dataset?.mentionId) {
         node.replaceWith(
           createMentionPill({
-            kind: node.dataset.kind === 'doc' ? 'doc' : 'person',
+            kind: node.dataset.kind === "doc" ? "doc" : "person",
             id: node.dataset.mentionId,
-            label: node.dataset.label ?? '',
+            label: node.dataset.label ?? "",
             color: safeColor(node.dataset.color),
             initials: node.dataset.initials,
           }),
@@ -65,37 +65,51 @@ function sanitizeEditorHtml(html) {
         continue;
       }
 
-      if (node.tagName === 'SPAN' && node.dataset?.fileId) {
-        node.replaceWith(createFilePillPlaceholder(node.dataset.fileId, node.dataset.label ?? ''));
+      if (node.tagName === "SPAN" && node.dataset?.fileId) {
+        node.replaceWith(
+          createFilePillPlaceholder(node.dataset.fileId, node.dataset.label ?? ""),
+        );
         continue;
       }
 
       if (!ALLOWED_TAGS.has(node.tagName)) {
-        if (['SCRIPT', 'STYLE', 'IFRAME', 'OBJECT', 'EMBED', 'IMG', 'SVG', 'LINK', 'META'].includes(node.tagName)) {
+        if (
+          [
+            "SCRIPT",
+            "STYLE",
+            "IFRAME",
+            "OBJECT",
+            "EMBED",
+            "IMG",
+            "SVG",
+            "LINK",
+            "META",
+          ].includes(node.tagName)
+        ) {
           node.remove();
           continue;
         }
-        const container = document.createElement('span');
+        const container = document.createElement("span");
         while (node.firstChild) container.append(node.firstChild);
         walk(container);
         node.replaceWith(...container.childNodes);
         continue;
       }
 
-      const href = node.tagName === 'A' ? node.getAttribute('href') : null;
+      const href = node.tagName === "A" ? node.getAttribute("href") : null;
       for (const attribute of [...node.attributes]) node.removeAttribute(attribute.name);
 
-      if (node.tagName === 'A') {
-        if (!/^(https?:|mailto:)/i.test(href ?? '')) {
-          const container = document.createElement('span');
+      if (node.tagName === "A") {
+        if (!/^(https?:|mailto:)/i.test(href ?? "")) {
+          const container = document.createElement("span");
           while (node.firstChild) container.append(node.firstChild);
           walk(container);
           node.replaceWith(...container.childNodes);
           continue;
         }
-        node.setAttribute('href', href);
-        node.setAttribute('target', '_blank');
-        node.setAttribute('rel', 'noreferrer');
+        node.setAttribute("href", href);
+        node.setAttribute("target", "_blank");
+        node.setAttribute("rel", "noreferrer");
       }
 
       walk(node);
@@ -107,15 +121,15 @@ function sanitizeEditorHtml(html) {
 }
 
 function attachmentChipHtml(attachment) {
-  const isImage = attachment.type?.startsWith('image/');
+  const isImage = attachment.type?.startsWith("image/");
   const thumb =
     isImage && attachment.preview
       ? `<img src="${escapeHtml(attachment.preview)}" alt="" />`
-      : icon(isImage ? 'image' : 'file');
+      : icon(isImage ? "image" : "file");
 
   const percent = Math.round(attachment.progress ?? 0);
-  const isUploading = attachment.status === 'uploading';
-  const isError = attachment.status === 'error';
+  const isUploading = attachment.status === "uploading";
+  const isError = attachment.status === "error";
   const meta = isUploading
     ? `${formatBytes(attachment.size)} · Uploading ${percent}%`
     : isError
@@ -124,32 +138,34 @@ function attachmentChipHtml(attachment) {
   const retry =
     isError && attachment.retryable
       ? '<button class="att-retry" type="button" data-att-action="retry">Retry</button>'
-      : '';
+      : "";
   const progressStyle = isUploading
     ? ` style="--att-progress:${clamp(percent, 0, 100)}%"`
-    : '';
-  const metaTitle = isError ? ` title="${escapeHtml(attachment.error ?? 'Upload failed.')}"` : '';
+    : "";
+  const metaTitle = isError
+    ? ` title="${escapeHtml(attachment.error ?? "Upload failed.")}"`
+    : "";
   const { head, tail } = splitFileName(attachment.name);
 
   return `
     <div class="attachment" data-att-id="${escapeHtml(attachment.id)}" data-status="${attachment.status}"${progressStyle}>
       <div class="att-main">
-        <div class="att-thumb" data-kind="${isImage ? 'image' : 'file'}">${thumb}</div>
+        <div class="att-thumb" data-kind="${isImage ? "image" : "file"}">${thumb}</div>
         <div class="att-copy">
           <div class="att-name" title="${escapeHtml(attachment.name)}"><span class="file-name-head">${escapeHtml(head)}</span><span class="file-name-tail">${escapeHtml(tail)}</span></div>
           <div class="att-meta"${metaTitle}>
-            ${isError ? icon('alert', 'att-meta-icon') : ''}
+            ${isError ? icon("alert", "att-meta-icon") : ""}
             <span class="att-meta-text">${escapeHtml(meta)}</span>
             ${retry}
           </div>
         </div>
-        <button class="att-remove" type="button" data-att-action="remove" aria-label="Remove ${escapeHtml(attachment.name)}">${icon('x')}</button>
+        <button class="att-remove" type="button" data-att-action="remove" aria-label="Remove ${escapeHtml(attachment.name)}">${icon("x")}</button>
       </div>
     </div>`;
 }
 
 function queuePreview(payload) {
-  return payload.preview || markdownPreview(payload.markdown) || 'Untitled message';
+  return payload.preview || markdownPreview(payload.markdown) || "Untitled message";
 }
 
 /**
@@ -168,35 +184,35 @@ function queuePreview(payload) {
  */
 export class HearthComposer extends HTMLElement {
   static observedAttributes = [
-    'placeholder',
-    'mode',
-    'readonly',
-    'readonly-text',
-    'generating',
-    'persist-key',
-    'max-file-size',
-    'accept',
-    'submit-on-enter',
-    'submit-key',
-    'allow-attachments',
-    'allow-dictation',
+    "placeholder",
+    "mode",
+    "readonly",
+    "readonly-text",
+    "generating",
+    "persist-key",
+    "max-file-size",
+    "accept",
+    "submit-on-enter",
+    "submit-key",
+    "allow-attachments",
+    "allow-dictation",
   ];
 
   constructor() {
     super();
 
-    this.shadow = this.attachShadow({ mode: 'open', delegatesFocus: true });
-    const style = document.createElement('style');
+    this.shadow = this.attachShadow({ mode: "open", delegatesFocus: true });
+    const style = document.createElement("style");
     style.textContent = styles;
     this.shadow.append(style);
 
-    const wrap = document.createElement('div');
-    wrap.className = 'wrap';
-    wrap.setAttribute('part', 'wrap');
+    const wrap = document.createElement("div");
+    wrap.className = "wrap";
+    wrap.setAttribute("part", "wrap");
     wrap.innerHTML = `
       <div class="queue" part="queue" hidden>
         <div class="queue-head">
-          <span class="queue-glyph">${icon('clock')}</span>
+          <span class="queue-glyph">${icon("clock")}</span>
           <span class="queue-title"></span>
           <span class="queue-sub">sends when this turn ends</span>
           <button class="queue-clear" type="button">Clear</button>
@@ -213,8 +229,8 @@ export class HearthComposer extends HTMLElement {
         </div>
 
         <div class="footer" part="footer">
-          <button class="attach" type="button" data-action="attach" aria-label="Attach files" title="Attach files">${icon('paperclip')}</button>
-          <button class="dictate" type="button" data-action="dictate" aria-label="Dictate" title="Dictate" hidden>${icon('mic')}</button>
+          <button class="attach" type="button" data-action="attach" aria-label="Attach files" title="Attach files">${icon("paperclip")}</button>
+          <button class="dictate" type="button" data-action="dictate" aria-label="Dictate" title="Dictate" hidden>${icon("mic")}</button>
           <div class="status" part="status" aria-live="polite" hidden>
             <span class="status-icon"></span>
             <span class="status-text"></span>
@@ -222,18 +238,18 @@ export class HearthComposer extends HTMLElement {
             <span class="status-queued" hidden></span>
           </div>
           <div class="footer-right">
-            <button class="stop" type="button" aria-label="Stop generating" title="Stop generating (Esc)" hidden>${icon('stop')}</button>
-            <button class="send" type="button" aria-label="Send message" title="Send message (Enter)" disabled>${icon('enter')}</button>
+            <button class="stop" type="button" aria-label="Stop generating" title="Stop generating (Esc)" hidden>${icon("stop")}</button>
+            <button class="send" type="button" aria-label="Send message" title="Send message (Enter)" disabled>${icon("enter")}</button>
           </div>
         </div>
 
-        <div class="drop-veil" hidden>${icon('upload')}<span>Drop files to attach</span></div>
+        <div class="drop-veil" hidden>${icon("upload")}<span>Drop files to attach</span></div>
 
         <input class="file-input" type="file" multiple hidden />
       </div>
 
       <div class="readonly" part="readonly" hidden>
-        <div class="readonly-icon">${icon('lock')}</div>
+        <div class="readonly-icon">${icon("lock")}</div>
         <div class="readonly-copy">
           <div class="readonly-title">Read-only channel</div>
           <div class="readonly-text">Only workspace admins can post here.</div>
@@ -246,27 +262,27 @@ export class HearthComposer extends HTMLElement {
     this.wrap = wrap;
 
     this.refs = {
-      composer: wrap.querySelector('.composer'),
-      editor: wrap.querySelector('.editor'),
-      placeholder: wrap.querySelector('.placeholder'),
-      send: wrap.querySelector('.send'),
-      stop: wrap.querySelector('.stop'),
+      composer: wrap.querySelector(".composer"),
+      editor: wrap.querySelector(".editor"),
+      placeholder: wrap.querySelector(".placeholder"),
+      send: wrap.querySelector(".send"),
+      stop: wrap.querySelector(".stop"),
       attach: wrap.querySelector('[data-action="attach"]'),
       dictate: wrap.querySelector('[data-action="dictate"]'),
-      file: wrap.querySelector('.file-input'),
-      attachments: wrap.querySelector('.attachments'),
-      dropVeil: wrap.querySelector('.drop-veil'),
-      queue: wrap.querySelector('.queue'),
-      queueTitle: wrap.querySelector('.queue-title'),
-      queueList: wrap.querySelector('.queue-list'),
-      queueClear: wrap.querySelector('.queue-clear'),
-      status: wrap.querySelector('.status'),
-      statusIcon: wrap.querySelector('.status-icon'),
-      statusText: wrap.querySelector('.status-text'),
-      statusTime: wrap.querySelector('.status-time'),
-      statusQueued: wrap.querySelector('.status-queued'),
-      readonly: wrap.querySelector('.readonly'),
-      readonlyText: wrap.querySelector('.readonly-text'),
+      file: wrap.querySelector(".file-input"),
+      attachments: wrap.querySelector(".attachments"),
+      dropVeil: wrap.querySelector(".drop-veil"),
+      queue: wrap.querySelector(".queue"),
+      queueTitle: wrap.querySelector(".queue-title"),
+      queueList: wrap.querySelector(".queue-list"),
+      queueClear: wrap.querySelector(".queue-clear"),
+      status: wrap.querySelector(".status"),
+      statusIcon: wrap.querySelector(".status-icon"),
+      statusText: wrap.querySelector(".status-text"),
+      statusTime: wrap.querySelector(".status-time"),
+      statusQueued: wrap.querySelector(".status-queued"),
+      readonly: wrap.querySelector(".readonly"),
+      readonlyText: wrap.querySelector(".readonly-text"),
     };
 
     this.editor = this.refs.editor;
@@ -275,7 +291,7 @@ export class HearthComposer extends HTMLElement {
     this.sources = { people: [], documents: [] };
     this.uploader = null;
     this.statusValue = null;
-    this.persistKeyValue = '';
+    this.persistKeyValue = "";
     this.loadedKey = null;
     this.generatingSince = 0;
     this.dragDepth = 0;
@@ -283,9 +299,9 @@ export class HearthComposer extends HTMLElement {
     this.lastRange = null;
     this.lastDraftState = null;
     this.lastTraySignature = null;
-    this.lastStatusMarkup = '';
+    this.lastStatusMarkup = "";
     this.sendIconName = null;
-    this.dictationStateValue = 'idle';
+    this.dictationStateValue = "idle";
     this.dictationStartedAt = 0;
     this.flushTimer = null;
     this.tickTimer = null;
@@ -294,7 +310,7 @@ export class HearthComposer extends HTMLElement {
     this.saveTimer = debounce(() => this.persistDraft(), 350);
 
     this.mentionMenu = new MentionMenu({
-      element: wrap.querySelector('.mention-menu'),
+      element: wrap.querySelector(".mention-menu"),
       wrap,
       onPick: (item) => this.insertMention(item),
     });
@@ -304,9 +320,9 @@ export class HearthComposer extends HTMLElement {
   }
 
   connectedCallback() {
-    this.editor.setAttribute('role', 'textbox');
-    this.editor.setAttribute('aria-multiline', 'true');
-    this.refs.file.accept = this.getAttribute('accept') ?? '';
+    this.editor.setAttribute("role", "textbox");
+    this.editor.setAttribute("aria-multiline", "true");
+    this.refs.file.accept = this.getAttribute("accept") ?? "";
     this.syncSubmitKey();
     this.syncAttachments();
 
@@ -321,7 +337,7 @@ export class HearthComposer extends HTMLElement {
     this.resumeUploads();
 
     if (!this.documentListenersAttached) {
-      document.addEventListener('pointerdown', this.handleOutsidePointer, true);
+      document.addEventListener("pointerdown", this.handleOutsidePointer, true);
       this.documentListenersAttached = true;
     }
 
@@ -333,7 +349,7 @@ export class HearthComposer extends HTMLElement {
     if (!this.tickTimer) {
       this.tickTimer = setInterval(() => {
         const status = this.displayStatus();
-        if (['thinking', 'tool', 'writing', 'dictation'].includes(status?.kind)) {
+        if (["thinking", "tool", "writing", "dictation"].includes(status?.kind)) {
           this.renderStatus();
         }
       }, 1000);
@@ -351,7 +367,7 @@ export class HearthComposer extends HTMLElement {
     this.resizeObserver = null;
 
     if (this.documentListenersAttached) {
-      document.removeEventListener('pointerdown', this.handleOutsidePointer, true);
+      document.removeEventListener("pointerdown", this.handleOutsidePointer, true);
       this.documentListenersAttached = false;
     }
 
@@ -362,27 +378,27 @@ export class HearthComposer extends HTMLElement {
   attributeChangedCallback(name, oldValue, newValue) {
     if (oldValue === newValue) return;
 
-    if (name === 'placeholder') {
+    if (name === "placeholder") {
       this.updatePlaceholder();
-    } else if (name === 'readonly') {
+    } else if (name === "readonly") {
       this.syncReadonly();
-    } else if (name === 'readonly-text') {
+    } else if (name === "readonly-text") {
       this.updateReadonlyText();
-    } else if (name === 'generating') {
+    } else if (name === "generating") {
       this.syncGenerating();
-    } else if (name === 'persist-key') {
-      this.applyPersistKey(newValue ?? '');
-    } else if (name === 'accept') {
-      this.refs.file.accept = newValue ?? '';
-    } else if (name === 'submit-on-enter') {
+    } else if (name === "persist-key") {
+      this.applyPersistKey(newValue ?? "");
+    } else if (name === "accept") {
+      this.refs.file.accept = newValue ?? "";
+    } else if (name === "submit-on-enter") {
       this.syncSubmitKey();
-    } else if (name === 'submit-key') {
+    } else if (name === "submit-key") {
       this.syncSubmitKey();
-    } else if (name === 'allow-attachments') {
+    } else if (name === "allow-attachments") {
       this.syncAttachments();
-    } else if (name === 'allow-dictation') {
+    } else if (name === "allow-dictation") {
       this.syncDictation();
-    } else if (name === 'mode') {
+    } else if (name === "mode") {
       this.maybeMentions();
     }
   }
@@ -390,19 +406,19 @@ export class HearthComposer extends HTMLElement {
   /* ------------------------------------------------------------- public API */
 
   get generating() {
-    return this.hasAttribute('generating');
+    return this.hasAttribute("generating");
   }
 
   set generating(value) {
-    this.toggleAttribute('generating', Boolean(value));
+    this.toggleAttribute("generating", Boolean(value));
   }
 
   get readonly() {
-    return this.hasAttribute('readonly');
+    return this.hasAttribute("readonly");
   }
 
   set readonly(value) {
-    this.toggleAttribute('readonly', Boolean(value));
+    this.toggleAttribute("readonly", Boolean(value));
   }
 
   get persistKey() {
@@ -410,78 +426,78 @@ export class HearthComposer extends HTMLElement {
   }
 
   set persistKey(value) {
-    if (value) this.setAttribute('persist-key', value);
-    else this.removeAttribute('persist-key');
+    if (value) this.setAttribute("persist-key", value);
+    else this.removeAttribute("persist-key");
   }
 
   get placeholder() {
-    return this.getAttribute('placeholder') ?? 'Message';
+    return this.getAttribute("placeholder") ?? "Message";
   }
 
   set placeholder(value) {
-    this.setAttribute('placeholder', value ?? '');
+    this.setAttribute("placeholder", value ?? "");
   }
 
   get readonlyText() {
-    return this.getAttribute('readonly-text') ?? 'Only workspace admins can post here.';
+    return this.getAttribute("readonly-text") ?? "Only workspace admins can post here.";
   }
 
   set readonlyText(value) {
-    this.setAttribute('readonly-text', value ?? '');
+    this.setAttribute("readonly-text", value ?? "");
   }
 
   get submitOnEnter() {
-    const value = this.getAttribute('submit-on-enter');
-    return value === null || !['false', '0', 'off'].includes(value.toLowerCase());
+    const value = this.getAttribute("submit-on-enter");
+    return value === null || !["false", "0", "off"].includes(value.toLowerCase());
   }
 
   set submitOnEnter(value) {
-    if (value) this.removeAttribute('submit-on-enter');
-    else this.setAttribute('submit-on-enter', 'false');
+    if (value) this.removeAttribute("submit-on-enter");
+    else this.setAttribute("submit-on-enter", "false");
   }
 
   syncSubmitKey() {
-    const sendsOnEnter = this.submitKey === 'enter' && this.submitOnEnter;
-    this.editor?.setAttribute('enterkeyhint', sendsOnEnter ? 'send' : 'enter');
+    const sendsOnEnter = this.submitKey === "enter" && this.submitOnEnter;
+    this.editor?.setAttribute("enterkeyhint", sendsOnEnter ? "send" : "enter");
   }
 
   get submitKey() {
-    return this.getAttribute('submit-key') === 'mod+enter' ? 'mod+enter' : 'enter';
+    return this.getAttribute("submit-key") === "mod+enter" ? "mod+enter" : "enter";
   }
 
   set submitKey(value) {
-    if (value === 'mod+enter') this.setAttribute('submit-key', 'mod+enter');
-    else this.removeAttribute('submit-key');
+    if (value === "mod+enter") this.setAttribute("submit-key", "mod+enter");
+    else this.removeAttribute("submit-key");
   }
 
   get allowAttachments() {
-    const value = this.getAttribute('allow-attachments');
-    return value === null || !['false', '0', 'off'].includes(value.toLowerCase());
+    const value = this.getAttribute("allow-attachments");
+    return value === null || !["false", "0", "off"].includes(value.toLowerCase());
   }
 
   set allowAttachments(value) {
-    if (value) this.removeAttribute('allow-attachments');
-    else this.setAttribute('allow-attachments', 'false');
+    if (value) this.removeAttribute("allow-attachments");
+    else this.setAttribute("allow-attachments", "false");
   }
 
   syncAttachments() {
     this.refs.attach.hidden = !this.allowAttachments;
     if (!this.allowAttachments) {
       this.refs.attachments.hidden = true;
-      this.refs.attachments.innerHTML = '';
+      this.refs.attachments.innerHTML = "";
       this.refs.dropVeil.hidden = true;
-      this.refs.file.value = '';
+      this.refs.file.value = "";
     }
   }
 
   get allowDictation() {
-    const value = this.getAttribute('allow-dictation');
-    return value !== null && !['false', '0', 'off'].includes(value.toLowerCase());
+    const value = this.getAttribute("allow-dictation");
+    return value !== null && !["false", "0", "off"].includes(value.toLowerCase());
   }
 
   set allowDictation(value) {
-    if (value) this.setAttribute('allow-dictation', 'true');
-    else this.removeAttribute('allow-dictation');
+    if (value) this.setAttribute("allow-dictation", "true");
+    else this.removeAttribute("allow-dictation");
   }
 
   syncDictation() {
@@ -494,10 +510,12 @@ export class HearthComposer extends HTMLElement {
   }
 
   set dictationState(value) {
-    const next = ['starting', 'recording', 'transcribing'].includes(value) ? value : 'idle';
+    const next = ["starting", "recording", "transcribing"].includes(value)
+      ? value
+      : "idle";
     if (next === this.dictationStateValue) return;
     this.dictationStateValue = next;
-    if (next === 'starting' || next === 'recording') {
+    if (next === "starting" || next === "recording") {
       this.dictationStartedAt ||= Date.now();
     } else {
       this.dictationStartedAt = 0;
@@ -507,41 +525,41 @@ export class HearthComposer extends HTMLElement {
   }
 
   updateDictationUI() {
-    const recording = this.dictationStateValue === 'recording';
-    const transcribing = this.dictationStateValue === 'transcribing';
+    const recording = this.dictationStateValue === "recording";
+    const transcribing = this.dictationStateValue === "transcribing";
     this.refs.dictate.classList.toggle(
-      'is-recording',
-      recording || this.dictationStateValue === 'starting',
+      "is-recording",
+      recording || this.dictationStateValue === "starting",
     );
-    this.refs.dictate.classList.toggle('is-transcribing', transcribing);
-    const label = recording ? 'Stop dictation' : 'Dictate';
-    this.refs.dictate.setAttribute('aria-label', label);
+    this.refs.dictate.classList.toggle("is-transcribing", transcribing);
+    const label = recording ? "Stop dictation" : "Dictate";
+    this.refs.dictate.setAttribute("aria-label", label);
     this.refs.dictate.title = label;
   }
 
   get accept() {
-    return this.getAttribute('accept') ?? '';
+    return this.getAttribute("accept") ?? "";
   }
 
   set accept(value) {
-    this.setAttribute('accept', value ?? '');
+    this.setAttribute("accept", value ?? "");
   }
 
   get maxFileSize() {
-    const parsed = Number(this.getAttribute('max-file-size'));
+    const parsed = Number(this.getAttribute("max-file-size"));
     return Number.isFinite(parsed) && parsed > 0 ? parsed : DEFAULT_MAX_FILE_SIZE;
   }
 
   set maxFileSize(value) {
-    this.setAttribute('max-file-size', String(value));
+    this.setAttribute("max-file-size", String(value));
   }
 
   get mode() {
-    return this.getAttribute('mode') ?? 'channel';
+    return this.getAttribute("mode") ?? "channel";
   }
 
   set mode(value) {
-    this.setAttribute('mode', value);
+    this.setAttribute("mode", value);
   }
 
   get mentionSources() {
@@ -561,7 +579,7 @@ export class HearthComposer extends HTMLElement {
   }
 
   set upload(value) {
-    this.uploader = typeof value === 'function' ? value : null;
+    this.uploader = typeof value === "function" ? value : null;
   }
 
   get status() {
@@ -569,12 +587,12 @@ export class HearthComposer extends HTMLElement {
   }
 
   set status(value) {
-    if (value == null || value === '') {
+    if (value == null || value === "") {
       this.statusValue = null;
-    } else if (typeof value === 'string') {
-      this.statusValue = { kind: 'custom', text: value };
+    } else if (typeof value === "string") {
+      this.statusValue = { kind: "custom", text: value };
     } else {
-      this.statusValue = { ...value, text: String(value.text ?? '') };
+      this.statusValue = { ...value, text: String(value.text ?? "") };
     }
     this.renderStatus();
   }
@@ -593,7 +611,7 @@ export class HearthComposer extends HTMLElement {
 
   set value(value) {
     this.setContent({
-      markdown: String(value ?? ''),
+      markdown: String(value ?? ""),
       attachments: this.serializableAttachments(),
     });
   }
@@ -632,14 +650,17 @@ export class HearthComposer extends HTMLElement {
   }
 
   get isUploading() {
-    return this.attachments.some((attachment) => attachment.status === 'uploading');
+    return this.attachments.some((attachment) => attachment.status === "uploading");
   }
 
   get canSend() {
     if (this.readonly) return false;
-    if (this.attachments.some((attachment) => attachment.status !== 'complete')) return false;
-    const hasText = this.editor.textContent.replaceAll('\u200b', '').trim().length > 0;
-    return hasText || this.attachments.some((attachment) => attachment.status === 'complete');
+    if (this.attachments.some((attachment) => attachment.status !== "complete"))
+      return false;
+    const hasText = this.editor.textContent.replaceAll("\u200b", "").trim().length > 0;
+    return (
+      hasText || this.attachments.some((attachment) => attachment.status === "complete")
+    );
   }
 
   selection() {
@@ -668,7 +689,7 @@ export class HearthComposer extends HTMLElement {
   }
 
   insertText(text) {
-    const value = String(text ?? '');
+    const value = String(text ?? "");
     if (this.readonly || !value) return;
 
     const range = this.attachmentRange();
@@ -681,7 +702,7 @@ export class HearthComposer extends HTMLElement {
       this.focus();
     }
 
-    document.execCommand('insertText', false, value);
+    document.execCommand("insertText", false, value);
     this.handleInput();
     this.rememberCaret();
     this.maybeMentions();
@@ -720,12 +741,12 @@ export class HearthComposer extends HTMLElement {
     const added = [];
     for (const file of files) {
       const attachment = {
-        id: uid('att'),
+        id: uid("att"),
         file,
-        name: file.name || 'Pasted image',
+        name: file.name || "Pasted image",
         size: file.size,
         type: file.type,
-        status: 'uploading',
+        status: "uploading",
         progress: 0,
         url: null,
         preview: null,
@@ -735,10 +756,10 @@ export class HearthComposer extends HTMLElement {
       };
 
       if (file.size > this.maxFileSize) {
-        attachment.status = 'error';
+        attachment.status = "error";
         attachment.error = `File is larger than ${formatBytes(this.maxFileSize)}.`;
         attachment.retryable = false;
-      } else if (file.type.startsWith('image/') && file.size <= 1_500_000) {
+      } else if (file.type.startsWith("image/") && file.size <= 1_500_000) {
         this.readPreview(attachment);
       }
 
@@ -769,7 +790,9 @@ export class HearthComposer extends HTMLElement {
   }
 
   caretRangeAtPoint(x, y) {
-    const position = document.caretPositionFromPoint?.(x, y, { shadowRoots: [this.shadow] });
+    const position = document.caretPositionFromPoint?.(x, y, {
+      shadowRoots: [this.shadow],
+    });
     if (
       position?.offsetNode &&
       (position.offsetNode === this.editor || this.editor.contains(position.offsetNode))
@@ -778,7 +801,7 @@ export class HearthComposer extends HTMLElement {
         position.offsetNode.nodeType === Node.ELEMENT_NODE
           ? position.offsetNode
           : position.offsetNode.parentElement;
-      const pill = element?.closest?.('.file-pill, .mention-pill');
+      const pill = element?.closest?.(".file-pill, .mention-pill");
       const range = document.createRange();
       if (pill) {
         range.setStartAfter(pill);
@@ -790,7 +813,10 @@ export class HearthComposer extends HTMLElement {
     }
 
     const range = document.caretRangeFromPoint?.(x, y);
-    if (range && (range.startContainer === this.editor || this.editor.contains(range.startContainer))) {
+    if (
+      range &&
+      (range.startContainer === this.editor || this.editor.contains(range.startContainer))
+    ) {
       return range;
     }
     return null;
@@ -801,7 +827,8 @@ export class HearthComposer extends HTMLElement {
     let insertion = range?.cloneRange() ?? this.attachmentRange();
     if (
       !insertion ||
-      (insertion.startContainer !== this.editor && !this.editor.contains(insertion.startContainer))
+      (insertion.startContainer !== this.editor &&
+        !this.editor.contains(insertion.startContainer))
     ) {
       insertion = document.createRange();
       insertion.selectNodeContents(this.editor);
@@ -819,11 +846,11 @@ export class HearthComposer extends HTMLElement {
     }
 
     const fragment = document.createDocumentFragment();
-    if (needsLead) fragment.append(document.createTextNode(' '));
+    if (needsLead) fragment.append(document.createTextNode(" "));
     let lastSpace = null;
     for (const attachment of attachments) {
       fragment.append(createFilePill(attachment));
-      lastSpace = document.createTextNode(' ');
+      lastSpace = document.createTextNode(" ");
       fragment.append(lastSpace);
     }
     insertion.insertNode(fragment);
@@ -842,24 +869,29 @@ export class HearthComposer extends HTMLElement {
   }
 
   updateAttachmentPills(attachment) {
-    for (const pill of this.editor.querySelectorAll('[data-file-id]')) {
+    for (const pill of this.editor.querySelectorAll("[data-file-id]")) {
       if (pill.dataset.fileId === attachment.id) updateFilePill(pill, attachment);
     }
   }
 
   referencedFileIds() {
     return new Set(
-      [...this.editor.querySelectorAll('[data-file-id]')].map((pill) => pill.dataset.fileId),
+      [...this.editor.querySelectorAll("[data-file-id]")].map(
+        (pill) => pill.dataset.fileId,
+      ),
     );
   }
 
   attachmentTraySignature() {
-    if (this.readonly) return '';
+    if (this.readonly) return "";
     const referenced = this.referencedFileIds();
     return this.attachments
-      .filter((attachment) => attachment.status !== 'complete' || !referenced.has(attachment.id))
+      .filter(
+        (attachment) =>
+          attachment.status !== "complete" || !referenced.has(attachment.id),
+      )
       .map((attachment) => `${attachment.id}:${attachment.status}`)
-      .join('|');
+      .join("|");
   }
 
   syncAttachmentTray() {
@@ -869,19 +901,21 @@ export class HearthComposer extends HTMLElement {
 
   hydrateFilePills() {
     const ids = new Set(this.attachments.map((attachment) => attachment.id));
-    for (const pill of [...this.editor.querySelectorAll('[data-file-id]')]) {
+    for (const pill of [...this.editor.querySelectorAll("[data-file-id]")]) {
       if (!ids.has(pill.dataset.fileId)) {
         pill.remove();
         continue;
       }
-      const attachment = this.attachments.find((entry) => entry.id === pill.dataset.fileId);
+      const attachment = this.attachments.find(
+        (entry) => entry.id === pill.dataset.fileId,
+      );
       updateFilePill(pill, attachment);
     }
     this.normalizeSpaces();
   }
 
   removeFilePills(id) {
-    for (const pill of [...this.editor.querySelectorAll('[data-file-id]')]) {
+    for (const pill of [...this.editor.querySelectorAll("[data-file-id]")]) {
       if (pill.dataset.fileId === id) pill.remove();
     }
   }
@@ -889,17 +923,17 @@ export class HearthComposer extends HTMLElement {
   restoreDraft(draft, { focus = true } = {}) {
     const html =
       draft?.html ??
-      renderMarkdown(draft?.markdown ?? '', { headingBase: 0, editor: true });
+      renderMarkdown(draft?.markdown ?? "", { headingBase: 0, editor: true });
     this.abortUploads();
     this.mentionMenu.close();
     this.editor.innerHTML = sanitizeEditorHtml(html);
     this.attachments = (draft?.attachments ?? []).map((attachment) => ({
-      id: attachment.id ?? uid('att'),
+      id: attachment.id ?? uid("att"),
       file: null,
-      name: attachment.name ?? 'Attachment',
+      name: attachment.name ?? "Attachment",
       size: attachment.size ?? 0,
-      type: attachment.type ?? '',
-      status: 'complete',
+      type: attachment.type ?? "",
+      status: "complete",
       progress: 100,
       url: attachment.url ?? attachment.preview ?? null,
       preview: attachment.preview ?? null,
@@ -917,16 +951,19 @@ export class HearthComposer extends HTMLElement {
     else this.resize();
   }
 
-  setContent({ markdown = '', html = null, attachments = [] } = {}, { focus = false } = {}) {
+  setContent(
+    { markdown = "", html = null, attachments = [] } = {},
+    { focus = false } = {},
+  ) {
     this.restoreDraft({ markdown, html, attachments }, { focus });
   }
 
   /* --------------------------------------------------------------- rendering */
 
   updatePlaceholder() {
-    const text = this.getAttribute('placeholder') ?? 'Message';
+    const text = this.getAttribute("placeholder") ?? "Message";
     this.refs.placeholder.textContent = text;
-    this.editor.setAttribute('aria-label', text);
+    this.editor.setAttribute("aria-label", text);
   }
 
   syncReadonly() {
@@ -946,7 +983,7 @@ export class HearthComposer extends HTMLElement {
 
   updateReadonlyText() {
     this.refs.readonlyText.textContent =
-      this.getAttribute('readonly-text') ?? 'Only workspace admins can post here.';
+      this.getAttribute("readonly-text") ?? "Only workspace admins can post here.";
   }
 
   syncGenerating() {
@@ -964,7 +1001,7 @@ export class HearthComposer extends HTMLElement {
   }
 
   syncUI() {
-    const hasText = this.editor.textContent.replaceAll('\u200b', '').trim().length > 0;
+    const hasText = this.editor.textContent.replaceAll("\u200b", "").trim().length > 0;
     this.refs.placeholder.hidden = hasText;
     this.syncIdleState(hasText);
     this.updateSendState();
@@ -974,17 +1011,22 @@ export class HearthComposer extends HTMLElement {
   /** Empty and unfocused: the host app may collapse it into a bar (`data-idle`). */
   syncIdleState(hasText) {
     const empty = !hasText && this.attachments.length === 0 && !this.generating;
-    this.refs.composer.classList.toggle('is-empty', empty);
-    this.toggleAttribute('data-idle', empty && !this.editor.matches(':focus'));
+    this.refs.composer.classList.toggle("is-empty", empty);
+    this.toggleAttribute("data-idle", empty && !this.editor.matches(":focus"));
   }
 
   updateSendState() {
     const canSend = this.canSend;
     this.refs.send.disabled = !canSend;
-    this.refs.send.classList.toggle('can-queue', this.generating && canSend);
-    this.refs.send.title = this.generating ? 'Queue message (Enter)' : 'Send message (Enter)';
-    this.refs.send.setAttribute('aria-label', this.generating ? 'Queue message' : 'Send message');
-    const iconName = this.generating ? 'clock' : 'enter';
+    this.refs.send.classList.toggle("can-queue", this.generating && canSend);
+    this.refs.send.title = this.generating
+      ? "Queue message (Enter)"
+      : "Send message (Enter)";
+    this.refs.send.setAttribute(
+      "aria-label",
+      this.generating ? "Queue message" : "Send message",
+    );
+    const iconName = this.generating ? "clock" : "enter";
     if (this.sendIconName !== iconName) {
       this.refs.send.innerHTML = icon(iconName);
       this.sendIconName = iconName;
@@ -995,39 +1037,39 @@ export class HearthComposer extends HTMLElement {
     if (!this.isConnected || this.getClientRects().length === 0) return;
     const editor = this.editor;
     const max = parseFloat(getComputedStyle(editor).maxHeight) || 224;
-    editor.style.height = 'auto';
+    editor.style.height = "auto";
     const next = Math.min(editor.scrollHeight, max);
     editor.style.height = `${next}px`;
-    editor.style.overflowY = editor.scrollHeight > max ? 'auto' : 'hidden';
+    editor.style.overflowY = editor.scrollHeight > max ? "auto" : "hidden";
   }
 
   /* --------------------------------------------------------------- composing */
 
   wire() {
-    this.refs.attach.addEventListener('mousedown', (event) => {
+    this.refs.attach.addEventListener("mousedown", (event) => {
       event.preventDefault();
       this.rememberCaret();
     });
-    this.refs.attach.addEventListener('click', () => {
+    this.refs.attach.addEventListener("click", () => {
       if (this.allowAttachments) this.refs.file.click();
     });
 
-    this.refs.dictate.addEventListener('mousedown', (event) => {
+    this.refs.dictate.addEventListener("mousedown", (event) => {
       event.preventDefault();
       this.rememberCaret();
     });
-    this.refs.dictate.addEventListener('click', () => {
-      if (this.allowDictation && !this.readonly) this.emit('composer-dictate', {});
+    this.refs.dictate.addEventListener("click", () => {
+      if (this.allowDictation && !this.readonly) this.emit("composer-dictate", {});
     });
 
-    this.refs.composer.addEventListener('mousedown', (event) => {
+    this.refs.composer.addEventListener("mousedown", (event) => {
       if (event.button !== 0 || this.readonly) return;
-      if (event.target.closest('.editor, button, a, input, label')) return;
+      if (event.target.closest(".editor, button, a, input, label")) return;
       event.preventDefault();
       this.focus();
     });
 
-    this.editor.addEventListener('input', (event) => {
+    this.editor.addEventListener("input", (event) => {
       if (event.isComposing) return;
       this.normalizeSpaces();
       this.applyInlineMarkdown();
@@ -1035,42 +1077,44 @@ export class HearthComposer extends HTMLElement {
       this.maybeMentions();
     });
 
-    this.editor.addEventListener('keydown', (event) => this.handleKeydown(event));
-    this.editor.addEventListener('keyup', (event) => {
+    this.editor.addEventListener("keydown", (event) => this.handleKeydown(event));
+    this.editor.addEventListener("keyup", (event) => {
       this.rememberCaret();
-      if (!['ArrowUp', 'ArrowDown', 'Enter', 'Tab', 'Escape'].includes(event.key)) {
+      if (!["ArrowUp", "ArrowDown", "Enter", "Tab", "Escape"].includes(event.key)) {
         this.maybeMentions();
       }
     });
-    this.editor.addEventListener('mouseup', () => this.rememberCaret());
-    this.editor.addEventListener('click', () => this.maybeMentions());
-    this.editor.addEventListener('focus', () => this.syncUI());
-    this.editor.addEventListener('blur', () => {
+    this.editor.addEventListener("mouseup", () => this.rememberCaret());
+    this.editor.addEventListener("click", () => this.maybeMentions());
+    this.editor.addEventListener("focus", () => this.syncUI());
+    this.editor.addEventListener("blur", () => {
       setTimeout(() => {
         this.mentionMenu.close();
         this.syncUI();
       }, 0);
     });
-    this.editor.addEventListener('wheel', () => this.mentionMenu.close(), { passive: true });
-    this.editor.addEventListener('paste', (event) => this.handlePaste(event));
+    this.editor.addEventListener("wheel", () => this.mentionMenu.close(), {
+      passive: true,
+    });
+    this.editor.addEventListener("paste", (event) => this.handlePaste(event));
 
-    this.refs.composer.addEventListener('dragenter', (event) => {
+    this.refs.composer.addEventListener("dragenter", (event) => {
       if (!this.allowAttachments || !this.hasDragFiles(event)) return;
       event.preventDefault();
       this.dragDepth += 1;
       this.refs.dropVeil.hidden = false;
-      this.refs.composer.classList.add('is-dragging');
+      this.refs.composer.classList.add("is-dragging");
     });
-    this.refs.composer.addEventListener('dragover', (event) => {
+    this.refs.composer.addEventListener("dragover", (event) => {
       if (!this.allowAttachments || !this.hasDragFiles(event)) return;
       event.preventDefault();
-      event.dataTransfer.dropEffect = 'copy';
+      event.dataTransfer.dropEffect = "copy";
     });
-    this.refs.composer.addEventListener('dragleave', () => {
+    this.refs.composer.addEventListener("dragleave", () => {
       this.dragDepth = Math.max(0, this.dragDepth - 1);
       if (this.dragDepth === 0) this.hideDropVeil();
     });
-    this.refs.composer.addEventListener('drop', (event) => {
+    this.refs.composer.addEventListener("drop", (event) => {
       if (!this.allowAttachments || !this.hasDragFiles(event)) return;
       event.preventDefault();
       this.dragDepth = 0;
@@ -1080,28 +1124,28 @@ export class HearthComposer extends HTMLElement {
       });
     });
 
-    this.refs.send.addEventListener('click', () => this.requestSend());
-    this.refs.stop.addEventListener('click', () => this.requestStop());
-    this.refs.file.addEventListener('change', () => {
+    this.refs.send.addEventListener("click", () => this.requestSend());
+    this.refs.stop.addEventListener("click", () => this.requestStop());
+    this.refs.file.addEventListener("change", () => {
       this.addFiles(this.refs.file.files);
-      this.refs.file.value = '';
+      this.refs.file.value = "";
     });
 
-    this.refs.attachments.addEventListener('click', (event) => {
-      const action = event.target.closest('[data-att-action]')?.dataset.attAction;
-      const id = event.target.closest('[data-att-id]')?.dataset.attId;
+    this.refs.attachments.addEventListener("click", (event) => {
+      const action = event.target.closest("[data-att-action]")?.dataset.attAction;
+      const id = event.target.closest("[data-att-id]")?.dataset.attId;
       if (!action || !id) return;
-      if (action === 'remove') this.removeAttachment(id);
-      if (action === 'retry') this.retryAttachment(id);
+      if (action === "remove") this.removeAttachment(id);
+      if (action === "retry") this.retryAttachment(id);
     });
 
-    this.refs.queue.addEventListener('click', (event) => {
-      if (event.target.closest('.queue-clear')) {
+    this.refs.queue.addEventListener("click", (event) => {
+      if (event.target.closest(".queue-clear")) {
         this.clearQueue();
         return;
       }
-      const remove = event.target.closest('.queue-remove');
-      if (remove) this.removeQueued(remove.closest('.queue-item')?.dataset.queueId);
+      const remove = event.target.closest(".queue-remove");
+      if (remove) this.removeQueued(remove.closest(".queue-item")?.dataset.queueId);
     });
 
     this.handleOutsidePointer = this.handleOutsidePointer.bind(this);
@@ -1116,7 +1160,7 @@ export class HearthComposer extends HTMLElement {
 
     const mod = event.metaKey || event.ctrlKey;
 
-    if (event.key === ' ' && !event.shiftKey && !event.altKey && !mod) {
+    if (event.key === " " && !event.shiftKey && !event.altKey && !mod) {
       if (this.applyBlockMarkdownShortcut()) {
         event.preventDefault();
         return;
@@ -1125,49 +1169,53 @@ export class HearthComposer extends HTMLElement {
 
     if (mod && !event.altKey) {
       const key = event.key.toLowerCase();
-      if (key === 'b') {
+      if (key === "b") {
         event.preventDefault();
-        this.applyCommand('bold');
+        this.applyCommand("bold");
         return;
       }
-      if (key === 'i') {
+      if (key === "i") {
         event.preventDefault();
-        this.applyCommand('italic');
+        this.applyCommand("italic");
         return;
       }
-      if (event.shiftKey && event.code === 'Digit8') {
+      if (event.shiftKey && event.code === "Digit8") {
         event.preventDefault();
-        this.applyCommand('insertUnorderedList');
+        this.applyCommand("insertUnorderedList");
         return;
       }
-      if (event.shiftKey && event.code === 'Digit7') {
+      if (event.shiftKey && event.code === "Digit7") {
         event.preventDefault();
-        this.applyCommand('insertOrderedList');
+        this.applyCommand("insertOrderedList");
         return;
       }
     }
 
-    if (event.key === 'Enter') {
+    if (event.key === "Enter") {
       const mod = event.metaKey || event.ctrlKey;
       const submit =
-        this.submitKey === 'mod+enter'
+        this.submitKey === "mod+enter"
           ? mod && !event.shiftKey
           : !event.shiftKey && this.submitOnEnter;
       // On touch keyboards Enter belongs to the text (a newline); the send
       // button sends instead. Set `submit-on-enter="false"` to opt out.
       if (!submit) return;
       event.preventDefault();
-      if (this.submitKey === 'mod+enter') {
+      if (this.submitKey === "mod+enter") {
         this.requestSend();
         return;
       }
       if (this.leaveHeading()) return;
       const anchor = this.selection()?.anchorNode;
-      const listItem = anchor && this.editor.contains(anchor)
-        ? (anchor.nodeType === Node.ELEMENT_NODE ? anchor : anchor.parentElement)?.closest('li')
-        : null;
+      const listItem =
+        anchor && this.editor.contains(anchor)
+          ? (anchor.nodeType === Node.ELEMENT_NODE
+              ? anchor
+              : anchor.parentElement
+            )?.closest("li")
+          : null;
       if (listItem) {
-        document.execCommand('insertParagraph');
+        document.execCommand("insertParagraph");
         this.handleInput();
         return;
       }
@@ -1175,7 +1223,7 @@ export class HearthComposer extends HTMLElement {
       return;
     }
 
-    if (event.key === 'Escape' && this.generating) {
+    if (event.key === "Escape" && this.generating) {
       event.preventDefault();
       this.requestStop();
     }
@@ -1187,7 +1235,7 @@ export class HearthComposer extends HTMLElement {
         ? range.startContainer
         : range.startContainer.parentElement;
     while (element && element !== this.editor) {
-      if (['DIV', 'P', 'LI', 'H1', 'H2', 'H3', 'BLOCKQUOTE'].includes(element.tagName)) {
+      if (["DIV", "P", "LI", "H1", "H2", "H3", "BLOCKQUOTE"].includes(element.tagName)) {
         return element;
       }
       element = element.parentElement;
@@ -1200,10 +1248,13 @@ export class HearthComposer extends HTMLElement {
     const range = this.caretRange();
     if (!range) return false;
     const block = this.blockForCaret(range);
-    if (block && ['LI', 'H1', 'H2', 'H3', 'BLOCKQUOTE'].includes(block.tagName)) return false;
+    if (block && ["LI", "H1", "H2", "H3", "BLOCKQUOTE"].includes(block.tagName))
+      return false;
     if (!block) {
       const hasBlocks = [...this.editor.children].some((element) =>
-        ['DIV', 'P', 'LI', 'UL', 'OL', 'H1', 'H2', 'H3', 'BLOCKQUOTE'].includes(element.tagName),
+        ["DIV", "P", "LI", "UL", "OL", "H1", "H2", "H3", "BLOCKQUOTE"].includes(
+          element.tagName,
+        ),
       );
       if (hasBlocks) return false;
     }
@@ -1223,18 +1274,18 @@ export class HearthComposer extends HTMLElement {
 
     let target;
     let caretHost;
-    if (token.startsWith('#')) {
+    if (token.startsWith("#")) {
       target = document.createElement(`h${token.length}`);
       target.append(content);
       caretHost = target;
     } else {
       const ordered = /^\d+\.$/.test(token);
-      target = document.createElement(ordered ? 'ol' : 'ul');
+      target = document.createElement(ordered ? "ol" : "ul");
       if (ordered) {
         const start = Number(token.slice(0, -1));
-        if (start > 1) target.setAttribute('start', String(start));
+        if (start > 1) target.setAttribute("start", String(start));
       }
-      const item = document.createElement('li');
+      const item = document.createElement("li");
       item.append(content);
       target.append(item);
       caretHost = item;
@@ -1247,11 +1298,11 @@ export class HearthComposer extends HTMLElement {
       !caretHost.firstChild ||
       (caretHost.childNodes.length === 1 &&
         caretHost.firstChild.nodeType === Node.TEXT_NODE &&
-        caretHost.firstChild.nodeValue === '');
+        caretHost.firstChild.nodeValue === "");
     let marker = null;
     if (empty) {
-      caretHost.textContent = '';
-      marker = document.createTextNode('\u200b');
+      caretHost.textContent = "";
+      marker = document.createTextNode("\u200b");
       caretHost.append(marker);
     }
 
@@ -1278,12 +1329,12 @@ export class HearthComposer extends HTMLElement {
       range.startContainer.nodeType === Node.ELEMENT_NODE
         ? range.startContainer
         : range.startContainer.parentElement;
-    const heading = element?.closest?.('h1, h2, h3');
+    const heading = element?.closest?.("h1, h2, h3");
     if (!heading || !this.editor.contains(heading)) return false;
 
-    const paragraph = document.createElement('div');
-    paragraph.append(document.createElement('br'));
-    if (heading.textContent.replaceAll('\u200b', '').trim()) heading.after(paragraph);
+    const paragraph = document.createElement("div");
+    paragraph.append(document.createElement("br"));
+    if (heading.textContent.replaceAll("\u200b", "").trim()) heading.after(paragraph);
     else heading.replaceWith(paragraph);
 
     this.handleInput();
@@ -1306,13 +1357,28 @@ export class HearthComposer extends HTMLElement {
     if (!range.collapsed) return;
     const node = range.startContainer;
     if (node.nodeType !== Node.TEXT_NODE || !this.editor.contains(node)) return;
-    if (node.parentElement?.closest('code, .file-pill, .mention-pill')) return;
+    if (node.parentElement?.closest("code, .file-pill, .mention-pill")) return;
 
     const before = node.nodeValue.slice(0, range.startOffset);
     const rules = [
-      { regex: /`([^`\n]+)`$/, tag: 'code', inner: (match) => match[1], length: (match) => match[0].length },
-      { regex: /(\*\*|__)([^\s*_][^*_]*?)\1$/, tag: 'b', inner: (match) => match[2], length: (match) => match[0].length },
-      { regex: /(^|[^*])\*([^\s*][^*]*?)\*$/, tag: 'i', inner: (match) => match[2], length: (match) => match[2].length + 2 },
+      {
+        regex: /`([^`\n]+)`$/,
+        tag: "code",
+        inner: (match) => match[1],
+        length: (match) => match[0].length,
+      },
+      {
+        regex: /(\*\*|__)([^\s*_][^*_]*?)\1$/,
+        tag: "b",
+        inner: (match) => match[2],
+        length: (match) => match[0].length,
+      },
+      {
+        regex: /(^|[^*])\*([^\s*][^*]*?)\*$/,
+        tag: "i",
+        inner: (match) => match[2],
+        length: (match) => match[2].length + 2,
+      },
     ];
 
     for (const rule of rules) {
@@ -1330,7 +1396,7 @@ export class HearthComposer extends HTMLElement {
       const element = document.createElement(rule.tag);
       element.textContent = inner;
       target.insertNode(element);
-      const spacer = document.createTextNode('\u200b');
+      const spacer = document.createTextNode("\u200b");
       element.after(spacer);
 
       const caret = document.createRange();
@@ -1355,14 +1421,13 @@ export class HearthComposer extends HTMLElement {
     let changed = false;
 
     const walker = document.createTreeWalker(this.editor, NodeFilter.SHOW_TEXT);
-    let node;
-    while ((node = walker.nextNode())) {
-      if (node.parentElement?.closest('code, .file-pill, .mention-pill')) continue;
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      if (node.parentElement?.closest("code, .file-pill, .mention-pill")) continue;
       if (!/[ \t]{2,}/.test(node.nodeValue)) continue;
       const value = node.nodeValue;
-      const next = value.replace(/[ \t]{2,}/g, ' ');
+      const next = value.replace(/[ \t]{2,}/g, " ");
       if (caret?.node === node) {
-        caret.offset = value.slice(0, caret.offset).replace(/[ \t]{2,}/g, ' ').length;
+        caret.offset = value.slice(0, caret.offset).replace(/[ \t]{2,}/g, " ").length;
       }
       node.nodeValue = next;
       changed = true;
@@ -1379,7 +1444,7 @@ export class HearthComposer extends HTMLElement {
   applyCommand(command) {
     const offsets = this.selectionOffsets();
     this.editor.focus({ preventScroll: true });
-    document.execCommand('styleWithCSS', false, 'false');
+    document.execCommand("styleWithCSS", false, "false");
     document.execCommand(command);
     if (offsets) this.restoreOffsets(offsets);
     this.handleInput();
@@ -1389,7 +1454,11 @@ export class HearthComposer extends HTMLElement {
     const selection = this.selection();
     if (!selection?.rangeCount) return null;
     const range = selection.getRangeAt(0);
-    if (!this.editor.contains(range.startContainer) || !this.editor.contains(range.endContainer)) return null;
+    if (
+      !this.editor.contains(range.startContainer) ||
+      !this.editor.contains(range.endContainer)
+    )
+      return null;
     return {
       start: this.textOffset(range.startContainer, range.startOffset),
       end: this.textOffset(range.endContainer, range.endOffset),
@@ -1434,21 +1503,21 @@ export class HearthComposer extends HTMLElement {
     }
 
     event.preventDefault();
-    const text = event.clipboardData?.getData('text/plain') ?? '';
+    const text = event.clipboardData?.getData("text/plain") ?? "";
     if (!text) return;
-    document.execCommand('insertText', false, text);
+    document.execCommand("insertText", false, text);
     this.handleInput();
     this.maybeMentions();
   }
 
   hasDragFiles(event) {
-    return [...(event.dataTransfer?.types ?? [])].includes('Files');
+    return [...(event.dataTransfer?.types ?? [])].includes("Files");
   }
 
   hideDropVeil() {
     this.dragDepth = 0;
     this.refs.dropVeil.hidden = true;
-    this.refs.composer.classList.remove('is-dragging');
+    this.refs.composer.classList.remove("is-dragging");
   }
 
   /* ------------------------------------------------------------------ send */
@@ -1461,10 +1530,10 @@ export class HearthComposer extends HTMLElement {
     this.editor.focus({ preventScroll: true });
 
     if (wasQueued) {
-      const queued = { ...payload, id: uid('queue'), queuedAt: Date.now() };
+      const queued = { ...payload, id: uid("queue"), queuedAt: Date.now() };
       this.queue.push(queued);
       this.renderQueue();
-      this.emit('composer-queue', {
+      this.emit("composer-queue", {
         ...payload,
         queueLength: this.queue.length,
       });
@@ -1473,12 +1542,12 @@ export class HearthComposer extends HTMLElement {
       return;
     }
 
-    this.emit('composer-send', payload);
+    this.emit("composer-send", payload);
   }
 
   buildPayload() {
     const attachments = this.attachments
-      .filter((attachment) => attachment.status === 'complete')
+      .filter((attachment) => attachment.status === "complete")
       .map((attachment) => ({
         id: attachment.id,
         name: attachment.name,
@@ -1496,13 +1565,13 @@ export class HearthComposer extends HTMLElement {
   }
 
   requestStop() {
-    this.emit('composer-stop', {});
+    this.emit("composer-stop", {});
   }
 
   clearContent() {
     this.mentionMenu.close();
     this.abortUploads();
-    this.editor.innerHTML = '';
+    this.editor.innerHTML = "";
     this.attachments = [];
     this.renderAttachments();
     this.syncUI();
@@ -1521,7 +1590,8 @@ export class HearthComposer extends HTMLElement {
 
   resumeUploads() {
     for (const attachment of this.attachments) {
-      if (attachment.status === 'uploading' && !attachment.controller) this.startUpload(attachment);
+      if (attachment.status === "uploading" && !attachment.controller)
+        this.startUpload(attachment);
     }
   }
 
@@ -1531,7 +1601,7 @@ export class HearthComposer extends HTMLElement {
       attachment.preview = String(reader.result);
       if (this.attachments.includes(attachment)) {
         this.updateAttachmentPills(attachment);
-        if (attachment.status === 'complete') this.renderAttachments();
+        if (attachment.status === "complete") this.renderAttachments();
       }
       this.saveTimer();
     };
@@ -1539,7 +1609,7 @@ export class HearthComposer extends HTMLElement {
   }
 
   startUpload(attachment) {
-    attachment.status = 'uploading';
+    attachment.status = "uploading";
     attachment.progress = 0;
     attachment.error = null;
     attachment.controller = new AbortController();
@@ -1549,7 +1619,7 @@ export class HearthComposer extends HTMLElement {
     this.renderStatus();
 
     if (!this.uploader) {
-      attachment.status = 'complete';
+      attachment.status = "complete";
       attachment.progress = 100;
       attachment.url = URL.createObjectURL(attachment.file);
       this.createdUrls.add(attachment.url);
@@ -1566,19 +1636,24 @@ export class HearthComposer extends HTMLElement {
       this.renderStatus();
     };
 
-    Promise.resolve(this.uploader(attachment.file, { onProgress, signal: controller.signal }))
+    Promise.resolve(
+      this.uploader(attachment.file, { onProgress, signal: controller.signal }),
+    )
       .then((result) => {
         if (controller.signal.aborted) return;
-        attachment.status = 'complete';
+        attachment.status = "complete";
         attachment.progress = 100;
-        attachment.url = typeof result === 'string' ? result : result?.url ?? attachment.preview ?? null;
+        attachment.url =
+          typeof result === "string"
+            ? result
+            : (result?.url ?? attachment.preview ?? null);
         attachment.controller = null;
         this.finishUpload(attachment);
       })
       .catch((error) => {
-        if (controller.signal.aborted || error?.name === 'AbortError') return;
-        attachment.status = 'error';
-        attachment.error = error?.message || 'Upload failed.';
+        if (controller.signal.aborted || error?.name === "AbortError") return;
+        attachment.status = "error";
+        attachment.error = error?.message || "Upload failed.";
         attachment.retryable = true;
         attachment.controller = null;
         this.syncAttachmentTray();
@@ -1586,7 +1661,7 @@ export class HearthComposer extends HTMLElement {
         this.syncUI();
         this.saveTimer();
         this.renderStatus();
-        this.emit('composer-attachment-error', {
+        this.emit("composer-attachment-error", {
           name: attachment.name,
           message: attachment.error,
         });
@@ -1603,13 +1678,14 @@ export class HearthComposer extends HTMLElement {
   }
 
   updateAttachmentProgress(attachment) {
-    const chip = [...this.refs.attachments.querySelectorAll('[data-att-id]')].find(
+    const chip = [...this.refs.attachments.querySelectorAll("[data-att-id]")].find(
       (element) => element.dataset.attId === attachment.id,
     );
     if (!chip) return;
-    chip.style.setProperty('--att-progress', `${clamp(attachment.progress, 0, 100)}%`);
-    const meta = chip.querySelector('.att-meta-text');
-    if (meta) meta.textContent = `${formatBytes(attachment.size)} · Uploading ${Math.round(attachment.progress)}%`;
+    chip.style.setProperty("--att-progress", `${clamp(attachment.progress, 0, 100)}%`);
+    const meta = chip.querySelector(".att-meta-text");
+    if (meta)
+      meta.textContent = `${formatBytes(attachment.size)} · Uploading ${Math.round(attachment.progress)}%`;
   }
 
   removeAttachment(id) {
@@ -1639,24 +1715,25 @@ export class HearthComposer extends HTMLElement {
   renderAttachments() {
     if (!this.allowAttachments) {
       this.refs.attachments.hidden = true;
-      this.refs.attachments.innerHTML = '';
+      this.refs.attachments.innerHTML = "";
       return;
     }
     this.lastTraySignature = this.attachmentTraySignature();
-    this.refs.attach.classList.toggle('has-files', this.attachments.length > 0);
+    this.refs.attach.classList.toggle("has-files", this.attachments.length > 0);
     const referenced = this.referencedFileIds();
     const visible = this.readonly
       ? []
       : this.attachments.filter(
-          (attachment) => attachment.status !== 'complete' || !referenced.has(attachment.id),
+          (attachment) =>
+            attachment.status !== "complete" || !referenced.has(attachment.id),
         );
     if (!visible.length) {
       this.refs.attachments.hidden = true;
-      this.refs.attachments.innerHTML = '';
+      this.refs.attachments.innerHTML = "";
       return;
     }
     this.refs.attachments.hidden = false;
-    this.refs.attachments.innerHTML = visible.map(attachmentChipHtml).join('');
+    this.refs.attachments.innerHTML = visible.map(attachmentChipHtml).join("");
   }
 
   /* ------------------------------------------------------------------ queue */
@@ -1680,7 +1757,7 @@ export class HearthComposer extends HTMLElement {
     const item = this.queue.shift();
     this.renderQueue();
     this.emitQueueChange();
-    this.emit('composer-send', {
+    this.emit("composer-send", {
       markdown: item.markdown,
       html: item.html,
       attachments: item.attachments,
@@ -1701,11 +1778,11 @@ export class HearthComposer extends HTMLElement {
     const count = this.queue.length;
     this.refs.queue.hidden = this.readonly || !count;
     if (!count) {
-      this.refs.queueList.innerHTML = '';
+      this.refs.queueList.innerHTML = "";
       return;
     }
 
-    this.refs.queueTitle.textContent = `${count} ${count === 1 ? 'message' : 'messages'} queued`;
+    this.refs.queueTitle.textContent = `${count} ${count === 1 ? "message" : "messages"} queued`;
     this.refs.queueClear.hidden = count < 2;
     this.refs.queueList.innerHTML = this.queue
       .map((item, index) => {
@@ -1714,15 +1791,15 @@ export class HearthComposer extends HTMLElement {
           <div class="queue-item" data-queue-id="${item.id}">
             <span class="queue-num">${index + 1}</span>
             <span class="queue-text" title="${escapeHtml(queuePreview(item))}">${escapeHtml(queuePreview(item))}</span>
-            ${attachments ? `<span class="queue-files">${attachments} file${attachments === 1 ? '' : 's'}</span>` : ''}
-            <button class="queue-remove" type="button" aria-label="Remove queued message">${icon('x')}</button>
+            ${attachments ? `<span class="queue-files">${attachments} file${attachments === 1 ? "" : "s"}</span>` : ""}
+            <button class="queue-remove" type="button" aria-label="Remove queued message">${icon("x")}</button>
           </div>`;
       })
-      .join('');
+      .join("");
   }
 
   emitQueueChange() {
-    this.emit('composer-queue-change', {
+    this.emit("composer-queue-change", {
       queue: this.queue.map((item) => ({
         id: item.id,
         preview: queuePreview(item),
@@ -1734,28 +1811,31 @@ export class HearthComposer extends HTMLElement {
   /* ----------------------------------------------------------------- status */
 
   displayStatus() {
-    if (this.dictationStateValue === 'starting') {
-      return { kind: 'dictation', text: 'Starting microphone' };
+    if (this.dictationStateValue === "starting") {
+      return { kind: "dictation", text: "Starting microphone" };
     }
-    if (this.dictationStateValue === 'recording') {
+    if (this.dictationStateValue === "recording") {
       return {
-        kind: 'dictation',
-        text: 'Listening',
+        kind: "dictation",
+        text: "Listening",
         startedAt: this.dictationStartedAt || Date.now(),
       };
     }
-    if (this.dictationStateValue === 'transcribing') {
-      return { kind: 'transcribing', text: 'Transcribing' };
+    if (this.dictationStateValue === "transcribing") {
+      return { kind: "transcribing", text: "Transcribing" };
     }
 
-    const uploading = this.attachments.filter((attachment) => attachment.status === 'uploading');
+    const uploading = this.attachments.filter(
+      (attachment) => attachment.status === "uploading",
+    );
     if (uploading.length) {
       const progress = Math.round(
-        uploading.reduce((sum, attachment) => sum + attachment.progress, 0) / uploading.length,
+        uploading.reduce((sum, attachment) => sum + attachment.progress, 0) /
+          uploading.length,
       );
       return {
-        kind: 'uploading',
-        text: `Uploading ${uploading.length} file${uploading.length === 1 ? '' : 's'}`,
+        kind: "uploading",
+        text: `Uploading ${uploading.length} file${uploading.length === 1 ? "" : "s"}`,
         progress,
       };
     }
@@ -1764,14 +1844,14 @@ export class HearthComposer extends HTMLElement {
 
     if (this.generating) {
       return {
-        kind: 'thinking',
-        text: 'Thinking',
+        kind: "thinking",
+        text: "Thinking",
         startedAt: this.generatingSince || Date.now(),
       };
     }
 
     if (this.queue.length) {
-      return { kind: 'queued', text: 'Sending next' };
+      return { kind: "queued", text: "Sending next" };
     }
 
     return null;
@@ -1781,40 +1861,40 @@ export class HearthComposer extends HTMLElement {
     const status = this.displayStatus();
     const queued = this.queue.length;
     this.refs.status.hidden = !status;
-    this.refs.statusQueued.hidden = !queued || status?.kind === 'queued';
-    this.refs.statusQueued.textContent = queued ? `· ${queued} queued` : '';
+    this.refs.statusQueued.hidden = !queued || status?.kind === "queued";
+    this.refs.statusQueued.textContent = queued ? `· ${queued} queued` : "";
     if (!status) return;
 
-    const kind = status.kind ?? 'custom';
-    const busy = ['thinking', 'tool', 'writing'].includes(kind);
-    const timed = busy || kind === 'dictation';
+    const kind = status.kind ?? "custom";
+    const busy = ["thinking", "tool", "writing"].includes(kind);
+    const timed = busy || kind === "dictation";
 
-    let glyph = icon('spark');
-    if (kind === 'uploading') glyph = icon('upload');
-    if (kind === 'dictation') glyph = icon('mic');
-    if (kind === 'transcribing') glyph = '<span class="spinner"></span>';
+    let glyph = icon("spark");
+    if (kind === "uploading") glyph = icon("upload");
+    if (kind === "dictation") glyph = icon("mic");
+    if (kind === "transcribing") glyph = '<span class="spinner"></span>';
     if (busy) glyph = '<span class="spinner"></span>';
 
     const ellipsis =
-      busy && !/[.…]$/.test(status.text ?? '')
+      busy && !/[.…]$/.test(status.text ?? "")
         ? '<span class="ellipsis" aria-hidden="true"><i>.</i><i>.</i><i>.</i></span>'
-        : '';
-    const text = `${escapeHtml(status.text ?? '')}${ellipsis}`;
+        : "";
+    const text = `${escapeHtml(status.text ?? "")}${ellipsis}`;
     const markup = `${glyph}\u0000${text}`;
 
     if (this.lastStatusMarkup !== markup) {
       this.lastStatusMarkup = markup;
       this.refs.statusIcon.innerHTML = glyph;
       this.refs.statusText.innerHTML = text;
-      this.refs.statusText.title = status.text ?? '';
+      this.refs.statusText.title = status.text ?? "";
     }
 
-    if (kind === 'uploading') {
+    if (kind === "uploading") {
       this.refs.statusTime.textContent = `${Math.round(status.progress ?? 0)}%`;
     } else if (timed && status.startedAt) {
       this.refs.statusTime.textContent = formatElapsed(Date.now() - status.startedAt);
     } else {
-      this.refs.statusTime.textContent = '';
+      this.refs.statusTime.textContent = "";
     }
   }
 
@@ -1837,7 +1917,10 @@ export class HearthComposer extends HTMLElement {
 
     const referenced = this.referencedFileIds();
     const files = this.attachments
-      .filter((attachment) => attachment.status === 'complete' && !referenced.has(attachment.id))
+      .filter(
+        (attachment) =>
+          attachment.status === "complete" && !referenced.has(attachment.id),
+      )
       .map((attachment) => ({
         id: attachment.id,
         name: attachment.name,
@@ -1888,9 +1971,8 @@ export class HearthComposer extends HTMLElement {
     let startOffset = 0;
     let endNode = null;
     let endOffset = 0;
-    let node;
 
-    while ((node = walker.nextNode())) {
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
       const length = node.nodeValue.length;
       if (!startNode && position + length >= start) {
         startNode = node;
@@ -1918,18 +2000,18 @@ export class HearthComposer extends HTMLElement {
     if (!range) return;
 
     const before = this.textBeforeCaret(range);
-    const at = before.lastIndexOf('@');
+    const at = before.lastIndexOf("@");
     if (at < 0) return;
 
     const deleteRange = this.rangeFromOffsets(at, before.length);
     deleteRange.deleteContents();
 
-    if (item.kind === 'file') {
+    if (item.kind === "file") {
       const attachment = this.attachments.find((entry) => entry.id === item.id);
       if (!attachment) return;
       const pill = createFilePill(attachment);
       deleteRange.insertNode(pill);
-      const space = document.createTextNode(' ');
+      const space = document.createTextNode(" ");
       pill.after(space);
 
       this.editor.focus({ preventScroll: true });
@@ -1947,7 +2029,7 @@ export class HearthComposer extends HTMLElement {
       return;
     }
 
-    const label = item.kind === 'doc' ? item.title : item.name;
+    const label = item.kind === "doc" ? item.title : item.name;
     const pill = createMentionPill({
       kind: item.kind,
       id: item.id,
@@ -1957,7 +2039,7 @@ export class HearthComposer extends HTMLElement {
     });
 
     deleteRange.insertNode(pill);
-    const space = document.createTextNode(' ');
+    const space = document.createTextNode(" ");
     pill.after(space);
 
     this.editor.focus({ preventScroll: true });
@@ -1992,7 +2074,7 @@ export class HearthComposer extends HTMLElement {
 
   serializableAttachments() {
     return this.attachments
-      .filter((attachment) => attachment.status === 'complete')
+      .filter((attachment) => attachment.status === "complete")
       .map((attachment) => ({
         id: attachment.id,
         name: attachment.name,
@@ -2009,13 +2091,13 @@ export class HearthComposer extends HTMLElement {
       name: attachment.name,
       size: attachment.size,
       type: attachment.type,
-      url: attachment.url?.startsWith('blob:') ? null : attachment.url,
+      url: attachment.url?.startsWith("blob:") ? null : attachment.url,
     }));
   }
 
   storedHtml() {
     const clone = this.editor.cloneNode(true);
-    for (const pill of clone.querySelectorAll('[data-file-id]')) pill.replaceChildren();
+    for (const pill of clone.querySelectorAll("[data-file-id]")) pill.replaceChildren();
     return clone.innerHTML;
   }
 
@@ -2023,7 +2105,7 @@ export class HearthComposer extends HTMLElement {
     if (!this.persistKeyValue || this.hydrating) return;
 
     const html = this.storedHtml();
-    const hasText = this.editor.textContent.replaceAll('\u200b', '').trim().length > 0;
+    const hasText = this.editor.textContent.replaceAll("\u200b", "").trim().length > 0;
     const attachments = this.storedAttachments();
     const hasDraft = hasText || attachments.length > 0;
 
@@ -2046,7 +2128,7 @@ export class HearthComposer extends HTMLElement {
   setDraftState(hasDraft) {
     if (this.lastDraftState === hasDraft) return;
     this.lastDraftState = hasDraft;
-    this.emit('composer-draft-change', {
+    this.emit("composer-draft-change", {
       key: this.persistKeyValue,
       hasDraft,
     });
@@ -2071,17 +2153,17 @@ export class HearthComposer extends HTMLElement {
     this.abortUploads();
     this.queue = [];
     this.attachments = [];
-    this.editor.innerHTML = '';
+    this.editor.innerHTML = "";
 
     if (draft) {
-      this.editor.innerHTML = sanitizeEditorHtml(draft.html ?? '');
+      this.editor.innerHTML = sanitizeEditorHtml(draft.html ?? "");
       this.attachments = (draft.attachments ?? []).map((attachment) => ({
-        id: attachment.id ?? uid('att'),
+        id: attachment.id ?? uid("att"),
         file: null,
-        name: attachment.name ?? 'Attachment',
+        name: attachment.name ?? "Attachment",
         size: attachment.size ?? 0,
-        type: attachment.type ?? '',
-        status: 'complete',
+        type: attachment.type ?? "",
+        status: "complete",
         progress: 100,
         url: attachment.url ?? attachment.preview ?? null,
         preview: attachment.preview ?? null,
@@ -2107,6 +2189,6 @@ export class HearthComposer extends HTMLElement {
   }
 }
 
-export function defineHearthComposer(tagName = 'hearth-composer') {
+export function defineHearthComposer(tagName = "hearth-composer") {
   if (!customElements.get(tagName)) customElements.define(tagName, HearthComposer);
 }

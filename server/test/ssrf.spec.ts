@@ -15,7 +15,6 @@ import {
 } from "#utils/ssrf.ts";
 import { services } from "./helpers/services.ts";
 
-
 describe("isPrivateOrBlockedIp", () => {
   it.each([
     "fd00::1",
@@ -110,7 +109,6 @@ describe("resolvePublicUrl", () => {
     expect(validated.addresses).toEqual([]);
   });
 });
-
 
 describe("platform fetch redirects", () => {
   it("refuses a redirect into loopback instead of following it", async () => {
@@ -305,7 +303,11 @@ describe("platform fetch against a real upstream", () => {
     });
 
     await expect(
-      services.fetch(`http://pinned.test:${vacantPort}/host`, { method: "GET" }, pinToNothing),
+      services.fetch(
+        `http://pinned.test:${vacantPort}/host`,
+        { method: "GET" },
+        pinToNothing,
+      ),
     ).rejects.toThrow();
   });
 });
@@ -380,7 +382,6 @@ describe("platform fetch redirect semantics", () => {
   });
 });
 
-
 describe("job egress policy", () => {
   it.each([
     ["http://127.0.0.1:8080/api/v1/spaces", "127.0.0.1"],
@@ -432,7 +433,6 @@ describe("job egress policy", () => {
     }
   });
 });
-
 
 async function withPrivateEgress<T>(body: () => Promise<T>): Promise<T> {
   const previous = process.env.VEKTOR_JOB_FETCH_ALLOW_PRIVATE;
@@ -538,7 +538,6 @@ describe("AI provider base URL at fetch time", () => {
     expect(completion.choices[0]?.message.content).toBe("from ollama");
   });
 });
-
 
 function providerConfig(instanceUrl: string): OAuthProviderConfiguration {
   return {

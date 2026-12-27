@@ -671,14 +671,18 @@ describe("Search Date Range Filters", () => {
   it("returns the database rows whose date falls in [from, before)", async () => {
     const slugs = await searchSlugs({
       parentId: calendarId,
-      filters: JSON.stringify([{ key: "Start", from: "2026-09-28", before: "2026-10-05" }]),
+      filters: JSON.stringify([
+        { key: "Start", from: "2026-09-28", before: "2026-10-05" },
+      ]),
     });
     expect(slugs).toEqual(["range-monday", "range-sunday", "range-tuesday"]);
   });
 
   it("scopes to the whole space without parentId", async () => {
     const slugs = await searchSlugs({
-      filters: JSON.stringify([{ key: "Start", from: "2026-09-30", before: "2026-10-01" }]),
+      filters: JSON.stringify([
+        { key: "Start", from: "2026-09-30", before: "2026-10-01" },
+      ]),
     });
     expect(slugs).toEqual(["range-elsewhere"]);
   });

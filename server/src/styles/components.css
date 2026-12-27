@@ -314,7 +314,9 @@ details[open] .details-chevron {
   margin: 0;
   object-fit: cover;
   border-radius: 0;
-  transition: transform 160ms ease, filter 160ms ease;
+  transition:
+    transform 160ms ease,
+    filter 160ms ease;
 }
 .markdown-image-gallery-tile:hover img {
   filter: brightness(0.92);
@@ -607,6 +609,8 @@ details[open] .details-chevron {
 }
 
 a-lightbox-blur {
+  /* Sideways swipes change the image (useLightboxNavigation). */
+  touch-action: pan-y pinch-zoom;
   backdrop-filter: blur(0);
   transition: backdrop-filter 180ms ease;
 }
@@ -860,6 +864,23 @@ a-lightbox-blur[enabled] {
   }
 }
 
+/* The mobile sidebar fills the screen, so its entries become grouped cards. */
+@layer components {
+  @media (width < 48rem) {
+    .sidebar {
+      --sidebar-icon-size: 1.25rem !important;
+      --sidebar-bot-avatar-size: 1.75rem !important;
+      --sidebar-bot-emoji-size: 1rem !important;
+    }
+    .sidebar-card {
+      border: 1px solid var(--color-line);
+      border-radius: var(--radius-card);
+      background-color: var(--color-surface);
+      padding: 0.25rem;
+    }
+  }
+}
+
 @media (width < 48rem) {
   .menu-item {
     min-height: 2.75rem;
@@ -907,19 +928,27 @@ a-lightbox-blur[enabled] {
     position: fixed;
     left: 4.875rem;
     right: 4.875rem;
-    bottom: calc(var(--safe-area-bottom) + 0.5rem + 2px);
+    bottom: calc(var(--safe-area-bottom) + 0.5rem);
     z-index: 1002;
     width: auto;
+    --hc-idle-height: 54px;
+  }
+  body:has(.sidebar[data-mobile-open]) .mobile-dock {
+    --mobile-dock-fade: var(--color-app);
   }
   /* The keyboard is up while a text field is focused (the chat composer edits inside its
      shadow root): the dock buttons belong to the page, not over the keyboard. */
   body:has(input:focus, textarea:focus, [contenteditable="true"]:focus) .mobile-dock,
   body:has(hearth-composer:focus-within) .mobile-dock,
+  /* A chat's full composer takes the dock's place, except under the open sidebar. */
+  body:has(.chat-composer-slot hearth-composer:not([data-idle])):not(
+    :has(.sidebar[data-mobile-open])
+  ) .mobile-dock,
   body:has(.search-filter-sheet[enabled]) .mobile-dock {
     display: none;
   }
-  /* The dock is gone while typing, so the composer does not keep its height below it. */
-  .chat-composer-slot:has(hearth-composer:focus-within) {
+  /* The dock is gone beside the full composer, which does not keep its height below it. */
+  .chat-composer-slot:has(hearth-composer:not([data-idle])) {
     padding-bottom: calc(0.5rem + var(--safe-area-bottom));
   }
   /* The filter sheet pins its header and "Show results" footer; only the middle scrolls. */

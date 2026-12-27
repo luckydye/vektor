@@ -3,10 +3,7 @@ import type { ToolConfig } from "#agent/toolkit/config.ts";
 import { uploadFile } from "#agent/toolkit/uploads.ts";
 import type { ImageProvider } from "#integrations/aiConfig.ts";
 
-export function generateImage(
-  provider: ImageProvider,
-  config: ToolConfig,
-): AgentTool {
+export function generateImage(provider: ImageProvider, config: ToolConfig): AgentTool {
   return {
     name: "generate_image",
     description:

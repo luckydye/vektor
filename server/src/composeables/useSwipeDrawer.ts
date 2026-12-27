@@ -87,7 +87,11 @@ export function useSwipeDrawer(options: Options) {
   function isGestureExcluded(e: Event) {
     return e.composedPath().some((target) => {
       if (!(target instanceof Element)) return false;
-      if (target.matches("a-track, input[type='range'], [role='slider']")) return true;
+      if (
+        target.matches("a-lightbox-blur, a-track, input[type='range'], [role='slider']")
+      ) {
+        return true;
+      }
       const style = getComputedStyle(target);
       if (axis === "x") {
         return (
@@ -301,7 +305,10 @@ export function useSwipeDrawer(options: Options) {
     }
     // A non-passive move listener makes every scroll on the page wait for this script, so only
     // a bottom drawer (which must stop the page scrolling along) registers one.
-    document.addEventListener("touchmove", move, { capture: true, passive: axis === "x" });
+    document.addEventListener("touchmove", move, {
+      capture: true,
+      passive: axis === "x",
+    });
     document.addEventListener("touchend", end, { capture: true });
     document.addEventListener("touchcancel", end, { capture: true });
   }

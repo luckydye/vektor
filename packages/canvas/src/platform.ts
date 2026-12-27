@@ -213,7 +213,7 @@ export type CanvasFigmaFrame = {
 export type CanvasHostPlatform = {
   translate(key: string): string;
   avatarColor(seed: string | null | undefined): string;
-  downloadBlob(blob: Blob, fileName: string): void;
+  downloadBlob(blob: Blob, fileName: string): void | Promise<void>;
   actions: {
     register(id: string, options: CanvasActionOptions): void;
     unregister(id: string): void;

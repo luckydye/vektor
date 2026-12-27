@@ -1,5 +1,4 @@
 import { createMemo, createSignal, For, type JSX, Show } from "solid-js";
-import { cn } from "#utils/cn.ts";
 import type { AuditLog } from "#api/client.ts";
 import {
   type ActivityGroup,
@@ -10,12 +9,13 @@ import {
   groupActivityEntries,
   hasPropertyChange,
 } from "#utils/auditActivity.ts";
+import { cn } from "#utils/cn.ts";
 import { normalizeTimestamp } from "#utils/datetime.ts";
 import { t } from "#utils/lang.ts";
 import type { DisplayUser } from "#utils/userDisplay.ts";
 import "./AvatarElement.ts";
-import { Icon, type IconName } from "./Icon.tsx";
 import { useLocale, useTranslation } from "#composeables/useTranslation.ts";
+import { Icon, type IconName } from "./Icon.tsx";
 
 interface Props {
   entries: AuditLog[];

@@ -30,8 +30,6 @@ dist
 
 graphify-out
 
-.task
-
 /packages/api/example/
 
 *.log

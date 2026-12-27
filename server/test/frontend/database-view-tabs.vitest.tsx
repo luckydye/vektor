@@ -6,7 +6,6 @@ import {
 } from "#components/DatabaseDocumentView.tsx";
 import { renderWithLocale } from "./renderWithLocale.tsx";
 
-
 vi.mock("#components/DatabaseView.tsx", () => ({
   DatabaseView: () => <p>table panel</p>,
 }));

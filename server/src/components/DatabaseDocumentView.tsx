@@ -268,9 +268,7 @@ export function DatabaseDocumentView(props: Props) {
               </For>
               <Show when={availableExtensionViews().length > 0}>
                 <ContextMenuSeparator />
-                <div class="px-2 py-1 text-ink-subtle text-ui-xs">
-                  Add view
-                </div>
+                <div class="px-2 py-1 text-ink-subtle text-ui-xs">Add view</div>
                 <For each={availableExtensionViews()}>
                   {(view) => (
                     <ContextMenuItem
@@ -293,7 +291,10 @@ export function DatabaseDocumentView(props: Props) {
                       class="min-w-48"
                       onClick={(event) => void removeExtensionView(view(), event)}
                     >
-                      <Icon class="h-4 w-4 flex-none text-danger-text" name="delete-entry" />
+                      <Icon
+                        class="h-4 w-4 flex-none text-danger-text"
+                        name="delete-entry"
+                      />
                       <span class="text-danger-text">
                         Remove {extensionViewTitle(view())}
                       </span>

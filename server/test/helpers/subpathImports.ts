@@ -14,10 +14,7 @@ export interface ViteAlias {
   replacement: string;
 }
 
-function aliasEntries(
-  specifier: string,
-  absolute: string,
-): ViteAlias {
+function aliasEntries(specifier: string, absolute: string): ViteAlias {
   if (!specifier.includes("*")) {
     return { find: specifier, replacement: absolute };
   }

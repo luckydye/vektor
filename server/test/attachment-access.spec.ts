@@ -235,7 +235,7 @@ describe("attachments for a document-scoped grantee", () => {
     await grantOnDocument(documentId, "editor", { userId: scopedUserId });
 
     const response = await fetch(
-      `${BASE_URL}/api/v1/spaces/${spaceId}/uploads?filename=agent.txt&documentId=${documentId}`,
+      `${BASE_URL}/api/v1/spaces/${spaceId}/uploads?filename=agent.txt&referenceId=${documentId}`,
       {
         method: "POST",
         headers: {

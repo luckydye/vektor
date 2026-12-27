@@ -4,7 +4,6 @@ import "#components/AvatarElement.ts";
 
 const robotFace = `data:image/svg+xml,${encodeURIComponent(avatarRobot)}`;
 
-
 function mountAvatar(attributes: Record<string, string>): HTMLElement {
   const element = document.createElement("vektor-avatar");
   for (const [name, value] of Object.entries(attributes)) {

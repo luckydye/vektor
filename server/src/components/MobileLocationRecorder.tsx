@@ -102,19 +102,17 @@ export function MobileLocationRecorder() {
     const fix = { lat: latitude, lon: longitude, accuracy };
     if (!isMeaningfulMove(last, fix)) return;
     last = fix;
-    pending = [
-      ...pending,
-      {
-        ts,
-        type: "position",
-        fields: {
-          ...fix,
-          altitude: finite(altitude),
-          speed: finite(speed),
-          heading: finite(heading),
-        },
+    const point: Point = {
+      ts,
+      type: "position",
+      fields: {
+        ...fix,
+        altitude: finite(altitude),
+        speed: finite(speed),
+        heading: finite(heading),
       },
-    ].slice(-MAX_PENDING);
+    };
+    pending = [...pending, point].slice(-MAX_PENDING);
     void flush();
   };
 

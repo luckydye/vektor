@@ -10,7 +10,6 @@ import {
   Show,
 } from "solid-js";
 import { Dynamic, Portal } from "solid-js/web";
-import { cn } from "#utils/cn.ts";
 import { canEdit } from "#acl/permissions.ts";
 import { api } from "#api/client.ts";
 import { BottomBanner } from "#components/BottomBanner.tsx";
@@ -45,6 +44,7 @@ import {
 import { templatePropertyKey } from "#documents/templates.ts";
 import { placeholderDocumentTitle, repositoryDocumentType } from "#documents/types.ts";
 import { realtimeTopics } from "#realtime/protocol.ts";
+import { cn } from "#utils/cn.ts";
 import { formatRelativeTime } from "#utils/dateFormat.ts";
 import {
   isRepositoryCreationEnabled,

@@ -28,7 +28,6 @@ const RESERVED_KEYS = ["__proto__", "constructor", "prototype"] as const;
 
 const ALLOWED_COLLIDING_KEYS = ["toString", "hasOwnProperty", "valueOf"] as const;
 
-
 describe("aggregateStoredProperties", () => {
   it.each(PROTOTYPE_KEYS)("aggregates a property named %s instead of throwing", (key) => {
     const properties = aggregateStoredProperties([
@@ -74,7 +73,6 @@ describe("aggregateStoredProperties", () => {
     expect(aggregateStoredProperties([])).toEqual([]);
   });
 });
-
 
 describe("toDocumentProperties", () => {
   it.each(PROTOTYPE_KEYS)("stores a property named %s as own data", (key) => {
@@ -149,7 +147,6 @@ describe("toDocumentPropertiesByDocument", () => {
   });
 });
 
-
 describe("readDocumentProperty", () => {
   it.each(PROTOTYPE_KEYS)("returns undefined for an absent %s key", (key) => {
     expect(readDocumentProperty({ title: "A document" }, key)).toBeUndefined();
@@ -196,7 +193,6 @@ describe("normalizeDocumentPropertyPatch", () => {
     ]);
   });
 });
-
 
 const PORT = 7493;
 const BASE_URL = testBaseUrl(PORT);

@@ -1,7 +1,6 @@
 import { createRoot, createSignal } from "solid-js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-
 const documents: Record<string, { id: string; properties: Record<string, string> }> = {
   doc_a: { id: "doc_a", properties: { title: "A" } },
   doc_b: { id: "doc_b", properties: { title: "B", headerImage: "/b.png" } },

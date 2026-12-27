@@ -1,16 +1,6 @@
-import {
-  createEffect,
-  createMemo,
-  createSignal,
-  createUniqueId,
-  For,
-  on,
-  Show,
-} from "solid-js";
+import { createEffect, createSignal, createUniqueId, on, Show } from "solid-js";
 import type { ChatSession } from "#api/client.ts";
 import type { BotDraft } from "#composeables/useBotChannels.ts";
-import type { RunnerTarget } from "#runners/contract.ts";
-import { targetFacts } from "#runners/targets.ts";
 import { BotAvatar } from "./AIChatMessages.tsx";
 import { Dialog } from "./Dialog.tsx";
 import { DialogFooter } from "./DialogFooter.tsx";
@@ -19,59 +9,19 @@ interface Props {
   show: boolean;
   onUpdateShow: (value: boolean) => void;
   bot?: ChatSession;
-  targets: RunnerTarget[];
   onSave: (draft: BotDraft) => Promise<void>;
 }
-
-const SERVER = "";
-const targetValue = (node: string | null, agent: string | null) =>
-  node ? `${node}\u0000${agent ?? ""}` : SERVER;
-
-type TargetOption = { value: string; label: string; facts: string[] };
 
 export function BotEditorDialog(props: Props) {
   const id = `bot-editor-${createUniqueId()}`;
   const [title, setTitle] = createSignal("");
   const [avatar, setAvatar] = createSignal("");
   const [rolePrompt, setRolePrompt] = createSignal("");
-  const [access, setAccess] = createSignal<"viewer" | "editor">("editor");
-  const [target, setTarget] = createSignal(SERVER);
+  const [visibility, setVisibility] = createSignal<"space" | "private">("space");
   const [formError, setFormError] = createSignal("");
   const [pending, setPending] = createSignal(false);
 
   const isNew = () => !props.bot;
-  const node = () => (target() === SERVER ? null : target().split("\u0000")[0]);
-  const nodeAgent = () => (target() === SERVER ? null : target().split("\u0000")[1]);
-  const factsOf = (name: string | null) => {
-    const found = props.targets.find((candidate) => candidate.name === name);
-    return found ? targetFacts(found) : [];
-  };
-  const targets = createMemo((): TargetOption[] => {
-    if (props.bot) {
-      return [
-        {
-          value: targetValue(props.bot.node, props.bot.nodeAgent),
-          label: props.bot.node
-            ? `${props.bot.nodeAgent} on ${props.bot.node}`
-            : "Vektor",
-          facts: factsOf(props.bot.node),
-        },
-      ];
-    }
-    return [
-      { value: SERVER, label: "Vektor", facts: [] },
-      ...props.targets.flatMap((candidate) =>
-        candidate.agents.map((agent) => ({
-          value: targetValue(candidate.name, agent),
-          label: `${agent} on ${candidate.name}${candidate.os ? ` · ${candidate.os}` : ""}`,
-          facts: targetFacts(candidate),
-        })),
-      ),
-    ];
-  });
-  const selectedTarget = createMemo(() =>
-    targets().find((option) => option.value === target()),
-  );
 
   createEffect(
     on(
@@ -82,17 +32,11 @@ export function BotEditorDialog(props: Props) {
         setTitle(bot?.title ?? "");
         setAvatar(bot?.avatar ?? "");
         setRolePrompt(bot?.rolePrompt ?? "");
-        setAccess(bot?.access ?? "editor");
-        setTarget(targetValue(bot?.node ?? null, bot?.nodeAgent ?? null));
+        setVisibility(bot?.visibility ?? "space");
         setFormError("");
       },
     ),
   );
-
-  function chooseTarget(value: string) {
-    setTarget(value);
-    if (value !== SERVER) setAccess("editor");
-  }
 
   async function handleSubmit(event: Event) {
     event.preventDefault();
@@ -105,9 +49,7 @@ export function BotEditorDialog(props: Props) {
         title: title().trim(),
         avatar: avatar().trim(),
         rolePrompt: rolePrompt().trim(),
-        access: access(),
-        node: node(),
-        nodeAgent: nodeAgent(),
+        visibility: visibility(),
       });
       props.onUpdateShow(false);
     } catch (error) {
@@ -186,55 +128,24 @@ export function BotEditorDialog(props: Props) {
         </div>
 
         <div>
-          <div class="grid grid-cols-2 gap-3">
-            <div>
-              <label for={`${id}-target`} class="form-label">
-                Runs on
-              </label>
-              <select
-                id={`${id}-target`}
-                class="form-control"
-                value={target()}
-                disabled={!isNew()}
-                onChange={(event) => chooseTarget(event.currentTarget.value)}
-              >
-                <For each={targets()}>
-                  {(option) => <option value={option.value}>{option.label}</option>}
-                </For>
-              </select>
-            </div>
-            <div>
-              <label for={`${id}-access`} class="form-label">
-                Who can post
-              </label>
-              <select
-                id={`${id}-access`}
-                class="form-control"
-                value={access()}
-                disabled={!!node()}
-                onChange={(event) =>
-                  setAccess(event.currentTarget.value as "viewer" | "editor")
-                }
-              >
-                <option value="editor">Editors</option>
-                <option value="viewer">Everyone</option>
-              </select>
-            </div>
-          </div>
+          <label for={`${id}-visibility`} class="form-label">
+            Visibility
+          </label>
+          <select
+            id={`${id}-visibility`}
+            class="form-control"
+            value={visibility()}
+            onChange={(event) =>
+              setVisibility(event.currentTarget.value as "space" | "private")
+            }
+          >
+            <option value="space">Shared</option>
+            <option value="private">Private</option>
+          </select>
           <p class="form-hint">
-            <Show
-              when={node()}
-              fallback={
-                access() === "editor"
-                  ? "The bot can read and change the space, like an editor."
-                  : "The bot can only read the space, like a viewer."
-              }
-            >
-              {selectedTarget()?.facts.join(" · ")}
-              {selectedTarget()?.facts.length ? ". " : ""}
-              Every editor runs commands on {node()} through this bot. Where a bot runs is
-              fixed once it exists.
-            </Show>
+            {visibility() === "space"
+              ? "Everyone in the space can see and use this chat."
+              : "Only you can see and use this chat."}
           </p>
         </div>
 

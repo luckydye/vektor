@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { createVektorDocumentAddress } from "#documents/address.ts";
 import {
   createDocumentLinkShape,
   DOCUMENT_LINK_MIME,
@@ -11,7 +12,6 @@ import {
   isPdfFile,
 } from "../../packages/canvas/src/extensions/files.ts";
 import { mediaFilesFromDataTransfer } from "../../packages/canvas/src/extensions/media.ts";
-import { createVektorDocumentAddress } from "#documents/address.ts";
 
 function transferWithFileAndItem(file: File): DataTransfer {
   return {

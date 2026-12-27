@@ -35,7 +35,9 @@ export function ApprovalCard(props: {
     try {
       await run(props.approval.id, approved);
     } catch (failure) {
-      setError(failure instanceof Error ? failure.message : "Could not send the decision");
+      setError(
+        failure instanceof Error ? failure.message : "Could not send the decision",
+      );
     } finally {
       setPending(false);
     }
@@ -99,7 +101,10 @@ export function ApprovalCard(props: {
       </Show>
 
       <Show when={error()}>
-        <p role="alert" class="border-line border-t px-3 py-2 text-danger-text text-ui-sm">
+        <p
+          role="alert"
+          class="border-line border-t px-3 py-2 text-danger-text text-ui-sm"
+        >
           {error()}
         </p>
       </Show>

@@ -17,8 +17,8 @@
 
 - `server/` — the app (Solid SSR frontend in `src/web` + Hono API), compiled into the single `vektor` binary
 - `jobs/` — Rust library that runs jobs and workflows; knows nothing of Vektor, used through `server/native/exec`
-- `desktop/` — native macOS app (Rust), the web UI in native webviews (`task app`)
-- `mobile/` — native iOS/Android app (`task mobile:dev`, `task ios:sim`, `task android:run`)
+- `desktop/` — native macOS app (Rust), the web UI in native webviews (`make app`)
+- `mobile/` — native iOS/Android app (`make mobile-dev`, `make ios-sim`, `make android-run`)
 - `packages/agent/` — TypeScript library that runs the AI agent (model loop, tools, shell); knows nothing of Vektor, used through `server/src/agent`
 - `packages/identity/` — TypeScript library for sign-in, accounts and groups; knows nothing of Vektor, reached through `services.identity`
 - `packages/api/` — API client package
@@ -37,20 +37,20 @@
 
 ## Type checking
 
-`task check` (tsc + biome for `server/`)
+`make check` (tsc + biome for `server/`)
 
 ## Running Tests
 
-- `task test` — every suite below, one after the other; stops at the first that fails
-- `task test:crates` — Rust crates (`core`, `jobs`, `desktop/lfs`)
-- `task test:agent` — `packages/agent`, against a fake model server
-- `task test:api` — `packages/api`
-- `task test:server` — server suite; each spec starts its own server from source. One file: `task test:server -- test/jobs.spec.ts`
-- `task test:frontend` — frontend component suite, no server needed
-- `task test:e2e` — Playwright browser tests
+- `make test` — every suite below, one after the other; stops at the first that fails
+- `make test-crates` — Rust crates (`core`, `jobs`, `desktop/lfs`)
+- `make test-agent` — `packages/agent`, against a fake model server
+- `make test-api` — `packages/api`
+- `make test-server` — server suite; each spec starts its own server from source. One file: `make test-server ARGS=test/jobs.spec.ts`
+- `make test-frontend` — frontend component suite, no server needed
+- `make test-e2e` — Playwright browser tests
 
 Always run vitest as `bunx --bun vitest`, never `bun test` (only `packages/api` uses Bun's own runner).
 
 ## Logs
 
-`task dev` starts the dev server (`bun --watch ./src/server.ts`, with Vite in middleware mode for the frontend) and writes its stdout/stderr to `dev.log` in the repo root while the process is running. Read that file to inspect logs.
+`make dev` starts the dev server (`bun --watch ./src/server.ts`, with Vite in middleware mode for the frontend) and writes its stdout/stderr to `dev.log` in the repo root while the process is running. Read that file to inspect logs.

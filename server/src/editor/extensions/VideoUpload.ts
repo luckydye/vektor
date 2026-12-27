@@ -2,11 +2,11 @@ import { type Editor, Node } from "@tiptap/core";
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model";
 import { Plugin, PluginKey } from "@tiptap/pm/state";
 import type { EditorView } from "@tiptap/pm/view";
+import { useToast } from "#composeables/useToast.ts";
 import { reportUploadFailure, useUploads } from "#composeables/useUploads.ts";
 import { isVideoFile } from "#files/fileTypes.ts";
 import { ResizableNodeView } from "./resizable.ts";
 import { nodeFromSpec } from "./specSchema.ts";
-import { useToast } from "#composeables/useToast.ts";
 
 interface VideoUploadOptions {
   spaceId: string;
@@ -22,7 +22,7 @@ async function uploadVideo(
 ): Promise<string> {
   const result = await useUploads().uploadFile(file, {
     spaceId,
-    documentId,
+    referenceId: documentId,
   });
   return result.url;
 }

@@ -3,7 +3,6 @@ import { afterEach, describe, expect, it } from "vitest";
 import { Document, Paragraph, Text } from "#editor/extensions/baseExtensions.ts";
 import { ImageUpload } from "#editor/extensions/ImageUpload.ts";
 
-
 let editor: Editor | null = null;
 
 function createEditor() {

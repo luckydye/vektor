@@ -3,7 +3,6 @@ import { ToastContainer } from "#components/ToastContainer.tsx";
 import { useToast } from "#composeables/useToast.ts";
 import { renderWithLocale } from "./renderWithLocale.tsx";
 
-
 function toastNodes(): Element[] {
   return [...document.body.querySelectorAll("#toast-container > div")];
 }

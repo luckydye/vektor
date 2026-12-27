@@ -1,6 +1,6 @@
 import { mergeProps } from "solid-js";
-import { Button } from "./Button.tsx";
 import { useTranslation } from "#composeables/useTranslation.ts";
+import { Button } from "./Button.tsx";
 
 interface Props {
   confirmLabel: string;

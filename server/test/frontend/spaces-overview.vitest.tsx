@@ -4,7 +4,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { type OverviewSpace, SpacesOverview } from "#components/SpacesOverview.tsx";
 import { renderWithLocale } from "./renderWithLocale.tsx";
 
-
 const disposers: Array<() => void> = [];
 
 afterEach(() => {
