@@ -186,7 +186,10 @@ export const STROKE_COLORS = [
 /** Below this the handles cover the shape they belong to. */
 const MIN_HANDLE_DISPLAY_SIZE = 40;
 
-export function outlineHandles(shape: CanvasShape): CanvasEditHandle[] {
+export function outlineHandles(
+  shape: CanvasShape,
+  radiusOffset = 14,
+): CanvasEditHandle[] {
   const handles: CanvasEditHandle[] = [];
   if (outlineStyle(shape).kind === "rect") {
     handles.push({
@@ -206,7 +209,7 @@ export function outlineHandles(shape: CanvasShape): CanvasEditHandle[] {
         };
       },
       drag: () => ({ x: RADIUS_HANDLE_INSET, y: RADIUS_HANDLE_INSET }),
-      offset: { x: 14, y: 14 },
+      offset: { x: radiusOffset, y: radiusOffset },
       cursor: "ew-resize",
       value: (current) => outlineStyle(current).radius,
       min: 0,
