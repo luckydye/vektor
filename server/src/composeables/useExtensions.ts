@@ -133,7 +133,7 @@ export function useExtensions() {
   const downloadPackage = async (extensionId: string) => {
     const spaceId = currentSpaceId();
     if (!spaceId) return;
-    downloadBlob(
+    await downloadBlob(
       await api.extensions.downloadPackage(spaceId, extensionId),
       `${extensionId}.zip`,
     );
