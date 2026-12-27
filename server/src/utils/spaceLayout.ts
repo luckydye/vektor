@@ -64,7 +64,10 @@ export function parseAppRouteId(id: string): { extensionId: string; route: strin
 }
 
 /** Apps in the layout's order; ones it does not know yet follow in their own order. */
-export function orderApps<T extends { id: string }>(layout: SidebarLayout, apps: T[]): T[] {
+export function orderApps<T extends { id: string }>(
+  layout: SidebarLayout,
+  apps: T[],
+): T[] {
   const position = (app: T) => {
     const index = layout.apps.indexOf(app.id);
     return index === -1 ? layout.apps.length : index;

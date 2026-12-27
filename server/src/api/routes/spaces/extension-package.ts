@@ -1,10 +1,6 @@
 import { authenticateJobTokenOrSpaceRole, verifyFeatureAccess } from "#acl/guards.ts";
 import { Feature, Permission } from "#acl/permissions.ts";
-import {
-  notFoundResponse,
-  requireParam,
-  withApiErrorHandling,
-} from "#api/http.ts";
+import { notFoundResponse, requireParam, withApiErrorHandling } from "#api/http.ts";
 import type { ApiRouteHandler } from "#api/server/types.ts";
 import { invoke } from "#core/client.ts";
 import { getExtensionPackage } from "#extensions/store.ts";

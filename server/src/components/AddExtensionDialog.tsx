@@ -207,9 +207,7 @@ export function AddExtensionDialog(props: Props) {
                       <Show
                         when={listing.updateAvailable}
                         fallback={
-                          <span class="py-1 text-ink-subtle text-ui-sm">
-                            Installed
-                          </span>
+                          <span class="py-1 text-ink-subtle text-ui-sm">Installed</span>
                         }
                       >
                         <button

@@ -1,12 +1,12 @@
 import { createMemo, Show } from "solid-js";
 import { api } from "#api/client.ts";
 import { useQuery } from "#composeables/query.ts";
-import { DocumentGroupedList } from "./DocumentGroupedList.tsx";
-import { Button } from "./Button.tsx";
-import { Icon } from "./Icon.tsx";
-import { IconButton } from "./IconButton.tsx";
 import { confirmDialog } from "#composeables/useDialogs.ts";
 import { useToast } from "#composeables/useToast.ts";
+import { Button } from "./Button.tsx";
+import { DocumentGroupedList } from "./DocumentGroupedList.tsx";
+import { Icon } from "./Icon.tsx";
+import { IconButton } from "./IconButton.tsx";
 
 interface Props {
   spaceId: string;
@@ -55,13 +55,16 @@ export function ArchivedDocuments(props: Props) {
 
   async function handleBatchRestore(ids: Set<string>, deselectAll: () => void) {
     const count = ids.size;
-    if (!(await confirmDialog(`Restore ${count} document${count !== 1 ? "s" : ""}?`))) return;
+    if (!(await confirmDialog(`Restore ${count} document${count !== 1 ? "s" : ""}?`)))
+      return;
     try {
       for (const id of ids) await api.document.restore(props.spaceId, id);
       deselectAll();
       refetch();
     } catch (err) {
-      useToast().error(err instanceof Error ? err.message : "Failed to restore documents");
+      useToast().error(
+        err instanceof Error ? err.message : "Failed to restore documents",
+      );
     }
   }
 

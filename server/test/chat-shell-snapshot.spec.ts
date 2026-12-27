@@ -1,9 +1,9 @@
-import type { Subprocess } from "bun";
 import { Database } from "bun:sqlite";
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { gunzipSync } from "node:zlib";
+import type { Subprocess } from "bun";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import {
   createApiRequest,
@@ -134,11 +134,13 @@ it("stores shell snapshots in blob storage, limited to home and cwd, and restore
   });
   expect(created.status).toBe(201);
   const spaceId = (await created.json()).space.id as string;
-  const opened = await (await acp("session/new", {
-    spaceId,
-    visibility: "space",
-    title: "Scout",
-  })).json();
+  const opened = await (
+    await acp("session/new", {
+      spaceId,
+      visibility: "space",
+      title: "Scout",
+    })
+  ).json();
   const sessionId = opened.result.sessionId as string;
 
   await post(spaceId, sessionId, "Create files");
@@ -146,7 +148,9 @@ it("stores shell snapshots in blob storage, limited to home and cwd, and restore
 
   const snapshotFile = blobPath(spaceId, sessionId);
   expect(existsSync(snapshotFile)).toBe(true);
-  const snapshot = JSON.parse(gunzipSync(readFileSync(snapshotFile)).toString("utf8")) as {
+  const snapshot = JSON.parse(
+    gunzipSync(readFileSync(snapshotFile)).toString("utf8"),
+  ) as {
     entries: Array<{ path: string }>;
   };
   const paths = snapshot.entries.map((entry) => entry.path);
@@ -155,7 +159,9 @@ it("stores shell snapshots in blob storage, limited to home and cwd, and restore
   expect(paths).not.toContain("/dev/null");
 
   const db = new Database(spaceDbPath(spaceId), { readonly: true });
-  const columns = db.query("PRAGMA table_info(chat_session)").all() as Array<{ name: string }>;
+  const columns = db.query("PRAGMA table_info(chat_session)").all() as Array<{
+    name: string;
+  }>;
   expect(columns.map((column) => column.name)).not.toContain("shell_snapshot");
   const migration = db.query("SELECT max(id) AS version FROM schema_migration").get() as {
     version: number;

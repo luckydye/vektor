@@ -1,7 +1,6 @@
 import { createRoot, createSignal } from "solid-js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-
 const rowsByParent: Record<string, Array<{ id: string; properties: object }>> = {
   db_1: [{ id: "row_a", properties: { title: "First row" } }],
   db_2: [{ id: "row_b", properties: { title: "Second row" } }],

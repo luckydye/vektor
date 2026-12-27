@@ -1,7 +1,7 @@
 import { For, Show } from "solid-js";
 import { renderDocumentReadShadowHtml } from "#editor/readView.ts";
 import { escapeHtml } from "#utils/html.ts";
-import { raw } from "../raw.ts";
+import { raw } from "#web/raw.ts";
 
 export interface SharePageProps {
   title: string;

@@ -1,14 +1,20 @@
 package de.vektor.app;
 
 import android.Manifest;
+import android.app.DownloadManager;
 import android.app.NativeActivity;
 import android.app.role.RoleManager;
+import android.content.ContentResolver;
+import android.content.ContentValues;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.graphics.PixelFormat;
 import android.net.Uri;
 import android.os.Bundle;
+import android.os.Environment;
+import android.provider.MediaStore;
 import android.security.NetworkSecurityPolicy;
+import android.util.Base64;
 import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.View;
@@ -17,16 +23,20 @@ import android.view.WindowManager;
 import android.webkit.CookieManager;
 import android.webkit.JavascriptInterface;
 import android.webkit.PermissionRequest;
+import android.webkit.URLUtil;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.widget.Toast;
 
 import org.json.JSONException;
 import org.json.JSONObject;
 
+import java.io.IOException;
+import java.io.OutputStream;
 import java.util.ArrayDeque;
 import java.util.HashSet;
 import java.util.Set;
@@ -223,6 +233,12 @@ public final class VektorActivity extends NativeActivity {
                 public void openHostPicker() {
                     openPicker(null);
                 }
+
+                /** Runs off the UI thread; a failure reaches the calling script. */
+                @JavascriptInterface
+                public void saveFile(String name, String base64) throws IOException {
+                    saveToDownloads(name, Base64.decode(base64, Base64.DEFAULT));
+                }
             }, "vektorAndroid");
             view.setWebViewClient(new WebViewClient() {
                 @Override
@@ -264,6 +280,8 @@ public final class VektorActivity extends NativeActivity {
                     runOnUiThread(() -> answerMicrophoneRequest(request));
                 }
             });
+            view.setDownloadListener((download, userAgent, disposition, mimeType, length) ->
+                    download(download, userAgent, disposition, mimeType));
             // The panel has the keyboard focus, so Back arrives here: it goes back in the page's
             // history, and from its first page to the home screen, like any root screen.
             view.setOnKeyListener((v, keyCode, event) -> {
@@ -664,6 +682,44 @@ public final class VektorActivity extends NativeActivity {
     private static void dispatchAssistant(JSONObject event) {
         VektorActivity activity = instance;
         if (activity != null) activity.runOnUiThread(() -> assistant(event.toString()));
+    }
+
+    /** Saves a file the page offers for download to the device's Downloads folder. */
+    private void download(String url, String userAgent, String disposition, String mimeType) {
+        // DownloadManager cannot read blob: and data: URLs; Vektor's own exports use `saveFile`.
+        if (!URLUtil.isNetworkUrl(url)) {
+            Toast.makeText(this, "The app cannot save this file yet.", Toast.LENGTH_LONG).show();
+            return;
+        }
+        // Images are served `inline`, and `guessFileName` only reads the name of an `attachment`.
+        String name = URLUtil.guessFileName(
+                url, disposition.replaceFirst("(?i)^\\s*inline", "attachment"), mimeType);
+        getSystemService(DownloadManager.class).enqueue(new DownloadManager.Request(Uri.parse(url))
+                .addRequestHeader("Cookie", CookieManager.getInstance().getCookie(url))
+                .addRequestHeader("User-Agent", userAgent)
+                .setMimeType(mimeType)
+                .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+                .setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, name));
+        Toast.makeText(this, "Downloading " + name, Toast.LENGTH_SHORT).show();
+    }
+
+    /** Saves a file the page made itself, e.g. a canvas or spreadsheet export. */
+    private void saveToDownloads(String name, byte[] data) throws IOException {
+        ContentResolver resolver = getContentResolver();
+        ContentValues values = new ContentValues();
+        values.put(MediaStore.Downloads.DISPLAY_NAME, name);
+        // Other apps see the file once it is complete.
+        values.put(MediaStore.Downloads.IS_PENDING, 1);
+        Uri file = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
+        if (file == null) throw new IOException("cannot create " + name + " in Downloads");
+        try (OutputStream out = resolver.openOutputStream(file)) {
+            out.write(data);
+        }
+        ContentValues complete = new ContentValues();
+        complete.put(MediaStore.Downloads.IS_PENDING, 0);
+        resolver.update(file, complete, null, null);
+        runOnUiThread(() ->
+                Toast.makeText(this, "Saved " + name + " to Downloads", Toast.LENGTH_SHORT).show());
     }
 
     /** Grants or denies a page's audio capture request, asking the user once if needed. */

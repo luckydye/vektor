@@ -1,6 +1,5 @@
 import { useNavigate, useSearchParams } from "@solidjs/router";
 import { createEffect, createMemo, createSignal, on, onCleanup, Show } from "solid-js";
-import { cn } from "#utils/cn.ts";
 import { api } from "#api/client.ts";
 import { useAvailableRunners } from "#composeables/useAvailableRunners.ts";
 import { useToast } from "#composeables/useToast.ts";
@@ -9,6 +8,7 @@ import {
   type WorkflowInputField,
 } from "#documents/workflowInputs.ts";
 import { realtimeTopics } from "#realtime/protocol.ts";
+import { cn } from "#utils/cn.ts";
 import { Button } from "./Button.tsx";
 import { Icon } from "./Icon.tsx";
 import { RunnerPicker } from "./RunnerPicker.tsx";
@@ -31,7 +31,7 @@ export function WorkflowRunButton(props: Props) {
   const [promptFields, setPromptFields] = createSignal<WorkflowInputField[] | null>(null);
   const [promptError, setPromptError] = createSignal<string | null>(null);
   const [node, setNode] = createSignal<string | null>(null);
-  const runnerNames = useAvailableRunners("jobs", () => true);
+  const runnerNames = useAvailableRunners(() => true);
 
   const isActiveRun = createMemo(
     () => latestRunStatus() === "running" || latestRunStatus() === "pending",

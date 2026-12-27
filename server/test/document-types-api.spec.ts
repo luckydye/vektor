@@ -177,7 +177,9 @@ describe("canvas", () => {
     const content = canvas(note("a", "new"), note("c", "added"));
     await json(send("PUT", documentPath(id), { content }));
     expect(await texts(id)).toEqual({ a: "new", c: "added" });
-    expect((await send("PUT", documentPath(id), { content: "not json" })).status).toBe(400);
+    expect((await send("PUT", documentPath(id), { content: "not json" })).status).toBe(
+      400,
+    );
     expect(await texts(id)).toEqual({ a: "new", c: "added" });
   });
 
@@ -223,7 +225,11 @@ describe("database and its records", () => {
     const { documents } = await json(
       apiRequest(`/api/v1/spaces/${spaceId}/documents?parentId=${databaseId}`),
     );
-    return documents as { id: string; type: string; properties: Record<string, string> }[];
+    return documents as {
+      id: string;
+      type: string;
+      properties: Record<string, string>;
+    }[];
   }
 
   it("keeps its columns and lists the records written to it", async () => {
@@ -377,7 +383,9 @@ describe("every type", () => {
     { type: "repository", content: "" },
   ];
 
-  it.each(types)("$type can be renamed, archived, restored and deleted", async (input) => {
+  it.each(
+    types,
+  )("$type can be renamed, archived, restored and deleted", async (input) => {
     const id = await create({ ...input, properties: { title: "Before" } });
     await json(send("PATCH", documentPath(id), { properties: { title: "After" } }));
     const { content } = await read(id);

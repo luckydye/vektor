@@ -92,20 +92,18 @@ try {
     "a failed write leaves no blob",
   );
 
-  const commit = JSON.parse(
-    await platform.gitCommit(
-      "space_smoke",
-      "doc_repo",
-      JSON.stringify({
-        branch: "main",
-        message: "First",
-        author: { name: "Smoke", email: "smoke@vektor" },
-      }),
-      [{ path: "index.html", content: Buffer.from("<h1>Hi</h1>") }],
-    ),
+  const commit = await platform.gitCommit(
+    "space_smoke",
+    "doc_repo",
+    {
+      branch: "main",
+      message: "First",
+      author: { name: "Smoke", email: "smoke@vektor" },
+    },
+    [{ path: "index.html", content: Buffer.from("<h1>Hi</h1>") }],
   );
-  const overview = JSON.parse(await platform.gitOverview("space_smoke", "doc_repo"));
-  assert(overview.head.oid === commit.commit, "a commit becomes the head of its branch");
+  const overview = await platform.gitOverview("space_smoke", "doc_repo");
+  assert(overview.head?.oid === commit.commit, "a commit becomes the head of its branch");
 
   console.log("native/core smoke: ok");
 } finally {

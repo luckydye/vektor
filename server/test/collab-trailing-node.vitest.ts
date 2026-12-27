@@ -7,7 +7,6 @@ import { Collaboration } from "#editor/extensions/Collaboration.ts";
 import { TrailingNodePlus } from "#editor/extensions/TrailingNodePlus.ts";
 import { contentExtensions } from "#editor/extensions.ts";
 
-
 let editor: Editor | null = null;
 
 function mountEditor(ydoc: Y.Doc): Editor {

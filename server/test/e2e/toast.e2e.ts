@@ -1,6 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
 
-
 test.use({ contextOptions: { reducedMotion: "no-preference" } });
 
 const SPACE = process.env.VEKTOR_E2E_SPACE ?? "visual";

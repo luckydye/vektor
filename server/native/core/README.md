@@ -13,7 +13,7 @@ bun run build        # -> ../../src/core/native/core-<platform>-<arch>.node
 bun run build:debug  # unoptimised
 ```
 
-`task setup` and `task compile` run this automatically. Like the other addons,
+`make setup` and `make compile` run this automatically. Like the other addons,
 the generated `.node`, `addon.ts` and `index.d.ts` are git-ignored.
 
 ## API

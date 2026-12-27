@@ -7,8 +7,8 @@ import {
   onMount,
   Show,
 } from "solid-js";
-import { cn } from "#utils/cn.ts";
 import type { Property, TriggerSpec } from "#documents/properties.ts";
+import { cn } from "#utils/cn.ts";
 import { CategoryBadge, type CategoryBadgeData } from "./CategoryBadge.tsx";
 import { Icon, type IconName } from "./Icon.tsx";
 import { IconButton } from "./IconButton.tsx";
@@ -213,7 +213,8 @@ export function PropertyChip(props: Props) {
 
   const chipClass = () => ({
     "text-interactive flex max-w-full items-center gap-4xs py-7xs pl-5xs pr-4xs rounded-md border transition-colors": true,
-    "bg-accent-soft hover:bg-accent-softer border-accent-line": props.variant === "special",
+    "bg-accent-soft hover:bg-accent-softer border-accent-line":
+      props.variant === "special",
     "bg-surface hover:bg-surface-hover border-line-strong": props.variant === "default",
     "h-7 border-transparent hover:bg-surface-hover": props.variant === "quiet",
     "min-w-0 flex-1": !!props.sheet,

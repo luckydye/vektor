@@ -8,13 +8,13 @@ export async function uploadFile(
     filename: string;
     bytes: Uint8Array<ArrayBuffer>;
     contentType?: string;
-    documentId?: string;
+    referenceId?: string;
   },
 ): Promise<{ key: string; url: string }> {
-  const { filename, documentId } = file;
+  const { filename, referenceId } = file;
   return (await apiRequest(
     config,
-    spacePath(config, "/uploads", { filename, documentId }),
+    spacePath(config, "/uploads", { filename, referenceId }),
     {
       method: "POST",
       body: file.bytes,

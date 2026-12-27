@@ -160,7 +160,7 @@ export class Dictation {
       return;
     }
 
-    if (this.#state !== "starting") {
+    if (this.state !== "starting") {
       // Cancelled while the browser was still asking for permission.
       this.#capture.cancel();
       this.#capture = null;
@@ -276,7 +276,9 @@ export class Dictation {
       if (text) this.#options.onTranscript(text);
       else this.#options.onEmpty?.();
     } catch (error) {
-      this.#options.onError(error instanceof Error ? error.message : "transcription failed");
+      this.#options.onError(
+        error instanceof Error ? error.message : "transcription failed",
+      );
     } finally {
       this.#reset();
     }

@@ -13,8 +13,8 @@ import { Portal } from "solid-js/web";
 import type { ExtensionInfo, WorkflowRunStatus } from "#api/ApiClient.ts";
 import { api } from "#api/client.ts";
 import { useCursorPagedList } from "#composeables/useCursorPagedList.ts";
-import { useSpace } from "#composeables/useSpace.ts";
 import { useSeriesPoints } from "#composeables/useSeries.ts";
+import { useSpace } from "#composeables/useSpace.ts";
 import { useLocale } from "#composeables/useTranslation.ts";
 import { useViewTransitionList } from "#composeables/useViewTransitionList.ts";
 import { propertyValueToText } from "#documents/properties.ts";
@@ -143,10 +143,10 @@ async function downloadFile(url: string, fileName: string, exportFileName = file
   if (!response.ok) throw new Error(`Download failed: ${response.status}`);
   const contentType = response.headers.get("content-type")?.toLowerCase() ?? "";
   if (fileName.toLowerCase().endsWith(".csv") || contentType.includes("text/csv")) {
-    downloadExcelRows(parseCsvRows(await response.text()), exportFileName);
+    await downloadExcelRows(parseCsvRows(await response.text()), exportFileName);
     return;
   }
-  downloadBlob(await response.blob(), fileName);
+  await downloadBlob(await response.blob(), fileName);
 }
 
 export function WorkflowView(props: Props) {

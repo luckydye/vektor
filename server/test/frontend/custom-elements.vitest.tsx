@@ -1,7 +1,6 @@
 import { render } from "solid-js/web";
 import { afterEach, describe, expect, it } from "vitest";
 
-
 class PropOnlyElement extends HTMLElement {
   received: string | null = null;
   set payload(value: string) {

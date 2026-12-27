@@ -9,7 +9,9 @@ export function AndroidAssistantLauncher() {
   onMount(() => {
     mirrorAssistantTarget();
     window.addEventListener("vektor-assistant-ready", mirrorAssistantTarget);
-    onCleanup(() => window.removeEventListener("vektor-assistant-ready", mirrorAssistantTarget));
+    onCleanup(() =>
+      window.removeEventListener("vektor-assistant-ready", mirrorAssistantTarget),
+    );
   });
 
   return null;

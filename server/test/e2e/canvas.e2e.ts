@@ -374,7 +374,9 @@ test("typed text is part of the undo history", async ({ page }) => {
   await page.keyboard.press("Escape");
   await expect(text).toHaveText("Seeded text!");
   await page.keyboard.press("ControlOrMeta+z");
-  await expect(text, "undo reaches text that is no longer open").toHaveText("Seeded text");
+  await expect(text, "undo reaches text that is no longer open").toHaveText(
+    "Seeded text",
+  );
   await page.keyboard.press("ControlOrMeta+Shift+z");
   await expect(text).toHaveText("Seeded text!");
 });

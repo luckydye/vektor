@@ -1,5 +1,4 @@
 import { createMemo, For, Index, mergeProps, Show } from "solid-js";
-import { cn } from "#utils/cn.ts";
 import type { AuditLog } from "#api/client.ts";
 import { useSpaceActivity } from "#composeables/useSpaceActivity.ts";
 import {
@@ -10,6 +9,7 @@ import {
   groupActivityEntries,
   isPermissionEvent,
 } from "#utils/auditActivity.ts";
+import { cn } from "#utils/cn.ts";
 import { normalizeTimestamp } from "#utils/datetime.ts";
 import { t } from "#utils/lang.ts";
 import "./AvatarElement.ts";
@@ -126,9 +126,7 @@ export function SpaceActivityFeed(props: Props) {
   return (
     <div class="flex flex-col gap-3">
       <div class="flex items-center justify-between">
-        <h2 class="text-ink-subtle text-ui-lg">
-          {t("Space Activity")}
-        </h2>
+        <h2 class="text-ink-subtle text-ui-lg">{t("Space Activity")}</h2>
         <Show when={props.viewAllHref}>
           {(href) => (
             <a
@@ -215,10 +213,7 @@ export function SpaceActivityFeed(props: Props) {
                             {getBatchSummary(batch, lang)}
                             <Show when={group.actor.via}>
                               {(via) => (
-                                <span>
-                                  {" "}
-                                  · {t("via {app}").replace("{app}", via())}
-                                </span>
+                                <span> · {t("via {app}").replace("{app}", via())}</span>
                               )}
                             </Show>
                           </div>

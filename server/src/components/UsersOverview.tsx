@@ -1,7 +1,7 @@
 import { For, Show } from "solid-js";
 import "./AvatarElement.ts";
-import { PagerCursor } from "./PagerCursor.tsx";
 import { useTranslation } from "#composeables/useTranslation.ts";
+import { PagerCursor } from "./PagerCursor.tsx";
 
 export interface OverviewUser {
   id: string;
@@ -91,9 +91,7 @@ export function UsersOverview(props: Props) {
                           prop:user={user}
                         />
                         <div class="min-w-0">
-                          <div class="truncate font-medium text-ink">
-                            {user.name}
-                          </div>
+                          <div class="truncate font-medium text-ink">{user.name}</div>
                           <div class="truncate text-ink-subtle text-ui-sm">
                             {user.email}
                           </div>

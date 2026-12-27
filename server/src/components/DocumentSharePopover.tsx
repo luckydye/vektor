@@ -479,9 +479,7 @@ export function DocumentSharePopover(props: Props) {
     );
   };
 
-  const RowDivider = () => (
-    <span aria-hidden="true" class="h-4 w-px flex-none bg-line" />
-  );
+  const RowDivider = () => <span aria-hidden="true" class="h-4 w-px flex-none bg-line" />;
 
   const GroupLabel = (labelProps: { label: string }) => (
     <div class="mt-4xs mb-6xs flex items-center gap-4xs">

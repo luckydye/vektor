@@ -52,7 +52,10 @@ export function ConnectCard(props: {
         </Show>
       </div>
       <Show when={props.error}>
-        <p role="alert" class="border-line border-t px-3 py-2 text-danger-text text-ui-sm">
+        <p
+          role="alert"
+          class="border-line border-t px-3 py-2 text-danger-text text-ui-sm"
+        >
           {props.error}
         </p>
       </Show>

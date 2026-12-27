@@ -3,9 +3,14 @@ import type { AIChatMessage } from "#api/client.ts";
 import { AIChatMessages } from "#components/AIChatMessages.tsx";
 import { renderWithLocale } from "./renderWithLocale.tsx";
 
-
 const messages: AIChatMessage[] = [
-  { role: "user", content: "Find me a workshop", timestamp: 1, seq: 1, authorId: "user_1" },
+  {
+    role: "user",
+    content: "Find me a workshop",
+    timestamp: 1,
+    seq: 1,
+    authorId: "user_1",
+  },
   { role: "assistant", content: "Here are three.", timestamp: 2, seq: 2 },
 ];
 

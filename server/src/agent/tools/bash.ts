@@ -159,7 +159,7 @@ async function upload(args: string[], ctx: CommandContext, config: ToolConfig) {
     filename: posix.basename(path),
     bytes: Buffer.from(await ctx.fs.readFileBuffer(path)),
     contentType,
-    documentId,
+    referenceId: documentId,
   });
   return printed(`${JSON.stringify(uploaded, null, 2)}\n`);
 }

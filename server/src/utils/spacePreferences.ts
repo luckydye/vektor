@@ -80,10 +80,7 @@ const PREFERENCE_RULES = new Map<string, PreferenceRule>([
         ? { value }
         : { error: `description must be at most ${MAX_DESCRIPTION_LENGTH} characters` },
   ],
-  [
-    spacePreferenceKeys.homeApp,
-    parsedBy(spacePreferenceKeys.homeApp, parseAppRouteId),
-  ],
+  [spacePreferenceKeys.homeApp, parsedBy(spacePreferenceKeys.homeApp, parseAppRouteId)],
   [
     spacePreferenceKeys.sidebar,
     parsedBy(spacePreferenceKeys.sidebar, parseSidebarLayout),

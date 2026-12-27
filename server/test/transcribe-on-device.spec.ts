@@ -10,7 +10,9 @@ const KEYS = [
   "VEKTOR_TRANSCRIBE_TSTT_LANGUAGE",
 ] as const;
 
-const saved = new Map<string, string | undefined>(KEYS.map((key) => [key, process.env[key]]));
+const saved = new Map<string, string | undefined>(
+  KEYS.map((key) => [key, process.env[key]]),
+);
 const dirs: string[] = [];
 
 function scratch(): string {

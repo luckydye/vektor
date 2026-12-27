@@ -177,9 +177,7 @@ function sendRemote(
   reportedAt: number,
 ): void {
   const endpoint =
-    env.ERROR_REPORT_URL === undefined
-      ? DEFAULT_ENDPOINT
-      : env.ERROR_REPORT_URL.trim();
+    env.ERROR_REPORT_URL === undefined ? DEFAULT_ENDPOINT : env.ERROR_REPORT_URL.trim();
   if (!endpoint) return;
 
   const url = new URL(endpoint);

@@ -30,6 +30,8 @@ interface Props {
   authorOf?: (authorId: string) => ChatAuthor | undefined;
   threadOf?: (seq: number) => { messageCount?: number } | undefined;
   onOpenThread?: (seq: number) => void;
+  existingThreadsOnly?: boolean;
+  onOpenAgentThread?: (threadId: string) => void;
   onOpenDocument?: (document: ChatDocumentRef) => void;
   typing?: string;
   roleProposals?: RoleProposals;
@@ -183,10 +185,12 @@ export function ChatConversation(props: Props) {
                   </div>
                 </div>
                 {/* biome-ignore lint/a11y/useSemanticElements: a drag handle, not a content separator */}
+                {/* biome-ignore lint/a11y/useFocusableInteractive: the handle only works by dragging */}
                 <div
                   role="separator"
                   aria-orientation="horizontal"
                   aria-label="Resize screen"
+                  aria-valuenow={Math.round(screenHeight())}
                   class="group flex h-3 cursor-row-resize touch-none items-center justify-center"
                   onPointerDown={resizeScreen}
                 >
@@ -226,6 +230,8 @@ export function ChatConversation(props: Props) {
         authorOf={props.authorOf}
         threadOf={props.threadOf}
         onOpenThread={props.onOpenThread}
+        existingThreadsOnly={props.existingThreadsOnly}
+        onOpenAgentThread={props.onOpenAgentThread}
         documentHref={documentHref}
         onOpenDocument={props.onOpenDocument}
         canRevert={props.readonlyReason ? undefined : chat().canRevert}
@@ -246,6 +252,7 @@ export function ChatConversation(props: Props) {
           status={composerStatus()}
           persistKey={chat().draftKey() ?? undefined}
           spaceId={chat().currentSpaceId() ?? undefined}
+          referenceId={chat().sessionId() ?? undefined}
           mode={props.bot ? "bot" : "channel"}
           dictation
           onSubmit={(payload) => void chat().sendMessage(payload)}

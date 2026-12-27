@@ -88,10 +88,10 @@ function ownSpace(space: WasmSpace) {
       space.tx(AsyncLocalStorage.bind(callback)),
     storeUpload: (
       name: string,
-      documentId: string | null | undefined,
+      referenceId: string | null | undefined,
       mimeType: string | null | undefined,
       source: BodySource,
-    ) => space.storeUpload(name, documentId ?? undefined, mimeType ?? undefined, source),
+    ) => space.storeUpload(name, referenceId ?? undefined, mimeType ?? undefined, source),
   };
 }
 

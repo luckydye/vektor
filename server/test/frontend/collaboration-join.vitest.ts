@@ -246,9 +246,7 @@ describe("collaboration session joins", () => {
         generation: "room-generation-1",
         persisted: "",
       });
-      socket?.receive(
-        wsEncodeYjsUpdate("doc-1", Y.encodeStateAsUpdate(new Y.Doc())),
-      );
+      socket?.receive(wsEncodeYjsUpdate("doc-1", Y.encodeStateAsUpdate(new Y.Doc())));
       await joined;
 
       const joinsBeforeReset = TestWebSocket.sentFrames(WsMsgType.YjsJoin).length;
@@ -269,9 +267,7 @@ describe("collaboration session joins", () => {
         generation: "room-generation-2",
         persisted: "",
       });
-      socket?.receive(
-        wsEncodeYjsUpdate("doc-1", Y.encodeStateAsUpdate(new Y.Doc())),
-      );
+      socket?.receive(wsEncodeYjsUpdate("doc-1", Y.encodeStateAsUpdate(new Y.Doc())));
     } finally {
       dispose();
     }
@@ -453,9 +449,7 @@ describe("rejoining a room the server rebuilt from storage", () => {
       generation,
       persisted: "",
     });
-    firstSocket?.receive(
-      wsEncodeYjsUpdate("doc-1", Y.encodeStateAsUpdate(live)),
-    );
+    firstSocket?.receive(wsEncodeYjsUpdate("doc-1", Y.encodeStateAsUpdate(live)));
 
     firstSocket?.disconnect();
     const offlineParagraph = new Y.XmlElement("paragraph");
@@ -489,9 +483,7 @@ describe("rejoining a room the server rebuilt from storage", () => {
     );
     expect(TestWebSocket.sentFrames(WsMsgType.YjsUpdate)).toHaveLength(0);
 
-    secondSocket?.receive(
-      wsEncodeYjsSyncRequest("doc-1", Y.encodeStateVector(live)),
-    );
+    secondSocket?.receive(wsEncodeYjsSyncRequest("doc-1", Y.encodeStateVector(live)));
     expect(TestWebSocket.sentFrames(WsMsgType.YjsUpdate)).toHaveLength(1);
   });
 });

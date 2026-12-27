@@ -18,6 +18,7 @@ import {
   chatRoleNeeded,
   requireChatSession,
 } from "#chat/access.ts";
+import { openThread } from "#chat/threads.ts";
 import {
   type ChatRound,
   cancelChatRound,
@@ -30,7 +31,6 @@ import type { ChatAccess, ChatAttachment, ChatVisibility } from "#core/types.ts"
 import { blobs } from "#files/blobs.ts";
 import { sendSyncEvent } from "#realtime/events.ts";
 import { realtimeTopics } from "#realtime/protocol.ts";
-import { agentRunners } from "#runners/runners.ts";
 import type { Services } from "#services/services.ts";
 import {
   ASSISTANT_VOICE_PREFERENCE,
@@ -142,6 +142,7 @@ function streamRound(
 
     const onEvent = (event: AgentEvent) => {
       if (event.type === "screen") return notify("vektor/screen", event);
+      if (event.type === "thread") return notify("vektor/thread", event);
       if (event.type === "approval_request" || event.type === "approval_decision") {
         return notify("vektor/approval", event);
       }
@@ -270,25 +271,6 @@ function oneOf<T extends string>(
   return value as T;
 }
 
-async function requireNodeAgent(
-  services: Pick<Services, "authDb" | "fetch" | "identity">,
-  spaceId: string,
-  userId: string,
-  node: string,
-  agent: string | null,
-): Promise<string> {
-  const runner = (await agentRunners(services, { spaceId, userId })).find(
-    (candidate) => candidate.name === node,
-  );
-  if (!runner)
-    throw badRequestResponse(`No node or runner "${node}" can run agents for you`);
-  if (!agent) throw badRequestResponse("params.nodeAgent is required with params.node");
-  if (!runner.description.agents.includes(agent)) {
-    throw badRequestResponse(`"${node}" has no "${agent}" agent`);
-  }
-  return agent;
-}
-
 async function newSession(
   services: Pick<Services, "authDb" | "fetch" | "identity">,
   credentials: Parameters<typeof authenticateChatCaller>[1],
@@ -305,24 +287,27 @@ async function newSession(
   const parentSessionId = optionalStringParam(params, "parentSessionId");
 
   if (parentSessionId) {
-    if (visibility !== "space") {
-      throw badRequestResponse('A thread needs params.visibility "space"');
-    }
     const rootSeq = params.threadRootSeq;
     if (typeof rootSeq !== "number" || !Number.isSafeInteger(rootSeq)) {
       throw badRequestResponse("params.threadRootSeq is required for a thread");
     }
     const parent = await invoke(spaceId, "chat.get", { sessionId: parentSessionId });
-    if (!parent || parent.visibility !== "space" || parent.parentSessionId) {
+    if (!parent || parent.parentSessionId) {
       throw badRequestResponse("A thread's parent must be a bot's channel");
     }
-    await verifyAccess(
-      services,
-      spaceId,
-      { type: ResourceType.SPACE, id: spaceId },
-      userId,
-      chatRoleNeeded(parent, "post"),
-    );
+    if (parent.visibility === "private") {
+      if (parent.createdBy !== userId) {
+        throw badRequestResponse("A thread's parent must be a bot's channel");
+      }
+    } else {
+      await verifyAccess(
+        services,
+        spaceId,
+        { type: ResourceType.SPACE, id: spaceId },
+        userId,
+        chatRoleNeeded(parent, "post"),
+      );
+    }
     const root = await invoke(spaceId, "chat.message", {
       sessionId: parent.id,
       seq: rootSeq,
@@ -330,56 +315,19 @@ async function newSession(
     if (!root?.visible) {
       throw badRequestResponse("params.threadRootSeq must be a message in the channel");
     }
-    const existing = (
-      await invoke(spaceId, "chat.threads", { parentSessionId: parent.id })
-    ).find((thread) => thread.threadRootSeq === rootSeq);
-    if (existing) return existing.id;
-    const thread = await invoke(
-      spaceId,
-      "chat.create",
-      {
-        session: {
-          title: mentionsToText(root.content).trim().slice(0, 60) || "Thread",
-          source,
-          visibility: "space",
-          access: parent.access,
-          rolePrompt: null,
-          avatar: null,
-          node: parent.node,
-          nodeAgent: parent.nodeAgent,
-          managedBy: null,
-          parentSessionId: parent.id,
-          threadRootSeq: rootSeq,
-        },
-      },
-      { userId },
-    );
-    sendSyncEvent(spaceId, {
-      topic: realtimeTopics.chat,
-      data: { sessionId: thread.id, parentSessionId: parent.id, state: "created" },
+    const thread = await openThread({
+      channel: parent,
+      rootSeq,
+      title: mentionsToText(root.content).trim().slice(0, 60) || "Thread",
+      source,
+      userId,
     });
     return thread.id;
   }
 
   const title = requireStringParam(params, "title").trim();
   if (!title) throw badRequestResponse("params.title is required");
-  const node = optionalStringParam(params, "node");
-  const nodeAgent = node
-    ? await requireNodeAgent(
-        services,
-        spaceId,
-        userId,
-        node,
-        optionalStringParam(params, "nodeAgent"),
-      )
-    : null;
-
   if (visibility === "private") {
-    for (const name of ["rolePrompt", "avatar", "access"]) {
-      if (params[name] !== undefined) {
-        throw badRequestResponse(`params.${name} is only for a bot's channel`);
-      }
-    }
     const session = await invoke(
       spaceId,
       "chat.create",
@@ -389,10 +337,8 @@ async function newSession(
           source,
           visibility,
           access: "editor",
-          rolePrompt: null,
-          avatar: null,
-          node,
-          nodeAgent,
+          rolePrompt: optionalStringParam(params, "rolePrompt")?.trim() || null,
+          avatar: optionalStringParam(params, "avatar")?.trim() || null,
           managedBy: null,
           parentSessionId: null,
           threadRootSeq: null,
@@ -410,9 +356,7 @@ async function newSession(
     userId,
     Permission.EDITOR,
   );
-  const access: ChatAccess = node
-    ? "editor"
-    : oneOf<ChatAccess>(params, "access", ["viewer", "editor"], "editor");
+  const access = oneOf<ChatAccess>(params, "access", ["viewer", "editor"], "editor");
   const channel = await invoke(
     spaceId,
     "chat.create",
@@ -424,8 +368,6 @@ async function newSession(
         access,
         rolePrompt: optionalStringParam(params, "rolePrompt")?.trim() || null,
         avatar: optionalStringParam(params, "avatar")?.trim() || null,
-        node,
-        nodeAgent,
         managedBy: null,
         parentSessionId: null,
         threadRootSeq: null,
@@ -525,9 +467,6 @@ export const POST: ApiRouteHandler = (context) =>
           );
           if (preferred)
             voiceRequest = { language: parsedVoice.language, voice: preferred };
-        }
-        if (session.node && imageAttachments.length) {
-          return badRequestResponse("Chats on a node take no image attachments");
         }
         if (
           await invoke(spaceId, "chat.isArchived", {

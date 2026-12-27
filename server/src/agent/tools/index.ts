@@ -18,7 +18,6 @@ import { integrationApiRequest } from "./integrationApiRequest.ts";
 import { listAgentTriggers } from "./listAgentTriggers.ts";
 import { listBots } from "./listBots.ts";
 import { listExtensions } from "./listExtensions.ts";
-import { listNodes } from "./listNodes.ts";
 import { listSeries } from "./listSeries.ts";
 import { listWorkflowSchedules } from "./listWorkflowSchedules.ts";
 import { proposeRoleUpdate } from "./proposeRoleUpdate.ts";
@@ -75,7 +74,6 @@ const vektorTools: VektorTool[] = [
   directMessage,
   listBots,
   sendBotMessage,
-  listNodes,
   spawnBot,
   archiveBot,
   restoreBot,

@@ -75,7 +75,6 @@ async function setRole(action: "grant" | "revoke", options: RoleGrant): Promise<
 const grant = (options: RoleGrant) => setRole("grant", options);
 const revoke = (options: RoleGrant) => setRole("revoke", options);
 
-
 function requestApprovalPage(user: User): Promise<Response> {
   return fetch(
     `${BASE_URL}/api/v1/auth/cli?redirect_uri=${encodeURIComponent(REDIRECT_URI)}&state=${STATE}`,

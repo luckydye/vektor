@@ -2545,7 +2545,7 @@ export function createCanvasController(
 
   async function exportRegion(options: CanvasExportOptions) {
     const blob = await captureRegion(options);
-    platform.downloadBlob(blob, `${options.name}.${options.format}`);
+    await platform.downloadBlob(blob, `${options.name}.${options.format}`);
   }
 
   const selectedSections = () =>

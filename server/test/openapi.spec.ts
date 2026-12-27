@@ -1,12 +1,12 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { gitRoutes } from "#api/gitRoutes.ts";
 import { apiRoutes as sharedRoutes } from "#api/routes.ts";
+import { loadRouteDocs } from "../scripts/lib/openapi/discover.ts";
 import {
   buildOpenApiDocument,
   servesMethod,
   toOpenApiPath,
 } from "../scripts/lib/openapi/document.ts";
-import { loadRouteDocs } from "../scripts/lib/openapi/discover.ts";
 import {
   createApiRequest,
   startTestServer,
@@ -19,7 +19,15 @@ const PORT = 7571;
 const BASE_URL = testBaseUrl(PORT);
 const apiRequest = createApiRequest(BASE_URL);
 
-const HTTP_METHODS = ["GET", "PUT", "POST", "DELETE", "OPTIONS", "HEAD", "PATCH"] as const;
+const HTTP_METHODS = [
+  "GET",
+  "PUT",
+  "POST",
+  "DELETE",
+  "OPTIONS",
+  "HEAD",
+  "PATCH",
+] as const;
 
 const apiRoutes = [...sharedRoutes, ...gitRoutes];
 
@@ -74,7 +82,9 @@ describe("OpenAPI document", () => {
     for (const path of Object.keys(document.paths)) {
       expect(path).not.toMatch(/[[\]]/);
     }
-    expect(document.paths["/api/v1/spaces/{spaceId}/documents/{documentId}"]).toBeTruthy();
+    expect(
+      document.paths["/api/v1/spaces/{spaceId}/documents/{documentId}"],
+    ).toBeTruthy();
   });
 
   it("gives every operation a unique id, a summary and a tag", () => {
@@ -97,7 +107,10 @@ describe("OpenAPI document", () => {
     const components = document.components as Record<string, Record<string, unknown>>;
     const refs = new Set<string>();
     const walk = (value: unknown): void => {
-      if (Array.isArray(value)) return value.forEach(walk);
+      if (Array.isArray(value)) {
+        value.forEach(walk);
+        return;
+      }
       if (!value || typeof value !== "object") return;
       for (const [key, child] of Object.entries(value)) {
         if (key === "$ref" && typeof child === "string") refs.add(child);

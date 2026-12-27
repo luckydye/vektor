@@ -1,8 +1,8 @@
 import { createMemo, createSignal } from "solid-js";
+import { confirmDialog } from "./useDialogs.ts";
 import { usePropertyMutations } from "./useProperties.ts";
 import { useSpace } from "./useSpace.ts";
 import { useUploads } from "./useUploads.ts";
-import { confirmDialog } from "./useDialogs.ts";
 
 const HEADER_IMAGE_PROPERTY = "headerImage";
 
@@ -39,7 +39,7 @@ export function useHeaderImage() {
       setUploadingDocumentId(documentId);
       const result = await uploadFile(file, {
         spaceId,
-        documentId,
+        referenceId: documentId,
       });
       const url = typeof result?.url === "string" ? result.url : "";
       if (!url) throw new Error("Upload did not return a URL");

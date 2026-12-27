@@ -17,7 +17,7 @@ function propsOf(element: HTMLElement): unknown {
 }
 
 class VektorBlockElement extends HTMLElement {
-  private instance: BlockInstance;
+  private instance: BlockInstance = undefined;
   private unsubscribe: (() => void) | null = null;
 
   connectedCallback() {

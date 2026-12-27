@@ -4,7 +4,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { DeleteSpaceDialog } from "#components/DeleteSpaceDialog.tsx";
 import { renderWithLocale } from "./renderWithLocale.tsx";
 
-
 const disposers: Array<() => void> = [];
 
 afterEach(() => {

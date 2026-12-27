@@ -2,7 +2,7 @@
 
 The plan for running Vektor as a Cloudflare Worker with one Durable Object per space, with sign-in through Cloudflare Access. The self-hosted `vektor` binary stays a first-class target. Cloudflare instances start empty; existing instances are not migrated.
 
-API, pages, sign-in, share links, public spaces, live editing, image resizing, PDF text and the built-in agent work on `workerd`, with the core as WebAssembly in the space's object, D1 and R2. `task dev:worker` starts it. It has not been deployed yet.
+API, pages, sign-in, share links, public spaces, live editing, image resizing, PDF text and the built-in agent work on `workerd`, with the core as WebAssembly in the space's object, D1 and R2. `make dev-worker` starts it. It has not been deployed yet.
 
 ## Shape
 
@@ -57,7 +57,7 @@ A request goes from the Worker straight to its space's object. No shared object 
 
 ### 2. Entry points
 
-`server/src/services/cloudflare/worker.ts` answers the API and pages, and a cron trigger purges expired spaces. The Worker expects its tables in D1 to be there: `task deploy:worker` applies `services/cloudflare/migrations` before it deploys, and `task dev:worker` does so locally. A change to `prepareAuthDb` needs a new file there, which has to work with the version still running. Still to do:
+`server/src/services/cloudflare/worker.ts` answers the API and pages, and a cron trigger purges expired spaces. The Worker expects its tables in D1 to be there: `make deploy-worker` applies `services/cloudflare/migrations` before it deploys, and `make dev-worker` does so locally. A change to `prepareAuthDb` needs a new file there, which has to work with the version still running. Still to do:
 
 - `/metrics` and process signals have no counterpart. Logs go to the console.
 
@@ -72,7 +72,7 @@ These throw or answer with nothing in `services/cloudflare/index.ts` until they 
 | `transcriber` | an outside service, or unavailable |
 | `jobs` | see below |
 
-Images are resized by the `IMAGES` binding, which is billed per distinct transformation; results are kept in R2 under `transforms/`. A lifecycle rule deletes them 90 days after they were written, and the next request creates them again; `task r2:expire-transforms` sets it, once per bucket. The binding takes images up to 20 MB. PDFs are read by the crate behind the native addon, built for wasm (`native/pdf-wasm`). Each call starts with fresh wasm memory, but a large PDF still has to fit into the object's 128 MB.
+Images are resized by the `IMAGES` binding, which is billed per distinct transformation; results are kept in R2 under `transforms/`. A lifecycle rule deletes them 90 days after they were written, and the next request creates them again; `make r2-expire-transforms` sets it, once per bucket. The binding takes images up to 20 MB. PDFs are read by the crate behind the native addon, built for wasm (`native/pdf-wasm`). Each call starts with fresh wasm memory, but a large PDF still has to fit into the object's 128 MB.
 
 ### 4. Cloudflare Access
 

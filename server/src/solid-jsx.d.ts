@@ -31,6 +31,9 @@ declare module "solid-js" {
       "prop:value"?: string;
       "attr:value"?: string | undefined;
       "attr:alpha"?: string | undefined;
+      "attr:palette"?: string | undefined;
+      "attr:app"?: string | undefined;
+      "prop:inert"?: boolean;
       "attr:user-id"?: string | undefined;
       "attr:kind"?: string | undefined;
       kind?: string;

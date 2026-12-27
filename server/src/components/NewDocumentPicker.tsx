@@ -6,8 +6,8 @@ import { useToast } from "#composeables/useToast.ts";
 import { useTranslation } from "#composeables/useTranslation.ts";
 import type { DocumentTemplate } from "#documents/templates.ts";
 import { insertTemplateContent } from "#editor/templates.ts";
-import { Icon } from "./Icon.tsx";
 import { availableDocumentTypes, type DocumentType } from "./documentTypes.ts";
+import { Icon } from "./Icon.tsx";
 
 interface Props {
   onDismiss?: () => void;
@@ -69,7 +69,7 @@ export function NewDocumentPicker(props: Props) {
   });
 
   return (
-    <div
+    <section
       hidden={!visible()}
       class="flex min-h-full justify-center px-6 py-10 max-md:px-4 max-md:py-6"
       aria-label={t("Select document type")}
@@ -145,6 +145,6 @@ export function NewDocumentPicker(props: Props) {
           </div>
         </Show>
       </div>
-    </div>
+    </section>
   );
 }

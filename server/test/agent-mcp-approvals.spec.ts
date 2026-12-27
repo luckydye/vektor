@@ -33,7 +33,10 @@ const mcp = Bun.serve({
     const { id, method, params } = (await request.json()) as McpCall & { id: string };
     mcpCalls.push({ method, params });
     const results: Record<string, object> = {
-      "server/discover": { supportedVersions: ["2026-07-28"], capabilities: { tools: {} } },
+      "server/discover": {
+        supportedVersions: ["2026-07-28"],
+        capabilities: { tools: {} },
+      },
       "tools/list": {
         tools: [
           {
@@ -121,7 +124,10 @@ async function spaceWithTracker() {
   const spaceId = (await created.json()).space.id as string;
   const space = `/api/v1/spaces/${spaceId}`;
 
-  const secret = await post(`${space}/secrets`, { name: "TRACKER_TOKEN", value: "s3cret" });
+  const secret = await post(`${space}/secrets`, {
+    name: "TRACKER_TOKEN",
+    value: "s3cret",
+  });
   expect(secret.ok, await secret.text()).toBe(true);
 
   const manifest = {
@@ -150,7 +156,11 @@ async function spaceWithTracker() {
   });
   expect(installed.ok, await installed.text()).toBe(true);
 
-  const session = await acp("session/new", { spaceId, visibility: "space", title: "Desk" });
+  const session = await acp("session/new", {
+    spaceId,
+    visibility: "space",
+    title: "Desk",
+  });
   return { spaceId, sessionId: (await session.json()).result.sessionId as string };
 }
 

@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
+import { createJobToken } from "#acl/jobToken.ts";
 import {
   ADDRESS_WINDOW_FACTOR,
   AUTHENTICATED_WINDOW_FACTOR,
@@ -10,7 +11,6 @@ import {
   rateLimitKey,
   ruleForRoute,
 } from "#api/rateLimit.ts";
-import { createJobToken } from "#acl/jobToken.ts";
 
 function fixedClock(start = 1_000_000) {
   let now = start;

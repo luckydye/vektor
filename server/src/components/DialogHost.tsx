@@ -31,6 +31,7 @@ export function DialogHost() {
 
   return (
     <Dialog
+      centered
       show={!!request()}
       title={shown()?.title}
       bodyClass={`overflow-y-auto px-5 pb-5 ${shown()?.title ? "pt-1" : "pt-5"}`}

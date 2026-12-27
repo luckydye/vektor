@@ -35,9 +35,7 @@ export function HeaderImage(props: Props) {
 
   return (
     <Show when={src() || showSkeleton()}>
-      <div
-        class={`${isPortrait() ? "" : "page-spacing"} ${props.class ?? ""}`}
-      >
+      <div class={`${isPortrait() ? "" : "page-spacing"} ${props.class ?? ""}`}>
         <Show when={showSkeleton() && !src()}>
           <div
             class={

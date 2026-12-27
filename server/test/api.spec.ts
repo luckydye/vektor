@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { LOCAL_USER_ID } from "#config";
 import { createJobToken } from "#acl/jobToken.ts";
+import { LOCAL_USER_ID } from "#config";
 import { createZipBuffer } from "#utils/zip.ts";
 import {
   createApiRequest,
@@ -274,7 +274,12 @@ describe("API Tests - Extensions", () => {
       {
         name: "manifest.json",
         data: Buffer.from(
-          JSON.stringify({ id: "wasm-test", name: "Wasm Test", version: "1.0.0", entries: {} }),
+          JSON.stringify({
+            id: "wasm-test",
+            name: "Wasm Test",
+            version: "1.0.0",
+            entries: {},
+          }),
         ),
       },
       { name: "pipeline.wasm", data: Buffer.from([0, 0x61, 0x73, 0x6d, 1, 0, 0, 0]) },
@@ -629,7 +634,10 @@ describe("API Tests - Documents", () => {
   });
 
   it("sorts document children by a property across pages", async () => {
-    const createDocument = async (properties: Record<string, string>, parentId?: string) => {
+    const createDocument = async (
+      properties: Record<string, string>,
+      parentId?: string,
+    ) => {
       const response = await apiRequest(`/api/v1/spaces/${testSpaceId}/documents`, {
         method: "POST",
         body: JSON.stringify({ content: "<p></p>", properties, parentId }),
@@ -905,10 +913,9 @@ describe("API Tests - Documents", () => {
       return (await response.json()).document.id;
     };
     const archive = async (id: string) => {
-      const response = await apiRequest(
-        `/api/v1/spaces/${testSpaceId}/documents/${id}`,
-        { method: "DELETE" },
-      );
+      const response = await apiRequest(`/api/v1/spaces/${testSpaceId}/documents/${id}`, {
+        method: "DELETE",
+      });
       expect(response.status).toBe(200);
     };
 

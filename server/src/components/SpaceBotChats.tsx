@@ -78,7 +78,7 @@ export function SpaceBotChats(props: { spaceSlug?: string }) {
                       <Show when={unread() > 0}>
                         <span
                           class="shrink-0 rounded-pill bg-accent px-1.5 py-px font-medium text-ink-on-accent text-ui-xs"
-                          aria-label={t("New messages")}
+                          title={t("New messages")}
                         >
                           {unreadLabel(unread())}
                         </span>

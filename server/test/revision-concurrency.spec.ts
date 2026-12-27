@@ -173,5 +173,3 @@ describe("concurrent saves of one document", () => {
     expect((await documentMeta(id)).publishedRev).toBe(publishedRev);
   });
 });
-
-

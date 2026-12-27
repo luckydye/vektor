@@ -180,10 +180,7 @@ export function SpaceAIUsage() {
           >
             <div class="flex flex-wrap items-center justify-between gap-4">
               <div class="min-w-0 flex-1">
-                <label
-                  for="ai-weekly-limit"
-                  class="block font-medium text-ink text-ui"
-                >
+                <label for="ai-weekly-limit" class="block font-medium text-ink text-ui">
                   Weekly token limit
                 </label>
                 <p class="mt-0.5 text-ink-subtle text-ui-sm">

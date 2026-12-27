@@ -1,5 +1,4 @@
 import { For, Show } from "solid-js";
-import { cn } from "#utils/cn.ts";
 import {
   type QuickSearchResult,
   quickSearchResultDescription,
@@ -8,6 +7,7 @@ import {
   quickSearchSectionLabel,
 } from "#composeables/useQuickSearch.ts";
 import { useLocale, useTranslation } from "#composeables/useTranslation.ts";
+import { cn } from "#utils/cn.ts";
 import { Icon } from "./Icon.tsx";
 
 interface Props {

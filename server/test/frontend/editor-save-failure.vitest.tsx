@@ -2,7 +2,6 @@ import { createRoot } from "solid-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useToast } from "#composeables/useToast.ts";
 
-
 vi.mock("#composeables/useSpace.ts", () => ({
   useSpace: () => ({
     currentSpaceId: () => "space_1",

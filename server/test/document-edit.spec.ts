@@ -6,11 +6,6 @@ import {
   parseJsonPath,
 } from "#documents/edit.ts";
 import {
-  decodeObjectPayload,
-  type ObjectRecord,
-  recordPayload,
-} from "../../packages/canvas/src/document/format/records.ts";
-import {
   decodeCanvasOps,
   WsMsgType,
   wsDecode,
@@ -20,6 +15,11 @@ import {
   wsEncodeDocumentFrame,
   wsEncodeYjsUpdate,
 } from "#realtime/protocol.ts";
+import {
+  decodeObjectPayload,
+  type ObjectRecord,
+  recordPayload,
+} from "../../packages/canvas/src/document/format/records.ts";
 import {
   createApiRequest,
   startTestServer,
@@ -418,7 +418,8 @@ describe("Document edit operations", () => {
         for (const record of ops.records) {
           records.push(decodeObjectPayload(recordPayload(record)));
         }
-      } else if (frame.type === WsMsgType.PresenceUpdate) presenceFrames.push(frame.payload);
+      } else if (frame.type === WsMsgType.PresenceUpdate)
+        presenceFrames.push(frame.payload);
     });
     await new Promise<void>((resolve, reject) => {
       ws.addEventListener("open", () => resolve());
@@ -469,7 +470,8 @@ describe("Document edit operations", () => {
       "shape-story",
     ]);
     expect(
-      persisted.shapes.find((shape: { id: string }) => shape.id === "shape-story").data.text,
+      persisted.shapes.find((shape: { id: string }) => shape.id === "shape-story").data
+        .text,
     ).toBe("a short story");
 
     while (presenceFrames.length < 1)

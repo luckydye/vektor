@@ -1,48 +1,63 @@
-import type { AgentResult } from "@vektorapp/agent";
 import { acpUpdateReader } from "@vektorapp/agent/acp";
 import type { AgentEvent } from "#agent/agent.ts";
+import type { RunnerAgent } from "#agent/tools/runRunnerAgent.ts";
+import { agentTranscript, openThread } from "#chat/threads.ts";
+import type { StoredChatSession } from "#core/types.ts";
 import type { Services } from "#services/services.ts";
-import { cancelChat, promptChat } from "./agents.ts";
+import { withChatAgent } from "./agents.ts";
 
-export async function runChatOnRunner(
-  services: Pick<Services, "authDb" | "fetch" | "identity" | "jobs">,
+/** Lets a chat's bot hand tasks to an agent on a runner, whose work shows in a thread. */
+export function chatRunnerAgent(
+  services: Pick<Services, "fetch" | "jobs">,
   options: {
     spaceId: string;
     userId: string;
-    environmentId?: string;
-    chatId: string;
-    runner: string;
-    agent: string;
+    privateTo: string | null;
+    session: StoredChatSession;
+    channel: StoredChatSession;
+    /** The message being answered, in `session`; the thread belongs to it. */
+    rootSeq: number;
     jobToken: string;
-    text: string;
-    preamble: string;
     signal: AbortSignal;
     onEvent: (event: AgentEvent) => void;
   },
-): Promise<AgentResult> {
-  const { runner, signal, onEvent } = options;
-  const readUpdate = acpUpdateReader();
-  let content = "";
-  const { result } = await promptChat(services, {
-    ...options,
-    onUpdate(update) {
-      const event = readUpdate(update);
-      if (!event) return;
-      if (event.type === "text") content += event.text;
-      onEvent(event);
-    },
-    onScreen: (sessionId) =>
-      onEvent({ type: "screen", sessionId, runner, task: options.text }),
-  });
+): RunnerAgent {
+  const { session, channel, rootSeq, userId, onEvent } = options;
+  const request = {
+    spaceId: options.spaceId,
+    chatId: session.id,
+    userId,
+    privateTo: options.privateTo,
+    environmentId: channel.managedBy ? undefined : channel.id,
+    jobToken: options.jobToken,
+    signal: options.signal,
+  };
+  return (task) =>
+    withChatAgent(services, request, async ({ runner, agent, prompt }) => {
+      const title = `${agent} on ${runner}`;
+      const { source } = session;
+      const thread = await openThread({ channel, rootSeq, title, source, userId });
+      const transcript = agentTranscript(thread, agent, task);
+      onEvent({ type: "thread", sessionId: thread.id, title });
 
-  const cancel = () => cancelChat(options);
-  signal.addEventListener("abort", cancel, { once: true });
-  try {
-    const { stopReason, error } = await result;
-    if (stopReason === "cancelled") throw new DOMException("Cancelled", "AbortError");
-    if (stopReason === "error") throw new Error(error ?? "The remote agent failed.");
-    return { content, stopReason, messages: [{ role: "assistant", content }] };
-  } finally {
-    signal.removeEventListener("abort", cancel);
-  }
+      const readUpdate = acpUpdateReader();
+      let answer = "";
+      const result = await prompt(task, {
+        onUpdate(update) {
+          const event = readUpdate(update);
+          if (!event) return;
+          if (event.type === "text") answer += event.text;
+          transcript.add(event);
+        },
+        onScreen: (sessionId) => onEvent({ type: "screen", sessionId, runner, task }),
+      });
+      await transcript.finish(result);
+      if (result.stopReason === "cancelled") {
+        throw new DOMException("Cancelled", "AbortError");
+      }
+      if (result.stopReason === "error") {
+        throw new Error(result.error ?? "The runner agent failed.");
+      }
+      return answer || "(no output)";
+    });
 }

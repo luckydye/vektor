@@ -20,6 +20,7 @@ import { javascript, javascriptFunctions } from "#agent/tools/javascript.ts";
 import { readScreen, type ScreenContext } from "#agent/tools/readScreen.ts";
 import { recipes } from "#agent/tools/recipes.ts";
 import { type AskApproval, requestApproval } from "#agent/tools/requestApproval.ts";
+import { type RunnerAgent, runRunnerAgent } from "#agent/tools/runRunnerAgent.ts";
 import { webSearch } from "#agent/tools/webSearch.ts";
 import type { ImageProvider } from "#integrations/aiConfig.ts";
 import type { SafeFetch } from "#utils/ssrf.ts";
@@ -44,8 +45,10 @@ export async function prepareVektorTurn(options: {
   screen?: ScreenContext;
   voiceTurn?: boolean;
   voiceContext?: string;
+  runnerAgent?: RunnerAgent;
 }) {
-  const { config, imageProvider, mcpTools, connectOffers, askApproval } = options;
+  const { config, imageProvider, mcpTools, connectOffers, askApproval, runnerAgent } =
+    options;
   const { allowedTools } = config;
   const documentId = options.skipDocumentContext ? undefined : config.documentId;
 
@@ -63,6 +66,7 @@ export async function prepareVektorTurn(options: {
     ].filter((tool) => !allowedTools || allowedTools.includes(tool.name)),
     ...(askApproval && !allowedTools ? [requestApproval(askApproval)] : []),
     ...(connectOffers.length && !allowedTools ? [connectIntegration(connectOffers)] : []),
+    ...(runnerAgent ? [runRunnerAgent(runnerAgent)] : []),
     ...(options.voiceTurn ? [endVoiceSession] : []),
     ...(options.screen ? [readScreen(options.screen, config)] : []),
     ...agentTools(config),

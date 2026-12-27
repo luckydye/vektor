@@ -24,12 +24,13 @@ export async function resolveUserAIProvider(
     );
   }
   const providerConfig = resolved.config;
+  const { ai } = resolved.config;
 
   return {
     provider: "integration",
     integration: selected.provider,
-    format: providerConfig.ai.format,
-    url: buildIntegrationApiUrl(providerConfig, providerConfig.ai.path).href,
+    format: ai.format,
+    url: buildIntegrationApiUrl(providerConfig, ai.path).href,
     accessToken: async () => {
       const credential = await invoke(spaceId, "oauth.credential", {
         userId,

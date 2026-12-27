@@ -57,9 +57,9 @@ describe("parseSearchQuery", () => {
     expect(parsed.filters).toEqual([]);
     expect(parsed.unsupported).toEqual(["-status:open", "size:>3", "status:a,b"]);
     expect(parsed.text).toBe("notes");
-    expect(new Set(parsed.segments.filter((s) => s.kind !== "text").map((s) => s.kind))).toEqual(
-      new Set(["unsupported"]),
-    );
+    expect(
+      new Set(parsed.segments.filter((s) => s.kind !== "text").map((s) => s.kind)),
+    ).toEqual(new Set(["unsupported"]));
   });
 
   it("covers the whole input with segments, in order", () => {

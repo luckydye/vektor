@@ -9,7 +9,6 @@ import { applyDocToFragment } from "#documents/schema/yEncode.ts";
 import { docFromContent, toCleanHtml } from "#documents/serialization.ts";
 import { contentExtensions } from "#editor/extensions.ts";
 
-
 const extensions = contentExtensions({ spaceId: "space_a", documentId: "doc_a" });
 const schema = getSchema(extensions);
 

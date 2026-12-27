@@ -1,7 +1,7 @@
 import { For } from "solid-js";
 import docStyles from "#editor/css/document.css?inline";
 import docsProseStyles from "#styles/docs.css?inline";
-import { raw } from "../raw.ts";
+import { raw } from "#web/raw.ts";
 import { DocsLayout } from "./DocsLayout.tsx";
 
 export interface DocsIndexPageProps {

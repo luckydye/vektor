@@ -148,8 +148,7 @@ export function isDocumentCommentsRealtimeTopic(
   topic: string,
 ): topic is `document-comments:${string}` {
   return (
-    topic.startsWith("document-comments:") &&
-    topic.length > "document-comments:".length
+    topic.startsWith("document-comments:") && topic.length > "document-comments:".length
   );
 }
 

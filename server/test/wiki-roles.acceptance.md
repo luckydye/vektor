@@ -7,7 +7,7 @@ Stand: 14. August 2026
 ## Ausführung
 
 ```sh
-task test:wiki-roles
+make test-wiki-roles
 ```
 
 Die Suite ist unabhängig von den übrigen Tests. Sie startet einen eigenen

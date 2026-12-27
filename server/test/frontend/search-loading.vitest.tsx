@@ -3,7 +3,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { QueryClient, setFallbackQueryClient } from "#composeables/query.ts";
 import { renderWithLocale } from "./renderWithLocale.tsx";
 
-
 const navigate = vi.fn();
 const [locationSearch, setLocationSearch] = createSignal("");
 

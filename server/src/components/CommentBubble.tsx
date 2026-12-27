@@ -16,9 +16,9 @@ import {
   resolveReferenceSelector,
   useComments,
 } from "#composeables/useComments.ts";
+import { useTranslation } from "#composeables/useTranslation.ts";
 import { CommentThread, type Comment as CommentThreadType } from "./CommentThread.tsx";
 import { Icon } from "./Icon.tsx";
-import { useTranslation } from "#composeables/useTranslation.ts";
 
 export interface CommentBubbleHandle {
   commentsForOverlays: () => Array<{

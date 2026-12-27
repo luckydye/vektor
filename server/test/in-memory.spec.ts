@@ -13,7 +13,6 @@ const api = createApiRequest(BASE_URL);
 
 let serverProcess: TestServerProcess;
 
-
 beforeAll(async () => {
   serverProcess = startTestServer(PORT, {
     VEKTOR_NO_AUTH: "1",
@@ -28,7 +27,6 @@ afterAll(() => {
   serverProcess?.kill();
 });
 
-
 async function apiJson<T = unknown>(path: string, options: RequestInit = {}): Promise<T> {
   const res = await api(path, options);
   if (!res.ok) {
@@ -38,10 +36,8 @@ async function apiJson<T = unknown>(path: string, options: RequestInit = {}): Pr
   return res.json() as Promise<T>;
 }
 
-
 let spaceId: string;
 const docIds: string[] = [];
-
 
 describe("in-memory server — spaces", () => {
   it("starts with an empty space list", async () => {
@@ -122,7 +118,6 @@ describe("in-memory server — spaces", () => {
     expect(res.status).toBe(404);
   });
 });
-
 
 describe("in-memory server — documents", () => {
   it("starts with an empty document list", async () => {

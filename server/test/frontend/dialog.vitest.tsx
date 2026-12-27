@@ -30,7 +30,6 @@ function mount(Component: unknown, props: Props = {}) {
   return { container, cleanup };
 }
 
-
 async function settle() {
   await new Promise((resolve) => setTimeout(resolve, 0));
 }

@@ -1,6 +1,5 @@
 import { expect, test } from "@playwright/test";
 
-
 const SPACE = process.env.VEKTOR_E2E_SPACE ?? "visual";
 
 test("the toolbar turns a selected bullet list into a task list", async ({

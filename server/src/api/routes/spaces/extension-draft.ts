@@ -101,7 +101,9 @@ export const POST: ApiRouteHandler = (context) =>
       { id: extensionId, expected: digest },
       { userId: user.id },
     );
-    return applied ? jsonResponse(serializeExtension(applied)) : notFoundResponse("Draft");
+    return applied
+      ? jsonResponse(serializeExtension(applied))
+      : notFoundResponse("Draft");
   }, "Failed to apply extension draft");
 
 /**
@@ -122,6 +124,8 @@ export const DELETE: ApiRouteHandler = (context) =>
       spaceId,
       Permission.EDITOR,
     );
-    const discarded = await invoke(spaceId, "extensions.discardDraft", { id: extensionId });
+    const discarded = await invoke(spaceId, "extensions.discardDraft", {
+      id: extensionId,
+    });
     return discarded ? successResponse() : notFoundResponse("Draft");
   }, "Failed to discard extension draft");

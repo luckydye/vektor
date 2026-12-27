@@ -46,7 +46,7 @@ import {
   type YjsPersistedPayload,
   type YjsRoomGenerationPayload,
 } from "#realtime/protocol.ts";
-import type { RunnerDescription, RunnerTarget } from "#runners/contract.ts";
+import type { RunnerDescription } from "#runners/contract.ts";
 import type { NodeSummary } from "#runners/nodes/protocol.ts";
 import type { SeriesPoint } from "#series/format.ts";
 import type { SeriesPredicate } from "#series/predicates.ts";
@@ -656,7 +656,12 @@ export interface AIChatMessage {
     | "screen"
     | "proposal"
     | "approval"
-    | "connect";
+    | "connect"
+    | "thread";
+  /** The thread in which a runner agent works on a task of the bot. */
+  threadId?: string;
+  /** The runner agent that wrote this, or on a user message, that got it as a task. */
+  agent?: string;
   /** Whose account the bot asked to be connected. */
   connect?: { provider: string; label: string; userId: string };
   approval?: {
@@ -709,8 +714,6 @@ export interface ChatSession {
   access: "viewer" | "editor";
   rolePrompt: string | null;
   avatar: string | null;
-  node: string | null;
-  nodeAgent: string | null;
   managedBy: string | null;
   archived: boolean;
   createdBy: string;
@@ -721,7 +724,6 @@ export interface ChatSession {
   running: boolean;
   queued?: string[];
   threadCount?: number;
-  nodeOnline?: boolean;
   messageCount?: number;
   unreadCount?: number;
   lastMessageSeq?: number | null;
@@ -744,27 +746,31 @@ export interface ChatMessageRow {
     thinking?: string | null;
     attachments?: AIChatMessage["attachments"];
     isError?: boolean;
+    stopped?: true;
     documentId?: string;
     timeZone?: string;
     event?: { source: string; sentBy: string; data?: unknown };
     fromBot?: string;
     quiet?: boolean;
     roleApplied?: { callId: string };
+    agent?: string;
   };
   createdAt: number;
 }
 
 type NewChatSession =
   | {
-      visibility: "space";
+      visibility: "space" | "private";
       title: string;
       avatar?: string;
       rolePrompt?: string;
       access?: "viewer" | "editor";
-      node?: string | null;
-      nodeAgent?: string | null;
     }
-  | { visibility: "space"; parentSessionId: string; threadRootSeq: number };
+  | {
+      visibility?: "space" | "private";
+      parentSessionId: string;
+      threadRootSeq: number;
+    };
 
 const REALTIME_IDLE_GRACE_MS = 2_000;
 
@@ -2172,10 +2178,23 @@ export class ApiClient {
   };
 
   uploads = {
-    get: async (spaceId: string) => {
+    get: async (spaceId: string, options?: { referenceId?: string }) => {
+      const query = new URLSearchParams();
+      if (options?.referenceId) {
+        query.set("referenceId", options.referenceId);
+      }
+      const suffix = query.size > 0 ? `?${query}` : "";
       const result = await this.apiGet<{
-        files: { key: string; url: string; size: number; updatedAt: string }[];
-      }>(this.baseUrl, `/api/v1/spaces/${spaceId}/uploads`);
+        files: {
+          key: string;
+          url: string;
+          size: number;
+          updatedAt: string;
+          referenceId?: string | null;
+          originalName?: string | null;
+          mimeType?: string | null;
+        }[];
+      }>(this.baseUrl, `/api/v1/spaces/${spaceId}/uploads${suffix}`);
       return result.files;
     },
 
@@ -2183,7 +2202,7 @@ export class ApiClient {
       spaceId: string,
       file: File | Blob,
       filename?: string,
-      documentId?: string,
+      referenceId?: string,
       options?: { onProgress?: (progress: number) => void; signal?: AbortSignal },
     ) => {
       const name = filename ?? (file instanceof File ? file.name : null);
@@ -2191,8 +2210,8 @@ export class ApiClient {
       if (name) {
         query.set("filename", name);
       }
-      if (documentId) {
-        query.set("documentId", documentId);
+      if (referenceId) {
+        query.set("referenceId", referenceId);
       }
       const path = `/api/v1/spaces/${spaceId}/uploads?${query}`;
 
@@ -3135,20 +3154,12 @@ export class ApiClient {
       );
     },
 
-    available: async (spaceId: string, kind: "jobs" | "agents"): Promise<string[]> => {
+    available: async (spaceId: string): Promise<string[]> => {
       const { runners } = await this.apiGet<{ runners: string[] }>(
         this.baseUrl,
-        `/api/v1/spaces/${encodeURIComponent(spaceId)}/available-runners?for=${kind}`,
+        `/api/v1/spaces/${encodeURIComponent(spaceId)}/available-runners?for=jobs`,
       );
       return runners;
-    },
-
-    agentTargets: async (spaceId: string): Promise<RunnerTarget[]> => {
-      const { targets } = await this.apiGet<{ targets: RunnerTarget[] }>(
-        this.baseUrl,
-        `/api/v1/spaces/${encodeURIComponent(spaceId)}/available-runners?for=agents`,
-      );
-      return targets;
     },
 
     describe: async (spaceId: string, runnerId: string): Promise<RunnerSummary> => {
@@ -3249,6 +3260,7 @@ export class ApiClient {
         title?: string;
         avatar?: string | null;
         rolePrompt?: string | null;
+        visibility?: "space" | "private";
         access?: "viewer" | "editor";
         archived?: boolean;
       },

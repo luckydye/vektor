@@ -51,6 +51,7 @@ type AgentTurnRequest = {
   screen?: ScreenContext;
   voiceTurn?: boolean;
   voiceContext?: string;
+  hasRunnerAgent: boolean;
 };
 
 export type AgentHostCall =
@@ -71,7 +72,8 @@ export type AgentHostCall =
   | {
       method: "askApproval";
       args: [turnId: number, request: Parameters<AskApproval>[0]];
-    };
+    }
+  | { method: "runRunnerAgent"; args: [turnId: number, task: string] };
 
 export type AgentWorkerRequest =
   | { type: "run"; turnId: number; request: AgentTurnRequest }
@@ -219,6 +221,9 @@ export function createAgentRuntime(options: {
             callHost({ method: "callMcpTool", args: [turnId, ref, args] }),
         })),
         askApproval,
+        runnerAgent: request.hasRunnerAgent
+          ? (task) => callHost({ method: "runRunnerAgent", args: [turnId, task] })
+          : undefined,
       })),
       provider,
       fetch: providerFetch(fetch, provider),

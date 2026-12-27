@@ -1,6 +1,6 @@
-import { escapeHtml } from "#utils/html.ts";
-import { createServer, type ViteDevServer } from "vite";
 import { resolve } from "node:path";
+import { createServer, type ViteDevServer } from "vite";
+import { escapeHtml } from "#utils/html.ts";
 import { CLIENT_ENTRY, GLOBAL_STYLES } from "./pages.ts";
 import type { WebRuntimeSource } from "./runtime.ts";
 

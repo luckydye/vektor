@@ -9,7 +9,6 @@ import type { DocNode } from "#documents/schema/specs.ts";
 import { applyDocToFragment } from "#documents/schema/yEncode.ts";
 import { contentExtensions } from "#editor/extensions.ts";
 
-
 const schema = getSchema(contentExtensions({ spaceId: "space_a", documentId: "doc_a" }));
 
 function expectValid(doc: DocNode, context: string): void {

@@ -1,4 +1,5 @@
 import { createMemo, createSignal, For, Show } from "solid-js";
+import { confirmDialog } from "#composeables/useDialogs.ts";
 import { useDraftPanels } from "#composeables/useDraftPanels.ts";
 import { useExtensionDrafts } from "#composeables/useExtensionDrafts.ts";
 import { type ExtensionInfo, useExtensions } from "#composeables/useExtensions.ts";
@@ -8,7 +9,6 @@ import { formatDate } from "#utils/dateFormat.ts";
 import { AddExtensionDialog } from "./AddExtensionDialog.tsx";
 import { ExtensionVersionsDialog } from "./ExtensionVersionsDialog.tsx";
 import { SwitchToggle } from "./SwitchToggle.tsx";
-import { confirmDialog } from "#composeables/useDialogs.ts";
 
 const AVATAR_COLORS = [
   "#e11d48",

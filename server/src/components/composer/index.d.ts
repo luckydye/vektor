@@ -22,7 +22,7 @@ export interface MentionSources {
   documents?: MentionDocument[];
 }
 
-export type AttachmentStatus = 'uploading' | 'complete' | 'error';
+export type AttachmentStatus = "uploading" | "complete" | "error";
 
 export interface AttachmentInput {
   id?: string;
@@ -47,7 +47,7 @@ export interface ComposerAttachment {
 }
 
 export interface ComposerStatus {
-  kind?: 'thinking' | 'tool' | 'writing' | 'uploading' | 'custom' | string;
+  kind?: "thinking" | "tool" | "writing" | "uploading" | "custom" | string;
   text: string;
   startedAt?: number;
   progress?: number;
@@ -114,13 +114,13 @@ export interface QueuedMessage extends ComposerSendDetail {
 }
 
 export interface HearthComposerEventMap {
-  'composer-send': CustomEvent<ComposerSendDetail>;
-  'composer-stop': CustomEvent<Record<string, never>>;
-  'composer-queue': CustomEvent<ComposerQueueDetail>;
-  'composer-queue-change': CustomEvent<ComposerQueueChangeDetail>;
-  'composer-draft-change': CustomEvent<ComposerDraftChangeDetail>;
-  'composer-attachment-error': CustomEvent<ComposerAttachmentErrorDetail>;
-  'composer-dictate': CustomEvent<Record<string, never>>;
+  "composer-send": CustomEvent<ComposerSendDetail>;
+  "composer-stop": CustomEvent<Record<string, never>>;
+  "composer-queue": CustomEvent<ComposerQueueDetail>;
+  "composer-queue-change": CustomEvent<ComposerQueueChangeDetail>;
+  "composer-draft-change": CustomEvent<ComposerDraftChangeDetail>;
+  "composer-attachment-error": CustomEvent<ComposerAttachmentErrorDetail>;
+  "composer-dictate": CustomEvent<Record<string, never>>;
 }
 
 export class HearthComposer extends HTMLElement {
@@ -128,14 +128,14 @@ export class HearthComposer extends HTMLElement {
 
   constructor();
 
-  mode: 'channel' | 'bot' | string;
+  mode: "channel" | "bot" | string;
   readonly: boolean;
   generating: boolean;
   submitOnEnter: boolean;
-  submitKey: 'enter' | 'mod+enter';
+  submitKey: "enter" | "mod+enter";
   allowAttachments: boolean;
   allowDictation: boolean;
-  dictationState: 'idle' | 'starting' | 'recording' | 'transcribing';
+  dictationState: "idle" | "starting" | "recording" | "transcribing";
   persistKey: string;
   placeholder: string;
   readonlyText: string;
@@ -193,13 +193,16 @@ export class HearthComposer extends HTMLElement {
 export function defineHearthComposer(tagName?: string): void;
 
 export interface MarkdownRenderOptions {
-  docRefs?: 'chip' | 'link';
+  docRefs?: "chip" | "link";
   files?: Record<string, AttachmentInput> | null;
   headingBase?: number;
   editor?: boolean;
 }
 
-export function renderMarkdown(markdown?: string, options?: MarkdownRenderOptions): string;
+export function renderMarkdown(
+  markdown?: string,
+  options?: MarkdownRenderOptions,
+): string;
 export function toMarkdown(root: Node): string;
 export function markdownPreview(markdown?: string): string;
 
@@ -216,7 +219,7 @@ export class MentionMenu {
 }
 
 export function createMentionPill(item: {
-  kind: 'person' | 'doc';
+  kind: "person" | "doc";
   id: string;
   label: string;
   color?: string;
@@ -227,6 +230,6 @@ export const composerStyles: string;
 
 declare global {
   interface HTMLElementTagNameMap {
-    'hearth-composer': HearthComposer;
+    "hearth-composer": HearthComposer;
   }
 }

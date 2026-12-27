@@ -1,5 +1,4 @@
 import { createMemo, createSignal, For, Show } from "solid-js";
-import { cn } from "#utils/cn.ts";
 import { api, type PropertyFilter } from "#api/client.ts";
 import { useQuery } from "#composeables/query.ts";
 import { useTranslation } from "#composeables/useTranslation.ts";
@@ -8,6 +7,7 @@ import {
   DATE_FILTER_KEY,
   DOCUMENT_TYPE_FILTER_KEY,
 } from "#documents/properties.ts";
+import { cn } from "#utils/cn.ts";
 import "@atrium-ui/elements/calendar";
 import "@atrium-ui/elements/popover";
 import { documentTypeIcon } from "#documents/icons.ts";
@@ -93,7 +93,9 @@ export function SearchFilters(props: Props) {
     const value = activeDateFilter();
     if (customRangeOpen()) return "custom";
     if (value === null) return "any";
-    return DATE_PRESETS.find((preset) => presetRange(preset.days) === value)?.days ?? "custom";
+    return (
+      DATE_PRESETS.find((preset) => presetRange(preset.days) === value)?.days ?? "custom"
+    );
   });
   const customRange = createMemo(() => {
     const [start = "", end = ""] = activeDateFilter()?.split("/") ?? [];
@@ -232,142 +234,153 @@ export function SearchFilters(props: Props) {
             </div>
 
             <div class="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pb-6">
-            <Show when={typeValues().length > 0}>
-              <h3 class="mb-2 font-medium text-ink-subtle text-ui-sm">{t("Type")}</h3>
-              <div class="grid grid-cols-3 gap-2">
-                <For each={typeValues()}>
-                  {(tv) => (
+              <Show when={typeValues().length > 0}>
+                <h3 class="mb-2 font-medium text-ink-subtle text-ui-sm">{t("Type")}</h3>
+                <div class="grid grid-cols-3 gap-2">
+                  <For each={typeValues()}>
+                    {(tv) => (
+                      <button
+                        type="button"
+                        aria-pressed={hasActiveFilter(DOCUMENT_TYPE_FILTER_KEY, tv)}
+                        onClick={() => toggleFilter(DOCUMENT_TYPE_FILTER_KEY, tv)}
+                        class={cn(
+                          "flex h-16 flex-col items-center justify-center gap-1 rounded-card border font-medium text-ui-sm capitalize outline-none transition-colors",
+                          hasActiveFilter(DOCUMENT_TYPE_FILTER_KEY, tv)
+                            ? "border-accent-line bg-accent-soft text-accent-text"
+                            : "border-line bg-surface-sunken text-ink-muted active:bg-surface-active",
+                        )}
+                      >
+                        <Icon class="h-5 w-5" name={documentTypeIcon(tv)} />
+                        {tv}
+                      </button>
+                    )}
+                  </For>
+                </div>
+              </Show>
+
+              <h3 class="mt-6 mb-2 font-medium text-ink-subtle text-ui-sm">
+                {t("Modified")}
+              </h3>
+              <div class="flex flex-wrap gap-2">
+                <For
+                  each={[
+                    { mode: "any" as const, label: "Any time" },
+                    ...DATE_PRESETS.map((preset) => ({
+                      mode: preset.days,
+                      label: preset.label,
+                    })),
+                    { mode: "custom" as const, label: "Custom" },
+                  ]}
+                >
+                  {(choice) => (
                     <button
                       type="button"
-                      aria-pressed={hasActiveFilter(DOCUMENT_TYPE_FILTER_KEY, tv)}
-                      onClick={() => toggleFilter(DOCUMENT_TYPE_FILTER_KEY, tv)}
+                      aria-pressed={dateMode() === choice.mode}
+                      onClick={() => selectDateMode(choice.mode)}
                       class={cn(
-                        "flex h-16 flex-col items-center justify-center gap-1 rounded-card border font-medium text-ui-sm capitalize outline-none transition-colors",
-                        hasActiveFilter(DOCUMENT_TYPE_FILTER_KEY, tv)
+                        "h-9 rounded-full border px-3.5 text-ui-sm outline-none transition-colors",
+                        dateMode() === choice.mode
                           ? "border-accent-line bg-accent-soft text-accent-text"
-                          : "border-line bg-surface-sunken text-ink-muted active:bg-surface-active",
+                          : "border-line text-ink-muted",
                       )}
                     >
-                      <Icon class="h-5 w-5" name={documentTypeIcon(tv)} />
-                      {tv}
+                      {t(choice.label)}
                     </button>
                   )}
                 </For>
               </div>
-            </Show>
+              <Show when={dateMode() === "custom"}>
+                <div class="mt-3 grid grid-cols-2 gap-3">
+                  <label class="block">
+                    <span class="form-label">{t("From")}</span>
+                    <input
+                      type="date"
+                      class="form-control h-11 py-0"
+                      value={customRange().start}
+                      max={customRange().end || undefined}
+                      onChange={(e) =>
+                        setCustomRange({ ...customRange(), start: e.currentTarget.value })
+                      }
+                    />
+                  </label>
+                  <label class="block">
+                    <span class="form-label">{t("To")}</span>
+                    <input
+                      type="date"
+                      class="form-control h-11 py-0"
+                      value={customRange().end}
+                      min={customRange().start || undefined}
+                      onChange={(e) =>
+                        setCustomRange({ ...customRange(), end: e.currentTarget.value })
+                      }
+                    />
+                  </label>
+                </div>
+              </Show>
 
-            <h3 class="mt-6 mb-2 font-medium text-ink-subtle text-ui-sm">{t("Modified")}</h3>
-            <div class="flex flex-wrap gap-2">
-              <For
-                each={[
-                  { mode: "any" as const, label: "Any time" },
-                  ...DATE_PRESETS.map((preset) => ({ mode: preset.days, label: preset.label })),
-                  { mode: "custom" as const, label: "Custom" },
-                ]}
-              >
-                {(choice) => (
-                  <button
-                    type="button"
-                    aria-pressed={dateMode() === choice.mode}
-                    onClick={() => selectDateMode(choice.mode)}
-                    class={cn(
-                      "h-9 rounded-full border px-3.5 text-ui-sm outline-none transition-colors",
-                      dateMode() === choice.mode
-                        ? "border-accent-line bg-accent-soft text-accent-text"
-                        : "border-line text-ink-muted",
-                    )}
-                  >
-                    {t(choice.label)}
-                  </button>
-                )}
-              </For>
-            </div>
-            <Show when={dateMode() === "custom"}>
-              <div class="mt-3 grid grid-cols-2 gap-3">
-                <label class="block">
-                  <span class="form-label">{t("From")}</span>
-                  <input
-                    type="date"
-                    class="form-control h-11 py-0"
-                    value={customRange().start}
-                    max={customRange().end || undefined}
-                    onChange={(e) =>
-                      setCustomRange({ ...customRange(), start: e.currentTarget.value })
-                    }
-                  />
-                </label>
-                <label class="block">
-                  <span class="form-label">{t("To")}</span>
-                  <input
-                    type="date"
-                    class="form-control h-11 py-0"
-                    value={customRange().end}
-                    min={customRange().start || undefined}
-                    onChange={(e) =>
-                      setCustomRange({ ...customRange(), end: e.currentTarget.value })
-                    }
-                  />
-                </label>
-              </div>
-            </Show>
-
-            <Show when={filterableProperties().length > 0}>
-              <h3 class="mt-6 mb-2 font-medium text-ink-subtle text-ui-sm">
-                {t("Properties")}
-              </h3>
-              <div class="divide-y divide-line overflow-hidden rounded-card border border-line">
-                <For each={filterableProperties()}>
-                  {(prop) => (
-                    <div>
-                      <button
-                        type="button"
-                        onClick={() => toggleProperty(prop.name)}
-                        class="flex h-12 w-full items-center gap-3 px-4 text-left text-ink text-ui active:bg-surface-active"
-                      >
-                        <span class="flex-1 truncate">{prop.name}</span>
-                        <Show when={props.value.filter((f) => f.key === prop.name).length}>
-                          {(count) => (
-                            <span class="rounded-full bg-accent px-1.5 font-semibold text-ink-on-accent text-ui-xs tabular-nums">
-                              {count()}
-                            </span>
-                          )}
-                        </Show>
-                        <Icon
-                          class={cn(
-                            "h-4 w-4 flex-none text-ink-subtle transition-transform duration-150",
-                            expandedProperties().has(prop.name) && "rotate-90",
-                          )}
-                          name="chevron-right-thin"
-                        />
-                      </button>
-                      <Show when={expandedProperties().has(prop.name)}>
-                        <div class="flex flex-wrap gap-2 px-4 pb-4">
-                          <For each={[...(propertyValues().get(prop.name)?.values ?? []), null]}>
-                            {(val) => (
-                              <button
-                                type="button"
-                                aria-pressed={hasActiveFilter(prop.name, val)}
-                                onClick={() => toggleFilter(prop.name, val)}
-                                class={cn(
-                                  "h-9 max-w-full truncate rounded-full border px-3.5 text-ui-sm transition-colors",
-                                  val === null && "italic",
-                                  hasActiveFilter(prop.name, val)
-                                    ? "border-accent-line bg-accent-soft text-accent-text"
-                                    : "border-line text-ink-muted",
-                                )}
-                              >
-                                {val ?? t("any value")}
-                              </button>
+              <Show when={filterableProperties().length > 0}>
+                <h3 class="mt-6 mb-2 font-medium text-ink-subtle text-ui-sm">
+                  {t("Properties")}
+                </h3>
+                <div class="divide-y divide-line overflow-hidden rounded-card border border-line">
+                  <For each={filterableProperties()}>
+                    {(prop) => (
+                      <div>
+                        <button
+                          type="button"
+                          onClick={() => toggleProperty(prop.name)}
+                          class="flex h-12 w-full items-center gap-3 px-4 text-left text-ink text-ui active:bg-surface-active"
+                        >
+                          <span class="flex-1 truncate">{prop.name}</span>
+                          <Show
+                            when={props.value.filter((f) => f.key === prop.name).length}
+                          >
+                            {(count) => (
+                              <span class="rounded-full bg-accent px-1.5 font-semibold text-ink-on-accent text-ui-xs tabular-nums">
+                                {count()}
+                              </span>
                             )}
-                          </For>
-                        </div>
-                      </Show>
-                    </div>
-                  )}
-                </For>
-              </div>
-            </Show>
-
+                          </Show>
+                          <Icon
+                            class={cn(
+                              "h-4 w-4 flex-none text-ink-subtle transition-transform duration-150",
+                              expandedProperties().has(prop.name) && "rotate-90",
+                            )}
+                            name="chevron-right-thin"
+                          />
+                        </button>
+                        <Show when={expandedProperties().has(prop.name)}>
+                          <div class="flex flex-wrap gap-2 px-4 pb-4">
+                            <For
+                              each={[
+                                ...(propertyValues().get(prop.name)?.values ?? []),
+                                null,
+                              ]}
+                            >
+                              {(val) => (
+                                <button
+                                  type="button"
+                                  aria-pressed={hasActiveFilter(prop.name, val)}
+                                  onClick={() => toggleFilter(prop.name, val)}
+                                  class={cn(
+                                    "h-9 max-w-full truncate rounded-full border px-3.5 text-ui-sm transition-colors",
+                                    val === null && "italic",
+                                    hasActiveFilter(prop.name, val)
+                                      ? "border-accent-line bg-accent-soft text-accent-text"
+                                      : "border-line text-ink-muted",
+                                  )}
+                                >
+                                  {val ?? t("any value")}
+                                </button>
+                              )}
+                            </For>
+                          </div>
+                        </Show>
+                      </div>
+                    )}
+                  </For>
+                </div>
+              </Show>
             </div>
 
             <div class="flex-none border-line border-t px-5 pt-3 pb-[calc(0.75rem+var(--safe-area-bottom))]">

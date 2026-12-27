@@ -1,12 +1,7 @@
 import { useNavigate, useParams, useSearchParams } from "@solidjs/router";
 import { createEffect, createMemo, createSignal, on, Show, untrack } from "solid-js";
 import { canEdit, channelOfBotPrincipal } from "#acl/permissions.ts";
-import {
-  api,
-  type AIChatMessage,
-  type ChatDocumentRef,
-  type ChatSession,
-} from "#api/client.ts";
+import { type AIChatMessage, api, type ChatDocumentRef } from "#api/client.ts";
 import { BotAvatar, type RoleProposals } from "#components/AIChatMessages.tsx";
 import { BotEditorDialog } from "#components/BotEditorDialog.tsx";
 import { ChatConversation } from "#components/ChatConversation.tsx";
@@ -18,9 +13,10 @@ import {
   DOCUMENT_PANEL_DEFAULTS,
   DocumentPanel,
 } from "#components/DocumentPanel.tsx";
+import { FilePreviews } from "#components/FilePreviews.tsx";
 import { Icon } from "#components/Icon.tsx";
+import { useQueryClient } from "#composeables/query.ts";
 import {
-  useAgentRunnerTargets,
   useBotActions,
   useBotChannels,
   useChatPeople,
@@ -37,20 +33,17 @@ import { confirmDialog } from "#composeables/useDialogs.ts";
 import { useDockedWindows } from "#composeables/useDockedWindows.ts";
 import { useDraftPanels } from "#composeables/useDraftPanels.ts";
 import { useExtensionDrafts } from "#composeables/useExtensionDrafts.ts";
-import { useQueryClient } from "#composeables/query.ts";
 import { useIsMobile } from "#composeables/useIsMobile.ts";
 import { usePageTitle } from "#composeables/usePageTitle.ts";
+import { useReferenceUploads } from "#composeables/useReferenceUploads.ts";
 import { useSpace } from "#composeables/useSpace.ts";
 import { useVisualViewport } from "#composeables/useVisualViewport.ts";
 
-function runsOn(channel: ChatSession): string {
-  if (!channel.node) return "Runs on Vektor";
-  const state = channel.nodeOnline === false ? " · offline" : "";
-  return `Runs ${channel.nodeAgent} on ${channel.node}${state}`;
-}
-
 const THREAD_PANEL = "bot-thread";
 const THREAD_PANEL_DEFAULTS = { side: "right", width: 400 } as const;
+const IMAGES_PANEL = "bot-images";
+const IMAGES_PANEL_DEFAULTS = { side: "right", width: 360 } as const;
+const EMPTY_IMAGE_SELECTION = new Set<string>();
 
 function closeMenu(event: Event) {
   (event.currentTarget as Element).dispatchEvent(
@@ -85,13 +78,19 @@ export function BotChannelView() {
       null,
   );
   const role = () => currentSpace()?.userRole;
-  const mayEdit = () => canEdit(role());
+  const mayEdit = () => {
+    const current = channel();
+    if (!current) return false;
+    if (current.visibility === "private") {
+      return current.createdBy === people.currentUserId();
+    }
+    return canEdit(role());
+  };
   const readonlyReason = () => {
     const current = channel();
     if (!current) return undefined;
     if (current.archived) return "This bot is archived. Restore it to post.";
-    if (current.access === "viewer" || mayEdit()) return undefined;
-    return "Only editors can post to this bot.";
+    return undefined;
   };
   const bot = () => {
     const current = channel();
@@ -188,12 +187,29 @@ export function BotChannelView() {
       { defer: true },
     ),
   );
-  const targets = useAgentRunnerTargets(showEditor);
 
   usePageTitle(() => channel()?.title);
 
   const { open: openWindow, close: closeWindow, windows } = useDockedWindows();
   const panelOpen = () => windows().get(THREAD_PANEL)?.open ?? false;
+  const imagesPanelOpen = () => windows().get(IMAGES_PANEL)?.open ?? false;
+  const [imagesScope, setImagesScope] = createSignal<"channel" | "thread">("channel");
+  const activeImagesReferenceId = createMemo(() =>
+    imagesScope() === "thread" && thread()?.id ? thread()?.id : channel()?.id,
+  );
+  const chatUploads = useReferenceUploads(
+    () => currentSpace()?.id,
+    activeImagesReferenceId,
+    imagesPanelOpen,
+  );
+
+  function toggleImagesPanel() {
+    if (imagesPanelOpen()) {
+      closeWindow(IMAGES_PANEL);
+    } else {
+      openWindow(IMAGES_PANEL, IMAGES_PANEL_DEFAULTS);
+    }
+  }
 
   function openDocument(reference: ChatDocumentRef) {
     setPanelDocument(reference);
@@ -234,18 +250,15 @@ export function BotChannelView() {
     ),
   );
   createEffect(
-    on(
-      ownDrafts,
-      (current, previous) => {
-        const running =
-          channel()?.running || thread()?.running || channelChat.isGenerating();
-        if (!running || !previous) return;
-        for (const { id, updatedAt } of current) {
-          const before = previous.find((draft) => draft.id === id);
-          if (before?.updatedAt !== updatedAt) openDraft(id);
-        }
-      },
-    ),
+    on(ownDrafts, (current, previous) => {
+      const running =
+        channel()?.running || thread()?.running || channelChat.isGenerating();
+      if (!running || !previous) return;
+      for (const { id, updatedAt } of current) {
+        const before = previous.find((draft) => draft.id === id);
+        if (before?.updatedAt !== updatedAt) openDraft(id);
+      }
+    }),
   );
 
   createEffect(
@@ -266,11 +279,13 @@ export function BotChannelView() {
     }),
   );
 
+  const showThread = (threadId: string) => setSearchParams({ thread: threadId });
+
   async function openThread(seq: number) {
     const current = channel();
     if (!current) return;
     const id = threads().get(seq)?.id ?? (await actions.openThread(current.id, seq));
-    setSearchParams({ thread: id });
+    showThread(id);
   }
 
   async function archiveBot() {
@@ -347,6 +362,14 @@ export function BotChannelView() {
                       <span class="min-w-0 truncate font-semibold text-neutral-900">
                         {current().title}
                       </span>
+                      <Show when={current().visibility === "private"}>
+                        <span
+                          class="shrink-0 rounded-full bg-neutral-200/70 px-1.5 py-0.5 font-medium text-neutral-600 text-size-extra-small"
+                          title="Only you can see and use this chat"
+                        >
+                          Private
+                        </span>
+                      </Show>
                       <Show when={current().managedBy}>
                         <span
                           class="shrink-0 rounded-full bg-neutral-200/70 px-1.5 py-0.5 font-medium text-neutral-600 text-size-extra-small"
@@ -356,27 +379,18 @@ export function BotChannelView() {
                         </span>
                       </Show>
                     </div>
-                    <div
-                      class="hidden truncate text-size-extra-small max-md:block"
-                      classList={{
-                        "text-neutral-500": current().nodeOnline !== false,
-                        "text-red-600": current().nodeOnline === false,
-                      }}
-                    >
-                      {runsOn(current())}
-                    </div>
                   </div>
-                  <span class="h-5 w-px shrink-0 bg-neutral-200 max-md:hidden" />
-                  <span
-                    class="min-w-0 flex-1 truncate text-size-small max-md:hidden"
-                    classList={{
-                      "text-neutral-500": current().nodeOnline !== false,
-                      "text-red-600": current().nodeOnline === false,
-                    }}
-                    title={current().rolePrompt ?? undefined}
+                  <span class="flex-1 max-md:hidden" />
+                  <button
+                    type="button"
+                    aria-label="Chat images"
+                    title="Chat images"
+                    aria-pressed={imagesPanelOpen()}
+                    class="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-control text-neutral-500 transition-colors hover:bg-neutral-100 hover:text-neutral-900 aria-pressed:bg-neutral-100 aria-pressed:text-neutral-900 max-md:h-11 max-md:w-11 max-md:active:bg-neutral-200"
+                    onClick={toggleImagesPanel}
                   >
-                    {runsOn(current())}
-                  </span>
+                    <Icon name="image" class="h-4 w-4 max-md:h-5 max-md:w-5" />
+                  </button>
                   <Show when={mayEdit()}>
                     <ContextMenu
                       placements="bottom-end"
@@ -459,7 +473,9 @@ export function BotChannelView() {
                       emptyTitle={`This is ${current().title}'s channel`}
                       emptyHint={
                         current().rolePrompt ??
-                        "Ask anything; everyone in the space sees the conversation."
+                        (current().visibility === "private"
+                          ? "Only you can see this conversation."
+                          : "Ask anything; everyone in the space sees the conversation.")
                       }
                       readonlyReason={readonlyReason()}
                       typing={
@@ -471,6 +487,7 @@ export function BotChannelView() {
                       authorOf={people.authorOf}
                       threadOf={(seq) => threads().get(seq)}
                       onOpenThread={(seq) => void openThread(seq)}
+                      onOpenAgentThread={showThread}
                       onOpenDocument={openDocument}
                       roleProposals={roleProposals(channelId)}
                       onDecideApproval={decideApproval(channelId)}
@@ -514,6 +531,10 @@ export function BotChannelView() {
                             }
                             bot={bot()}
                             authorOf={people.authorOf}
+                            threadOf={(seq) => threads().get(seq)}
+                            onOpenThread={(seq) => void openThread(seq)}
+                            existingThreadsOnly
+                            onOpenAgentThread={showThread}
                             onOpenDocument={openDocument}
                             roleProposals={roleProposals(threadId)}
                             onDecideApproval={decideApproval(threadId)}
@@ -524,6 +545,71 @@ export function BotChannelView() {
                     </div>
                   )}
                 </Show>
+              </DockedPanel>
+
+              <DockedPanel
+                id={IMAGES_PANEL}
+                title="Images"
+                defaultSide={IMAGES_PANEL_DEFAULTS.side}
+                defaultWidth={IMAGES_PANEL_DEFAULTS.width}
+              >
+                <div class="flex h-full min-h-0 flex-col">
+                  <Show when={thread()}>
+                    <div class="flex shrink-0 items-center gap-1 border-neutral-100 border-b px-3 py-2">
+                      <button
+                        type="button"
+                        class="cursor-pointer rounded-md px-2.5 py-1 font-medium text-size-small transition-colors"
+                        classList={{
+                          "bg-neutral-100 text-neutral-900": imagesScope() === "channel",
+                          "text-neutral-500 hover:text-neutral-900":
+                            imagesScope() !== "channel",
+                        }}
+                        onClick={() => setImagesScope("channel")}
+                      >
+                        Channel
+                      </button>
+                      <button
+                        type="button"
+                        class="cursor-pointer rounded-md px-2.5 py-1 font-medium text-size-small transition-colors"
+                        classList={{
+                          "bg-neutral-100 text-neutral-900": imagesScope() === "thread",
+                          "text-neutral-500 hover:text-neutral-900":
+                            imagesScope() !== "thread",
+                        }}
+                        onClick={() => setImagesScope("thread")}
+                      >
+                        Thread
+                      </button>
+                    </div>
+                  </Show>
+                  <div class="min-h-0 flex-1 overflow-y-auto p-3">
+                    <Show
+                      when={!chatUploads.isLoading()}
+                      fallback={
+                        <div class="flex items-center justify-center py-8 text-neutral-400">
+                          <Icon class="h-5 w-5 animate-spin" name="spinner" />
+                        </div>
+                      }
+                    >
+                      <Show
+                        when={chatUploads.images().length > 0}
+                        fallback={
+                          <div class="py-8 text-center text-neutral-500 text-size-small">
+                            No images uploaded here yet.
+                          </div>
+                        }
+                      >
+                        <FilePreviews
+                          items={chatUploads.images()}
+                          selectedIds={EMPTY_IMAGE_SELECTION}
+                          onToggleSelect={() => undefined}
+                          expanded
+                          onExpand={() => undefined}
+                        />
+                      </Show>
+                    </Show>
+                  </div>
+                </div>
               </DockedPanel>
 
               <Show when={panelDocument()}>
@@ -540,7 +626,6 @@ export function BotChannelView() {
                 show={showEditor()}
                 onUpdateShow={setShowEditor}
                 bot={current()}
-                targets={targets() ?? []}
                 onSave={(draft) => actions.update(current().id, draft)}
               />
             </>

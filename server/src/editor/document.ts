@@ -9,6 +9,7 @@ import type { EditorState } from "@tiptap/pm/state";
 import { dropPoint } from "@tiptap/pm/transform";
 import { relativePositionToAbsolutePosition } from "y-prosemirror";
 import * as Y from "yjs";
+import { useToast } from "#composeables/useToast.ts";
 import { appendCaretDecoration } from "#cosmetics/render.ts";
 import type { PublicUserAppearance } from "#cosmetics/types.ts";
 import {
@@ -17,6 +18,7 @@ import {
   findYSyncState,
 } from "./collaboration.ts";
 import { Collaboration } from "./extensions/Collaboration.ts";
+import { CustomBlockNodeView } from "./extensions/CustomBlockNodeView.ts";
 import { DragHandle } from "./extensions/DragHandle.ts";
 import { Dropcursor } from "./extensions/Dropcursor.ts";
 import { ExtensionSuggestions } from "./extensions/ExtensionSuggestions.ts";
@@ -24,7 +26,6 @@ import {
   attachmentFilesFromDataTransfer,
   insertFileAttachmentsAt,
 } from "./extensions/FileAttachment.ts";
-import { CustomBlockNodeView } from "./extensions/CustomBlockNodeView.ts";
 import {
   imageFilesFromDataTransfer,
   insertImageFilesAt,
@@ -41,7 +42,6 @@ import {
   type EditorContext,
 } from "./extensions.ts";
 import { highlightStaticCodeBlocks } from "./prism.ts";
-import { useToast } from "#composeables/useToast.ts";
 
 type ProsemirrorMapping = Parameters<typeof relativePositionToAbsolutePosition>[3];
 

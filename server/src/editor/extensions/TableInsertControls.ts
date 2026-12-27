@@ -4,6 +4,7 @@ import { addColumn, addRow, isInTable, selectedRect } from "@tiptap/pm/tables";
 import type { EditorView } from "@tiptap/pm/view";
 import { addIcon } from "#assets/icons.ts";
 import { browserLang, createTranslator } from "#utils/lang.ts";
+
 const t = createTranslator(browserLang());
 
 type Axis = "col" | "row";

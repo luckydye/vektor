@@ -4,7 +4,6 @@ import { htmlToDoc } from "#documents/schema/parse.ts";
 import { docToHtml } from "#documents/schema/render.ts";
 import { contentExtensions } from "#editor/extensions.ts";
 
-
 let editor: Editor | null = null;
 
 function createEditor(content = "<p></p>") {

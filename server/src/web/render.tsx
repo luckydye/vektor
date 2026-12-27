@@ -1,6 +1,5 @@
 import { type Component, Suspense } from "solid-js";
 import { generateHydrationScript, NoHydration, renderToStringAsync } from "solid-js/web";
-import { PAGE_META, type PageName } from "./pages.ts";
 import {
   DesktopLoginPage,
   type DesktopLoginPageProps,
@@ -16,6 +15,7 @@ import { NotFoundPage, type NotFoundPageProps } from "./pages/NotFoundPage.tsx";
 import { SharePage, type SharePageProps } from "./pages/SharePage.tsx";
 import { SpacePage, type SpacePageProps } from "./pages/SpacePage.tsx";
 import { SpacesPage, type SpacesPageProps } from "./pages/SpacesPage.tsx";
+import { PAGE_META, type PageName } from "./pages.ts";
 
 export interface PageProps {
   login: LoginPageProps;

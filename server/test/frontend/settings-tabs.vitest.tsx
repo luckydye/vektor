@@ -2,7 +2,6 @@ import { render } from "solid-js/web";
 import { afterEach, describe, expect, it } from "vitest";
 import { SettingsLayout } from "#components/SettingsLayout.tsx";
 
-
 const tabs = [
   { id: "general", label: "General" },
   { id: "integrations", label: "Integrations" },

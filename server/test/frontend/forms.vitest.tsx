@@ -33,7 +33,6 @@ function modelProps(value: unknown, onChange?: (next: never) => void): Props {
   return { value, ...(onChange ? { onInput: onChange } : {}) };
 }
 
-
 describe("Input", () => {
   it("renders as a textbox with its placeholder", () => {
     const { container } = mount(Input, { placeholder: "Your name" });

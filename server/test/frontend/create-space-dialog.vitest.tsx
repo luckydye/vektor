@@ -4,7 +4,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { CreateSpaceDialog } from "#components/CreateSpaceDialog.tsx";
 import { renderWithLocale } from "./renderWithLocale.tsx";
 
-
 const disposers: Array<() => void> = [];
 
 afterEach(() => {
@@ -70,9 +69,7 @@ describe("CreateSpaceDialog", () => {
     expect(
       queryByText(document.body, 'Space with slug "trav-space" already exists'),
     ).toBeTruthy();
-    expect(field("name").value).toBe(
-      "Trav Space",
-    );
+    expect(field("name").value).toBe("Trav Space");
   });
 
   it("closes once the create resolves", async () => {

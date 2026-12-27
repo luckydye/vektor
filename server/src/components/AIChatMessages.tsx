@@ -14,6 +14,7 @@ import type { AIChatMessage, ChatDocumentRef } from "#api/client.ts";
 import type { ChatAuthor } from "#composeables/useBotChannels.ts";
 import type { ChatConnections } from "#composeables/useChatConnections.ts";
 import type { RoleChange, RoleProposalStatus } from "#composeables/useChatSession.ts";
+import { useLightboxNavigation } from "#composeables/useLightboxNavigation.ts";
 import { useLocale } from "#composeables/useTranslation.ts";
 import { highlightStaticCodeBlocks } from "#editor/prism.ts";
 import { withTransformParams } from "#files/transformUrl.ts";
@@ -48,6 +49,9 @@ interface Props {
   bot?: { name: string; avatar: string | null };
   threadOf?: (seq: number) => { messageCount?: number } | undefined;
   onOpenThread?: (seq: number) => void;
+  /** Set where messages take no new threads, but may have some. */
+  existingThreadsOnly?: boolean;
+  onOpenAgentThread?: (threadId: string) => void;
   canRevert?: (message: AIChatMessage) => boolean;
   onRevert?: (seq: number) => void;
   documentHref?: (document: ChatDocumentRef) => string;
@@ -613,17 +617,7 @@ function MarkdownContent(props: { content: string; class?: string }) {
     void swap(next, offset);
   }
 
-  onMount(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (!lightbox?.opened) return;
-      const offset = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
-      if (offset === 0) return;
-      event.preventDefault();
-      step(offset);
-    };
-    window.addEventListener("keydown", onKeyDown);
-    onCleanup(() => window.removeEventListener("keydown", onKeyDown));
-  });
+  useLightboxNavigation({ isOpen: () => lightbox?.opened ?? false, step });
 
   return (
     <>
@@ -660,8 +654,15 @@ function MarkdownContent(props: { content: string; class?: string }) {
               class="max-h-[85vh] max-w-[90vw] rounded-lg object-contain shadow-2xl"
               alt={item().alt}
             />
-            <div slot="content" class="fixed top-4 right-4 flex items-center gap-4xs">
-              <a href={item().url} download={item().alt || "image"} class="button-primary">
+            <div
+              slot="content"
+              class="fixed top-[calc(1rem+var(--safe-area-top))] right-4 flex items-center gap-4xs"
+            >
+              <a
+                href={item().url}
+                download={item().alt || "image"}
+                class="button-primary"
+              >
                 <Icon name="download" />
                 <span>Download</span>
               </a>
@@ -758,9 +759,7 @@ function RoleProposal(props: {
         </span>
         <div class="min-w-0 flex-1">
           <div class="flex items-center gap-2">
-            <span class="font-semibold text-ink text-ui-sm">
-              Role update
-            </span>
+            <span class="font-semibold text-ink text-ui-sm">Role update</span>
             <span
               class={`flex items-center gap-1 rounded-full px-2 py-0.5 font-medium text-[0.65rem] uppercase tracking-wide ${PROPOSAL_STATUS[status()].class}`}
             >
@@ -997,11 +996,13 @@ export function AIChatMessages(props: Props) {
     for (const message of props.messages) {
       if (!isMessageShown(message)) continue;
       const key =
-        message.role === "user"
+        message.role === "user" && !message.agent
           ? `user:${message.authorId ?? ""}`
-          : message.role === "system" || message.role === "screen"
-            ? null
-            : "bot";
+          : message.role !== "user" && message.agent
+            ? `agent:${message.agent}`
+            : message.role === "system" || message.role === "screen"
+              ? null
+              : "bot";
       if (key !== author || message.timestamp - last > GROUP_GAP_MS) starts.add(message);
       author = key;
       last = message.timestamp;
@@ -1061,7 +1062,10 @@ export function AIChatMessages(props: Props) {
     const botAvatar = (avatar: string | null) => (
       <BotAvatar avatar={avatar} class="h-9 w-9 rounded-full text-size-large" />
     );
-    if (message.role !== "user") {
+    if (message.role !== "user" && message.agent) {
+      return { name: message.agent, avatar: botAvatar(null), tag: "Agent" };
+    }
+    if (message.role !== "user" || message.agent) {
       const bot = props.bot ?? { name: "Assistant", avatar: null };
       return { name: bot.name, avatar: botAvatar(bot.avatar), tag: "Bot" };
     }
@@ -1118,6 +1122,7 @@ export function AIChatMessages(props: Props) {
             </Show>
           </div>
         </details>
+        {renderThreadChip(message)}
       </div>
     );
   }
@@ -1125,10 +1130,7 @@ export function AIChatMessages(props: Props) {
   function renderUserContent(message: AIChatMessage) {
     return (
       <>
-        <MarkdownContent
-          content={message.content}
-          class="text-ui-lg leading-relaxed"
-        />
+        <MarkdownContent content={message.content} class="text-ui-lg leading-relaxed" />
         <Show when={message.eventFields?.length || message.quiet}>
           <EventFields fields={message.eventFields ?? []} quiet={!!message.quiet} />
         </Show>
@@ -1235,10 +1237,7 @@ export function AIChatMessages(props: Props) {
               <span class="min-w-0 truncate font-medium text-accent-text">
                 {document.title ?? "Document"}
               </span>
-              <Icon
-                class="h-3 w-3 shrink-0 text-ink-subtle"
-                name="chevron-right-small"
-              />
+              <Icon class="h-3 w-3 shrink-0 text-ink-subtle" name="chevron-right-small" />
             </a>
           )}
         </For>
@@ -1264,7 +1263,9 @@ export function AIChatMessages(props: Props) {
             },
           ]
         : []),
-      ...(seq !== undefined && props.onOpenThread
+      ...(seq !== undefined &&
+      props.onOpenThread &&
+      (!props.existingThreadsOnly || props.threadOf?.(seq))
         ? [
             {
               icon: "comment" as const,
@@ -1380,9 +1381,7 @@ export function AIChatMessages(props: Props) {
         <div class="min-w-0 flex-1">
           <Show when={start()}>
             <div class="flex items-baseline gap-2">
-              <span class="font-semibold text-ink text-ui-lg">
-                {sender().name}
-              </span>
+              <span class="font-semibold text-ink text-ui-lg">{sender().name}</span>
               <Show when={sender().tag}>
                 <span class="rounded bg-accent-soft px-1 font-semibold text-[0.6rem] text-accent-text uppercase">
                   {sender().tag}
@@ -1751,9 +1750,7 @@ export function AIChatMessages(props: Props) {
         </Show>
         <Show when={props.error && props.messages.length === 0}>
           <div class="flex flex-1 flex-col items-center justify-center gap-2 px-6 text-center">
-            <p class="font-medium text-ink text-ui-lg">
-              Couldn't load messages
-            </p>
+            <p class="font-medium text-ink text-ui-lg">Couldn't load messages</p>
             <p class="max-w-md text-ink-subtle text-ui-sm">{props.error}</p>
             <Show when={props.onRetry}>
               <button
@@ -1784,9 +1781,7 @@ export function AIChatMessages(props: Props) {
               </Show>
             </div>
             <div>
-              <p class="font-medium text-ink text-ui-lg">
-                {props.emptyTitle}
-              </p>
+              <p class="font-medium text-ink text-ui-lg">{props.emptyTitle}</p>
               <p class="mt-1 text-ink-subtle text-ui-sm">{props.emptyHint}</p>
             </div>
           </div>
@@ -1853,9 +1848,7 @@ export function AIChatMessages(props: Props) {
                     <Show
                       when={!message.stopped}
                       fallback={
-                        <div class="text-ink-subtle text-ui-sm">
-                          {message.content}
-                        </div>
+                        <div class="text-ink-subtle text-ui-sm">{message.content}</div>
                       }
                     >
                       <MarkdownContent
@@ -1914,11 +1907,39 @@ export function AIChatMessages(props: Props) {
                       message,
                       <ConnectCard
                         label={shown().request.label}
-                        person={props.authorOf?.(shown().request.userId)?.name ?? "Someone"}
+                        person={
+                          props.authorOf?.(shown().request.userId)?.name ?? "Someone"
+                        }
                         status={shown().connections.status(shown().request)}
                         error={shown().connections.error(shown().request)}
                         onConnect={() => shown().connections.connect(shown().request)}
                       />,
+                      false,
+                    )
+                  }
+                </Show>
+
+                <Show when={message.role === "thread" && message.threadId}>
+                  {(threadId) =>
+                    renderRow(
+                      message,
+                      <button
+                        type="button"
+                        class="mt-1 flex items-center gap-2 rounded-control border border-line bg-surface-sunken px-2.5 py-1.5 text-ui-sm transition-colors hover:border-line-emphasis hover:bg-surface-hover"
+                        onClick={() => props.onOpenAgentThread?.(threadId())}
+                      >
+                        <Icon
+                          class="h-3.5 w-3.5 animate-spin text-ink-subtle"
+                          name="spinner"
+                        />
+                        <span class="font-medium text-accent-text">
+                          {message.content}
+                        </span>
+                        <Icon
+                          class="h-3 w-3 text-ink-subtle"
+                          name="chevron-right-small"
+                        />
+                      </button>,
                       false,
                     )
                   }

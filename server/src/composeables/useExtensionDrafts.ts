@@ -27,14 +27,9 @@ export function useExtensionDraft(
 ) {
   const queryClient = useQueryClient();
   const { currentSpaceId } = useSpace();
-  const {
-    data,
-    error,
-    isPending,
-  } = useQuery<ExtensionDraftBundle>({
+  const { data, error, isPending } = useQuery<ExtensionDraftBundle>({
     queryKey: createMemo(() => ["extension-drafts", currentSpaceId(), extensionId()]),
-    queryFn: () =>
-      api.extensions.draft(requireSpaceId(currentSpaceId()), extensionId()),
+    queryFn: () => api.extensions.draft(requireSpaceId(currentSpaceId()), extensionId()),
     enabled: createMemo(() => !!currentSpaceId() && shown()),
   });
   // Fetching the same package again must not restart its preview.
@@ -49,8 +44,7 @@ export function useExtensionDraft(
       queryClient.invalidateQueries({ queryKey: ["extensions", currentSpaceId()] }),
   });
   const discardMutation = useMutation<void, string>({
-    mutationFn: (id) =>
-      api.extensions.discardDraft(requireSpaceId(currentSpaceId()), id),
+    mutationFn: (id) => api.extensions.discardDraft(requireSpaceId(currentSpaceId()), id),
   });
 
   return {

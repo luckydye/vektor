@@ -167,7 +167,6 @@ afterAll(() => {
   serverProcess?.kill();
 });
 
-
 describe("job runtime: protocol", () => {
   it("passes inputs in and takes outputs from output()", async () => {
     const { document } = await apiJson<{ document: { id: string } }>(
@@ -216,7 +215,6 @@ describe("job runtime: protocol", () => {
     expect(body).toContain("Missing required input: documentId");
   });
 });
-
 
 describe("job runtime: native helpers", () => {
   it("parses a spreadsheet through the host, not a bundled parser", async () => {
@@ -271,7 +269,6 @@ describe("job runtime: native helpers", () => {
     expect(merged).toBe("alpha\n|\nbeta\n");
   }, 30_000);
 });
-
 
 describe("job runtime: sandbox boundary", () => {
   it("refuses a fetch aimed at this instance over loopback", async () => {
@@ -416,7 +413,6 @@ describe("job runtime: sandbox boundary", () => {
   });
 });
 
-
 describe("job runtime: failure modes", () => {
   it("terminates a runaway loop instead of hanging", async () => {
     const run = await runScript("while (true) {} return {};", {});
@@ -433,9 +429,12 @@ describe("job runtime: failure modes", () => {
 
     expect(run.status).toBe("cancelled");
     await expect
-      .poll(async () => (await readWorkflowRunLogLines(apiJson, spaceId, run)).join("\n"), {
-        timeout: 10_000,
-      })
+      .poll(
+        async () => (await readWorkflowRunLogLines(apiJson, spaceId, run)).join("\n"),
+        {
+          timeout: 10_000,
+        },
+      )
       .toContain("cleanup ran");
   }, 60_000);
 

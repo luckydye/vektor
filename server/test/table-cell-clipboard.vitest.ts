@@ -4,7 +4,6 @@ import { CellSelection } from "@tiptap/pm/tables";
 import { afterEach, describe, expect, it } from "vitest";
 import { contentExtensions } from "#editor/extensions.ts";
 
-
 let editor: Editor | null = null;
 
 const TABLE = `<table><tbody>

@@ -130,10 +130,13 @@ describe("bot channels", () => {
     });
     expect(write.status).toBe(403);
 
-    const patched = await apiRequest(`/api/v1/spaces/${spaceId}/chat/sessions/${channelId}`, {
-      method: "PATCH",
-      body: JSON.stringify({ access: "editor" }),
-    });
+    const patched = await apiRequest(
+      `/api/v1/spaces/${spaceId}/chat/sessions/${channelId}`,
+      {
+        method: "PATCH",
+        body: JSON.stringify({ access: "editor" }),
+      },
+    );
     expect(patched.status).toBe(200);
     const retried = await asBot(`/api/v1/spaces/${spaceId}/documents`, {
       method: "POST",
@@ -186,7 +189,11 @@ describe("bot channels", () => {
       threadRootSeq: root.seq,
     });
     expect(
-      await newSession({ visibility: "space", parentSessionId: channelId, threadRootSeq: root.seq }),
+      await newSession({
+        visibility: "space",
+        parentSessionId: channelId,
+        threadRootSeq: root.seq,
+      }),
     ).toBe(threadId);
     const nested = await acp("session/new", {
       visibility: "space",
@@ -208,9 +215,12 @@ describe("bot channels", () => {
     });
     expect(sessions[0].messageCount).toBeGreaterThan(0);
 
-    const deleted = await apiRequest(`/api/v1/spaces/${spaceId}/chat/sessions/${channelId}`, {
-      method: "DELETE",
-    });
+    const deleted = await apiRequest(
+      `/api/v1/spaces/${spaceId}/chat/sessions/${channelId}`,
+      {
+        method: "DELETE",
+      },
+    );
     expect(deleted.status).toBe(200);
     const gone = await apiRequest(`/api/v1/spaces/${spaceId}/chat/sessions/${threadId}`);
     expect(gone.status).toBe(404);

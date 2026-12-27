@@ -11,7 +11,9 @@ export function isModelPreviewRequest(
   searchParams: URLSearchParams,
   ext: string,
 ): boolean {
-  return searchParams.get("preview") === "1" && MODEL_EXTENSIONS.includes(ext.toLowerCase());
+  return (
+    searchParams.get("preview") === "1" && MODEL_EXTENSIONS.includes(ext.toLowerCase())
+  );
 }
 
 export async function serveModelPreview(

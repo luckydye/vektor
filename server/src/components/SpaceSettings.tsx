@@ -4,6 +4,10 @@ import { Permission } from "#acl/permissions.ts";
 import { useRunners } from "#composeables/useRunners.ts";
 import { useSpace } from "#composeables/useSpace.ts";
 import { isWorkflowCreationEnabled } from "#utils/spacePreferences.ts";
+import {
+  resolveSpaceSettingsHash,
+  SPACE_SETTINGS_TABS,
+} from "#utils/spaceSettingsDestinations.ts";
 import { ArchivedBots } from "./ArchivedBots.tsx";
 import { ArchivedDocuments } from "./ArchivedDocuments.tsx";
 import { Button } from "./Button.tsx";
@@ -19,10 +23,6 @@ import { SpaceMembers } from "./SpaceMembers.tsx";
 import { SpaceRunners } from "./SpaceRunners.tsx";
 import { SpaceSecretsSettings } from "./SpaceSecretsSettings.tsx";
 import { SpaceShareLinks } from "./SpaceShareLinks.tsx";
-import {
-  resolveSpaceSettingsHash,
-  SPACE_SETTINGS_TABS,
-} from "#utils/spaceSettingsDestinations.ts";
 
 export function SpaceSettings() {
   const { currentSpace } = useSpace();
@@ -58,7 +58,9 @@ export function SpaceSettings() {
         <div class="flex min-w-0 items-center gap-1.5 text-ui">
           <span class="truncate font-medium text-ink">{space.name}</span>
           <span class="text-ink-subtle max-md:hidden">/</span>
-          <span class="whitespace-nowrap text-ink-muted max-md:hidden">Space settings</span>
+          <span class="whitespace-nowrap text-ink-muted max-md:hidden">
+            Space settings
+          </span>
         </div>
       </div>
     );
@@ -87,9 +89,7 @@ export function SpaceSettings() {
         navigate(`${location.pathname}${location.search}#${id}`, { resolve: false })
       }
       panels={{
-        general: () => (
-          <SpaceGeneralSettings onSavingChange={setSavingGeneral} />
-        ),
+        general: () => <SpaceGeneralSettings onSavingChange={setSavingGeneral} />,
         access: () => (
           <>
             <SettingsSection

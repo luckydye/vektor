@@ -10,26 +10,23 @@ import {
   Show,
   Switch,
 } from "solid-js";
-import { cn } from "#utils/cn.ts";
 import { canAccessSettings, canEdit } from "#acl/permissions.ts";
-import {
-  useAgentRunnerTargets,
-  useBotActions,
-  useBotChannels,
-} from "#composeables/useBotChannels.ts";
-import { useRoute } from "#composeables/useRoute.ts";
+import { useBotActions, useBotChannels } from "#composeables/useBotChannels.ts";
+import { useDraftPanels } from "#composeables/useDraftPanels.ts";
+import { useExtensionDrafts } from "#composeables/useExtensionDrafts.ts";
 import {
   PALETTE_ACTION_ID,
   type QuickSearchResult,
   registerInlineQuickSearch,
   useQuickSearch,
 } from "#composeables/useQuickSearch.ts";
-import { useDraftPanels } from "#composeables/useDraftPanels.ts";
-import { useExtensionDrafts } from "#composeables/useExtensionDrafts.ts";
+import { useRoute } from "#composeables/useRoute.ts";
 import { useSpace } from "#composeables/useSpace.ts";
 import { useSpaceLayout } from "#composeables/useSpaceLayout.ts";
 import { useSpaceSettingsActions } from "#composeables/useSpaceSettingsActions.ts";
+import { useTranslation } from "#composeables/useTranslation.ts";
 import { Actions } from "#utils/actions.ts";
+import { cn } from "#utils/cn.ts";
 import { spacePath } from "#utils/utils.ts";
 import { BotChannelList } from "./BotChannelList.tsx";
 import { BotEditorDialog } from "./BotEditorDialog.tsx";
@@ -42,7 +39,6 @@ import { QuickSearchResults } from "./QuickSearchResults.tsx";
 import { SectionLabel } from "./SectionLabel.tsx";
 import { SpaceSwitcher } from "./SpaceSwitcher.tsx";
 import { UserProfile } from "./UserProfile.tsx";
-import { useTranslation } from "#composeables/useTranslation.ts";
 
 export function Navigation(props: {
   collapsed?: boolean;
@@ -95,7 +91,6 @@ export function Navigation(props: {
   const botChannels = useBotChannels();
   const botActions = useBotActions();
   const [showBotEditor, setShowBotEditor] = createSignal(false);
-  const targets = useAgentRunnerTargets(showBotEditor);
 
   const [searchQuery, setSearchQuery] = createSignal("");
   const [selectedResult, setSelectedResult] = createSignal(0);
@@ -278,7 +273,7 @@ export function Navigation(props: {
             class="contents"
             classList={{ hidden: documentTree()?.isCategoryPushed === true }}
           >
-            <div class="sidebar-group-pad flex flex-none flex-col gap-0.5 px-2">
+            <div class="sidebar-group-pad flex flex-none flex-col gap-0.5 px-2 max-md:px-4 max-md:mt-4">
               <MenuLink
                 icon="home"
                 text={t(layout.homeApp() ? "Home" : "Activity")}
@@ -294,6 +289,7 @@ export function Navigation(props: {
               />
               <Show when={userCanAccessSettings()}>
                 <MenuLink
+                  class="max-md:hidden"
                   icon="settings"
                   text={t("Settings")}
                   href={spacePath(currentSpace()?.slug, "/settings")}
@@ -305,7 +301,6 @@ export function Navigation(props: {
             <BotEditorDialog
               show={showBotEditor()}
               onUpdateShow={setShowBotEditor}
-              targets={targets() ?? []}
               onSave={async (draft) =>
                 navigate(`/bots/${await botActions.create(draft)}`)
               }
@@ -326,35 +321,37 @@ export function Navigation(props: {
                     <Show
                       when={visibleApps().length + drafts().length > 0 && !isLoading()}
                     >
-                      <div class="flex flex-none flex-col gap-0.5 px-2">
-                        <For each={visibleApps()}>
-                          {(app) => (
-                            <MenuLink
-                              icon="extension"
-                              iconSvg={app.route.menuItem?.icon}
-                              text={app.title}
-                              href={spacePath(
-                                currentSpace()?.slug,
-                                `/x/${app.route.path}`,
-                              )}
-                              isActive={activeRoute() === `x/${app.route.path}`}
-                            />
-                          )}
-                        </For>
-                        <For each={drafts()}>
-                          {(draft) => (
-                            <MenuLink
-                              icon="extension"
-                              text={draft.name}
-                              isOpen={isDraftOpen(draft.id)}
-                              onClick={() => toggleDraft(draft.id)}
-                            >
-                              <span class="sidebar-label-fade shrink-0 rounded-pill bg-accent-soft px-1.5 py-0.5 font-medium text-accent-text text-ui-xs">
-                                {t("Draft")}
-                              </span>
-                            </MenuLink>
-                          )}
-                        </For>
+                      <div class="flex-none px-2 max-md:px-4">
+                        <div class="sidebar-card flex flex-col gap-0.5">
+                          <For each={visibleApps()}>
+                            {(app) => (
+                              <MenuLink
+                                icon="extension"
+                                iconSvg={app.route.menuItem?.icon}
+                                text={app.title}
+                                href={spacePath(
+                                  currentSpace()?.slug,
+                                  `/x/${app.route.path}`,
+                                )}
+                                isActive={activeRoute() === `x/${app.route.path}`}
+                              />
+                            )}
+                          </For>
+                          <For each={drafts()}>
+                            {(draft) => (
+                              <MenuLink
+                                icon="extension"
+                                text={draft.name}
+                                isOpen={isDraftOpen(draft.id)}
+                                onClick={() => toggleDraft(draft.id)}
+                              >
+                                <span class="sidebar-label-fade shrink-0 rounded-pill bg-accent-soft px-1.5 py-0.5 font-medium text-accent-text text-ui-xs">
+                                  {t("Draft")}
+                                </span>
+                              </MenuLink>
+                            )}
+                          </For>
+                        </div>
                       </div>
                     </Show>
                   </Match>
@@ -373,7 +370,7 @@ export function Navigation(props: {
                     <PinnedDocuments />
                   </Match>
                   <Match when={section === "categories"}>
-                    <div class="sidebar-categories px-2">
+                    <div class="sidebar-categories px-2 max-md:px-4">
                       <Show when={documentTree()?.isEditMode}>
                         <div class="mb-1 flex min-h-[20px] items-center justify-between gap-3xs px-2">
                           <span class="truncate text-ink-subtle text-ui-xs">

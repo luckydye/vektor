@@ -15,6 +15,7 @@ export async function generateClientManifestModule(): Promise<void> {
     output,
     [
       "// Generated from the client build. Do not edit.",
+      "// @ts-nocheck",
       `export const clientManifest: Record<string, { file: string; css?: string[]; imports?: string[] }> = ${manifest.trim()};`,
       "",
     ].join("\n"),

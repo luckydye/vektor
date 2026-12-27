@@ -1244,7 +1244,10 @@ export function SpaceMembers() {
                           <div class="truncate font-medium text-ink">
                             {getAccessSummary(member)}
                           </div>
-                          <div class="truncate text-ink-subtle text-ui-sm" title={getAccessDetail(member)}>
+                          <div
+                            class="truncate text-ink-subtle text-ui-sm"
+                            title={getAccessDetail(member)}
+                          >
                             {getAccessDetail(member)}
                           </div>
                         </td>
@@ -1367,9 +1370,7 @@ export function SpaceMembers() {
                           </div>
                         </div>
                       </td>
-                      <td class="whitespace-nowrap px-4 py-2.5 text-ink-muted">
-                        Token
-                      </td>
+                      <td class="whitespace-nowrap px-4 py-2.5 text-ink-muted">Token</td>
                       <td class="px-4 py-2.5">
                         <div class="truncate font-medium text-ink">
                           <For each={token.resources}>
@@ -1379,7 +1380,10 @@ export function SpaceMembers() {
                             <span class="text-ink-subtle italic">No access</span>
                           </Show>
                         </div>
-                        <div class="truncate text-ink-subtle text-ui-sm" title={tokenIssuerLabel(token)}>
+                        <div
+                          class="truncate text-ink-subtle text-ui-sm"
+                          title={tokenIssuerLabel(token)}
+                        >
                           {tokenIssuerLabel(token)}
                         </div>
                       </td>

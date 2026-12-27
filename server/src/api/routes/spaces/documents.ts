@@ -205,15 +205,21 @@ export const GET: ApiRouteHandler = (context) =>
       return jsonResponse({ documents, total, limit, nextCursor });
     }
 
-    const { documents, total, nextCursor } = await invoke(spaceId, "documents.list", {
-      readable,
-      countTotal: viewer !== null,
-      limit,
-      documentType: typeParam,
-      excludeType: excludeTypeParam,
-      cursor,
-      includeFiles,
-    });
+    const actor = access.aclUserId ? { userId: access.aclUserId } : undefined;
+    const { documents, total, nextCursor } = await invoke(
+      spaceId,
+      "documents.list",
+      {
+        readable,
+        countTotal: viewer !== null,
+        limit,
+        documentType: typeParam,
+        excludeType: excludeTypeParam,
+        cursor,
+        includeFiles,
+      },
+      actor,
+    );
     return jsonResponse({ documents, total, limit, nextCursor });
   }, "Failed to list documents");
 

@@ -3,7 +3,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ExtensionInfo } from "#api/ApiClient.ts";
 import { renderWithLocale } from "./renderWithLocale.tsx";
 
-
 const RESULT_URL = "/uploads/artifacts/workflow/run_1/result.json";
 
 const EXTENSIONS: ExtensionInfo[] = [
@@ -143,9 +142,7 @@ async function mount() {
   host = document.createElement("div");
   document.body.append(host);
   dispose = renderWithLocale(
-    () => (
-      <WorkflowView documentId="doc_1" spaceId="space_1" extensions={EXTENSIONS} />
-    ),
+    () => <WorkflowView documentId="doc_1" spaceId="space_1" extensions={EXTENSIONS} />,
     host,
   );
   for (let i = 0; i < 10; i++) await new Promise((resolve) => setTimeout(resolve, 0));
