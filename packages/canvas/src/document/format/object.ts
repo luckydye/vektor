@@ -1,3 +1,5 @@
+import { constrainedIds } from "#canvas-lib/layout/constraint.ts";
+import { layoutRules } from "#canvas-lib/document/shapeLayout.ts";
 import * as Y from "yjs";
 import { applyGroups, type PropertyState, readProperty } from "./properties.ts";
 import {
@@ -71,12 +73,23 @@ export function dataRefs(
   type: string,
   data: Record<string, unknown>,
 ): Record<string, string | null> {
-  if (type !== "line") return {};
-  const end = (value: unknown) => {
-    const shape = (value as { shape?: unknown } | null)?.shape;
-    return typeof shape === "string" ? shape : null;
-  };
-  return { start: end(data.start), end: end(data.end) };
+  const refs: Record<string, string | null> = {};
+  if (type === "line") {
+    const end = (value: unknown) => {
+      const shape = (value as { shape?: unknown } | null)?.shape;
+      return typeof shape === "string" ? shape : null;
+    };
+    refs.start = end(data.start);
+    refs.end = end(data.end);
+  }
+  // A container can only be arranged once everything in it is loaded.
+  if (typeof data.layoutParent === "string") refs.layout = data.layoutParent;
+  const partners = layoutRules(data).flatMap((rule) => {
+    const [own, ...others] = constrainedIds(rule);
+    return others.filter((id) => id !== own);
+  });
+  for (const [index, id] of [...new Set(partners)].entries()) refs[`rule${index}`] = id;
+  return refs;
 }
 
 function plainValue(value: unknown): PropertyValue | undefined {

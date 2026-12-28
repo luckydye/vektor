@@ -1,6 +1,12 @@
 import { iconMarkup } from "#canvas-lib/icons.ts";
+import { layoutOf, layoutParentOf } from "#canvas-lib/document/shapeLayout.ts";
 import type { TranslationKey } from "#canvas-lib/lang.ts";
 import { drawRoundedRect, rectQuad } from "#canvas-lib/render/primitives.ts";
+import {
+  outlineStyle,
+  sectionFill,
+  shadowReach,
+} from "#canvas-lib/render/shapeGeometry.ts";
 import {
   drawTextField,
   drawTextLayout,
@@ -20,8 +26,16 @@ import {
   pointOnRotatedShape,
   rotateVector,
 } from "#canvas-lib/geometry.ts";
+import { blurProperty, outlineProperties, paintSurface } from "./outline.ts";
 
 const SECTION_BORDER = 6;
+
+const surfaceOf = (shape: CanvasShape): Rgba => parseColor(sectionFill(shape.data));
+
+/** Part of a design, which is seen and pressed like any shape instead of framing its content. */
+const isSurface = (shape: CanvasShape): boolean =>
+  layoutParentOf(shape.data) !== null ||
+  (layoutOf(shape.data) !== null && surfaceOf(shape)[3] > 0);
 
 function sectionFrame(shape: CanvasShape, helpers: CanvasPaintHelpers) {
   const { scale, dx, dy, dpr } = helpers;
@@ -42,18 +56,23 @@ function sectionFrame(shape: CanvasShape, helpers: CanvasPaintHelpers) {
       snap((frame.y + frame.height) * scale + dy) - top,
     ),
     transparent,
+    radius: outlineStyle(shape).radius * scale,
     fade: (alpha: number): Rgba => [color[0], color[1], color[2], color[3] * alpha],
   };
 }
 
 function paintSection(gpu: CanvasGpu, shape: CanvasShape, helpers: CanvasPaintHelpers) {
   if (shape.frame.width <= 0 || shape.frame.height <= 0) return;
-  const { quad, transparent, fade } = sectionFrame(shape, helpers);
-  if (typeof shape.data.background === "string") {
-    drawRoundedRect(gpu, quad, { fill: parseColor(shape.data.background) });
-  }
-  if (!transparent) drawRoundedRect(gpu, quad, { fill: fade(0.06) });
+  paintSurface(gpu, shape, surfaceOf(shape), helpers.scale);
+  const { quad, radius, transparent, fade } = sectionFrame(shape, helpers);
+  if (!transparent) drawRoundedRect(gpu, quad, { radius, fill: fade(0.06) });
 }
+
+/** Titles would lie on the neighbours of sections that a layout puts close together. */
+const showsTitle = (
+  shape: CanvasShape,
+  helpers: Pick<CanvasPaintHelpers, "selected">,
+): boolean => layoutParentOf(shape.data) === null || helpers.selected(shape.id);
 
 function paintSectionChrome(
   gpu: CanvasGpu,
@@ -63,8 +82,11 @@ function paintSectionChrome(
   const { scale, dx } = helpers;
   const frame = shape.frame;
   if (frame.width <= 0 || frame.height <= 0) return;
-  const outline = sectionFrame(shape, helpers);
-  drawRoundedRect(gpu, outline.quad, { stroke: outline.fade(0.9), strokeWidth: 1 });
+  const { quad, radius, transparent, fade } = sectionFrame(shape, helpers);
+  if (!transparent || !isSurface(shape)) {
+    drawRoundedRect(gpu, quad, { radius, stroke: fade(0.9), strokeWidth: 1 });
+  }
+  if (!showsTitle(shape, helpers)) return;
 
   const position = helpers.chromePosition(shape);
   const size = helpers.chromeSize(shape);
@@ -224,6 +246,17 @@ const SECTION_COLORS = [
   "#a78bfa",
 ] as const;
 
+const BACKGROUND_COLORS = [
+  "transparent",
+  "#ffffff",
+  "#dbeafe",
+  "#dcfce7",
+  "#fef3c7",
+  "#fee2e2",
+  "#ede9fe",
+  "#111827",
+] as const;
+
 function sectionClips(section: CanvasShape): boolean {
   return section.data.clip === true;
 }
@@ -278,7 +311,10 @@ export const CanvasSection = CanvasElement.create({
   addRender() {
     return {
       paint: paintSection,
-      hitTest: () => null,
+      // The body of a plain section lets clicks through to begin a selection.
+      hitTest: (shape, world) =>
+        isSurface(shape) && sectionContainsPoint(shape, world) ? "body" : null,
+      overflow: shadowReach,
       cursor: (_shape, region) =>
         region === "size"
           ? "text"
@@ -367,6 +403,15 @@ export const CanvasSection = CanvasElement.create({
 
   addProperties() {
     return [
+      {
+        kind: "swatches",
+        id: "background",
+        label: "Surface",
+        options: BACKGROUND_COLORS,
+        default: "transparent",
+      },
+      ...outlineProperties("transparent").filter(({ id }) => id !== "kind"),
+      blurProperty(surfaceOf),
       { kind: "toggle", id: "clip", label: "Clip contents", default: false },
     ] as const;
   },
@@ -419,6 +464,7 @@ function hitTestSection(
   );
   const size = helpers.chromeSize(shape);
   if (
+    showsTitle(shape, helpers) &&
     titleLocal.x >= 0 &&
     titleLocal.x <= size.width &&
     titleLocal.y >= 0 &&

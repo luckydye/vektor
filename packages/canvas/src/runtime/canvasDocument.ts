@@ -20,6 +20,7 @@ import { readProperty, sameValue } from "#canvas-lib/document/format/properties.
 import {
   type BBox,
   encodeCursorRecord,
+  encodeObjectRecord,
   encodePoints,
   type PropertyValue,
   preamble,
@@ -142,8 +143,10 @@ export function createCanvasDocument(options: CanvasDocumentOptions) {
     if (group === "data") {
       const type = objectType(object) ?? "";
       const data = objectToItem(object, undefined).item.data as Record<string, unknown>;
-      for (const [role, ref] of Object.entries(dataRefs(type, { ...data, ...patch }))) {
-        entries.push([`refs.${role}`, ref]);
+      const refs = dataRefs(type, { ...data, ...patch });
+      for (const [role, ref] of Object.entries(refs)) entries.push([`refs.${role}`, ref]);
+      for (const key of object.properties.keys()) {
+        if (key.startsWith("refs.") && !(key.slice(5) in refs)) entries.push([key, null]);
       }
     }
     entries.push(["updatedAt", Date.now()]);
@@ -211,11 +214,47 @@ export function createCanvasDocument(options: CanvasDocumentOptions) {
     setStrokeStyle,
     remove: (id: string) => store.remove(id),
     transact: (fn: () => void) => store.transact(fn),
+    /** Writes what follows from the change that is being reported, to be undone together. */
+    derive: (fn: () => void) => store.transact(fn, "derived"),
     destroy: () => sync.destroy(),
   };
 }
 
-export function localCanvasTransport(): CanvasTransport {
+/** Counts as in view everywhere, so that nothing of a snapshot is ever evicted. */
+const EVERYWHERE: BBox = [
+  -Number.MAX_SAFE_INTEGER,
+  -Number.MAX_SAFE_INTEGER,
+  Number.MAX_SAFE_INTEGER,
+  Number.MAX_SAFE_INTEGER,
+];
+
+function snapshotRecords(snapshot: CanvasSnapshotItems): Uint8Array[] {
+  const records: Uint8Array[] = [];
+  const store = createCanvasObjectStore({
+    bounds: () => EVERYWHERE,
+    send: (sent) => records.push(...sent.map(encodeObjectRecord)),
+  });
+  store.transact(() => {
+    for (const { id, entries, text } of [
+      ...snapshot.shapes.map(flattenShape),
+      ...snapshot.strokes.map(flattenStroke),
+    ]) {
+      store.create(id, entries, text !== undefined ? bodyFromMarkdown(text) : undefined);
+    }
+  });
+  return records;
+}
+
+export interface CanvasSnapshotItems {
+  shapes: Record<string, unknown>[];
+  strokes: Record<string, unknown>[];
+}
+
+/** A canvas without a server: it starts out as `snapshot`, and its edits go nowhere. */
+export function localCanvasTransport(
+  snapshot: CanvasSnapshotItems = { shapes: [], strokes: [] },
+): CanvasTransport {
+  let isDelivered = false;
   return {
     join(handlers) {
       queueMicrotask(() =>
@@ -224,8 +263,14 @@ export function localCanvasTransport(): CanvasTransport {
       return { send() {}, leave() {} };
     },
     outbox: () => null,
-    async load() {
-      const bytes = [preamble(), encodeCursorRecord("local")];
+    async load({ views }) {
+      const bytes = [preamble()];
+      // The first region brings the whole snapshot, so later ones have nothing to add.
+      if (views && !isDelivered) {
+        isDelivered = true;
+        bytes.push(...snapshotRecords(snapshot));
+      }
+      bytes.push(encodeCursorRecord("local"));
       return new ReadableStream<Uint8Array>({
         start(controller) {
           for (const chunk of bytes) controller.enqueue(chunk);

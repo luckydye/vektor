@@ -282,6 +282,16 @@ const FALLBACK = icons.missing;
 
 const templates = new Map<string, HTMLTemplateElement>();
 const stamped = new WeakMap<Element, string>();
+const sanitized = new Map<string, string>();
+
+function sanitizedIcon(svg: string): string {
+  let clean = sanitized.get(svg);
+  if (clean === undefined) {
+    clean = sanitizeSvgMarkup(svg);
+    sanitized.set(svg, clean);
+  }
+  return clean;
+}
 
 function iconNode(svg: string): Node {
   let template = templates.get(svg);
@@ -317,7 +327,7 @@ interface Props {
 
 export function Icon(props: Props) {
   const svg = () => {
-    if (props.svg) return sanitizeSvgMarkup(props.svg) || FALLBACK;
+    if (props.svg) return sanitizedIcon(props.svg) || FALLBACK;
     if (props.name) return icons[props.name] ?? FALLBACK;
     return "";
   };

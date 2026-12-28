@@ -1,6 +1,12 @@
+import { stackShapes } from "#canvas-lib/document/shapeLayout.ts";
 import type { Font } from "#canvas-lib/render/font.ts";
 import type { FontFace } from "#canvas-lib/render/fonts.ts";
-import { averageFill, fillOpacity, shapeFill } from "#canvas-lib/render/gradient.ts";
+import {
+  averageFill,
+  type FillPaint,
+  fillOpacity,
+  shapeFill,
+} from "#canvas-lib/render/gradient.ts";
 import {
   contrastText,
   dashPattern,
@@ -15,6 +21,7 @@ import {
   nodesToWorld,
   outlineStyle,
   resolveLine,
+  sectionFill,
   type ShapeLike,
   shapeShadow,
 } from "#canvas-lib/render/shapeGeometry.ts";
@@ -174,15 +181,14 @@ function shadowOutline(
   );
 }
 
-function paintGeo(
+function paintSurface(
   raster: Raster,
   view: RasterView,
   shape: SceneShape,
-  faces: ReadonlyMap<FontFace, Font>,
+  fill: FillPaint,
 ) {
   const outlined = outlineWorld(view, shape);
   const { style } = outlined;
-  const fill = shapeFill(shape);
   const opacity = fillOpacity(fill);
   shadowOutline(raster, view, shape, outlined, opacity.max > 0);
   if (outlined.closed) {
@@ -191,6 +197,16 @@ function paintGeo(
     fillWorldPath(raster, view, outlined.fill, fill, shape.frame);
   }
   if (outlined.stroke) fillWorldPath(raster, view, outlined.stroke, rgba(style.stroke));
+}
+
+function paintGeo(
+  raster: Raster,
+  view: RasterView,
+  shape: SceneShape,
+  faces: ReadonlyMap<FontFace, Font>,
+) {
+  paintSurface(raster, view, shape, shapeFill(shape));
+  const style = outlineStyle(shape);
   const text = typeof shape.data.text === "string" ? shape.data.text : "";
   if (!text.trim()) return;
   const box = geoLabelBox(style, shape.frame);
@@ -284,12 +300,10 @@ function paintLine(
 }
 
 function paintSection(raster: Raster, view: RasterView, shape: SceneShape) {
-  if (typeof shape.data.background === "string") {
-    fillWorldPath(raster, view, rectPath(shape), rgba(shape.data.background));
-  }
+  paintSurface(raster, view, shape, rgba(sectionFill(shape.data)));
   if (shape.style.color === "transparent") return;
   const color = rgba(shape.style.color);
-  fillWorldPath(raster, view, rectPath(shape), [
+  fillWorldPath(raster, view, rectPath(shape, outlineStyle(shape).radius), [
     color[0],
     color[1],
     color[2],
@@ -448,10 +462,7 @@ export async function renderScene(options: {
   const view: RasterView = { scale, dx: -region.x * scale, dy: -region.y * scale };
   const byId = new Map(options.shapes.map((shape) => [shape.id, shape]));
   const lookup = (id: string) => byId.get(id);
-  const ordered = [...options.shapes].sort(
-    (a, b) =>
-      typeLayer(a.type) - typeLayer(b.type) || a.z - b.z || a.id.localeCompare(b.id),
-  );
+  const ordered = stackShapes(options.shapes, typeLayer);
   for (const shape of ordered) {
     if (shape.type === "geo") paintGeo(raster, view, shape, faces);
     else if (shape.type === "line") paintLine(raster, view, shape, lookup, faces);

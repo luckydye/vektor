@@ -1,8 +1,11 @@
 import { useLocation, useNavigate } from "@solidjs/router";
+import type { CanvasSnapshotItems } from "@vektorapp/canvas";
 import {
+  batch,
   createEffect,
   createMemo,
   createSignal,
+  type JSX,
   Match,
   on,
   onCleanup,
@@ -11,15 +14,19 @@ import {
   Switch,
 } from "solid-js";
 import { isServer } from "solid-js/web";
+import { CanvasRevision } from "#canvas/ui/CanvasRevision.tsx";
 import { BottomBanner } from "#components/BottomBanner.tsx";
 import { useSpace } from "#composeables/useSpace.ts";
 import { isSerializedDocumentType } from "#documents/types.ts";
+import { extensions } from "#extensions/manager.ts";
 import { Icon } from "./Icon.tsx";
 
 interface Props {
   documentId: string;
   documentType: string;
   spaceId: string;
+  /** The live document. */
+  children: JSX.Element;
 }
 
 type DocumentViewElement = HTMLElement & {
@@ -34,6 +41,9 @@ export function RevisionView(props: Props) {
   const [viewingRevision, setViewingRevision] = createSignal(false);
   const [revisionNumber, setRevisionNumber] = createSignal<number | null>(null);
   const [revisionContent, setRevisionContent] = createSignal("");
+  const [canvasSnapshot, setCanvasSnapshot] = createSignal<CanvasSnapshotItems | null>(
+    null,
+  );
   const [showingDiff, setShowingDiff] = createSignal(false);
   const [diffContent, setDiffContent] = createSignal("");
   const [diffBaseNumber, setDiffBaseNumber] = createSignal<number | null>(null);
@@ -74,12 +84,15 @@ export function RevisionView(props: Props) {
   });
 
   function clearRevisionState() {
-    setViewingRevision(false);
-    setRevisionNumber(null);
-    setRevisionContent("");
-    setShowingDiff(false);
-    setDiffContent("");
-    setDiffBaseNumber(null);
+    batch(() => {
+      setViewingRevision(false);
+      setRevisionNumber(null);
+      setRevisionContent("");
+      setCanvasSnapshot(null);
+      setShowingDiff(false);
+      setDiffContent("");
+      setDiffBaseNumber(null);
+    });
   }
 
   createEffect(
@@ -96,12 +109,17 @@ export function RevisionView(props: Props) {
 
   function handleRevisionView(event: Event) {
     const detail = (event as CustomEvent).detail;
-    setViewingRevision(true);
-    setRevisionNumber(detail.revision);
-    setRevisionContent(detail.content);
-    setShowingDiff(false);
-    setDiffContent("");
-    setDiffBaseNumber(null);
+    batch(() => {
+      setViewingRevision(true);
+      setRevisionNumber(detail.revision);
+      setRevisionContent(detail.content);
+      setCanvasSnapshot(
+        props.documentType === "canvas" ? JSON.parse(detail.content) : null,
+      );
+      setShowingDiff(false);
+      setDiffContent("");
+      setDiffBaseNumber(null);
+    });
   }
 
   function handleRevisionClose() {
@@ -137,12 +155,16 @@ export function RevisionView(props: Props) {
       const header = Number.parseInt(response.headers.get("X-Diff-Base-Rev") ?? "", 10);
       const baseRev = Number.isNaN(header) ? base : header;
 
-      setDiffContent(await response.text());
-      setDiffBaseNumber(baseRev);
-      setShowingDiff(true);
-      setViewingRevision(true);
-      setRevisionNumber(detail.revision);
-      setRevisionContent("");
+      const html = await response.text();
+      batch(() => {
+        setDiffContent(html);
+        setDiffBaseNumber(baseRev);
+        setShowingDiff(true);
+        setViewingRevision(true);
+        setRevisionNumber(detail.revision);
+        setRevisionContent("");
+        setCanvasSnapshot(null);
+      });
 
       if (baseRev !== null) {
         const query = new URLSearchParams(location.search);
@@ -171,69 +193,87 @@ export function RevisionView(props: Props) {
   });
 
   return (
-    <Show when={viewingRevision()}>
-      <div>
-        <BottomBanner>
-          <div class="pointer-events-auto flex w-full flex-col gap-3 rounded-lg border border-amber-200 bg-amber-50 px-5 py-4 shadow-large sm:flex-row sm:items-center sm:justify-between">
-            <div class="flex min-w-0 flex-1 items-center gap-3">
-              <Icon class="h-5 w-5 shrink-0 text-amber-600" name="activity" />
-              <div class="min-w-0">
-                <p class="font-semibold text-amber-900 text-size-medium">
-                  {showingDiff() ? "Comparing" : "Viewing"} Revision {revisionNumber()}
-                  <Show when={showingDiff() && diffBaseNumber() !== null}>
-                    {` with Revision ${diffBaseNumber()}`}
-                  </Show>
-                </p>
-                <p class="my-0! flex flex-wrap items-center gap-3 text-amber-700 text-size-small">
-                  <Switch
-                    fallback={
-                      <>
-                        This is a historical version of the document. Changes cannot be
-                        made.
-                      </>
-                    }
-                  >
-                    <Match when={showingDiff()}>
-                      {diffDescription()}
-                      <Show when={!isSerializedDocumentType(props.documentType)}>
-                        <span class="inline-flex items-center gap-2">
-                          <span class="rounded-xs bg-green-100 px-1 text-green-700 no-underline">
-                            added
+    <>
+      <Show when={viewingRevision()}>
+        <div>
+          <BottomBanner>
+            <div class="pointer-events-auto flex w-full flex-col gap-3 rounded-lg border border-amber-200 bg-amber-50 px-5 py-4 shadow-large sm:flex-row sm:items-center sm:justify-between">
+              <div class="flex min-w-0 flex-1 items-center gap-3">
+                <Icon class="h-5 w-5 shrink-0 text-amber-600" name="activity" />
+                <div class="min-w-0">
+                  <p class="font-semibold text-amber-900 text-size-medium">
+                    {showingDiff() ? "Comparing" : "Viewing"} Revision {revisionNumber()}
+                    <Show when={showingDiff() && diffBaseNumber() !== null}>
+                      {` with Revision ${diffBaseNumber()}`}
+                    </Show>
+                  </p>
+                  <p class="my-0! flex flex-wrap items-center gap-3 text-amber-700 text-size-small">
+                    <Switch
+                      fallback={
+                        <>
+                          This is a historical version of the document. Changes cannot be
+                          made.
+                        </>
+                      }
+                    >
+                      <Match when={showingDiff()}>
+                        {diffDescription()}
+                        <Show when={!isSerializedDocumentType(props.documentType)}>
+                          <span class="inline-flex items-center gap-2">
+                            <span class="rounded-xs bg-green-100 px-1 text-green-700 no-underline">
+                              added
+                            </span>
+                            <span class="rounded-xs bg-red-100 px-1 text-red-700 line-through">
+                              removed
+                            </span>
                           </span>
-                          <span class="rounded-xs bg-red-100 px-1 text-red-700 line-through">
-                            removed
-                          </span>
-                        </span>
-                      </Show>
-                    </Match>
-                  </Switch>
-                </p>
+                        </Show>
+                      </Match>
+                    </Switch>
+                  </p>
+                </div>
               </div>
+              <button
+                type="button"
+                onClick={closeRevisionView}
+                class="shrink-0 rounded-sm border border border-warning-line bg-warning-soft text-warning-text text-ui-lg transition-colors hover:bg-warning-line/50"
+              >
+                Show published version
+              </button>
             </div>
-            <button
-              type="button"
-              onClick={closeRevisionView}
-              class="shrink-0 rounded-sm border border border-warning-line bg-warning-soft text-warning-text text-ui-lg transition-colors hover:bg-warning-line/50"
-            >
-              Show published version
-            </button>
-          </div>
-        </BottomBanner>
+          </BottomBanner>
 
-        <Switch
-          fallback={
-            <div>
-              <document-view ref={setDocViewEl as never} />
-            </div>
-          }
-        >
-          <Match when={isSerializedDocumentType(props.documentType) && !showingDiff()}>
-            <pre class="overflow-auto whitespace-pre-wrap p-m font-mono text-size-small">
-              {revisionContent()}
-            </pre>
-          </Match>
-        </Switch>
-      </div>
-    </Show>
+          <Switch
+            fallback={
+              <div>
+                <document-view ref={setDocViewEl as never} />
+              </div>
+            }
+          >
+            <Match when={canvasSnapshot()}>
+              {(snapshot) => (
+                <div class="h-screen max-md:h-(--app-height)">
+                  <CanvasRevision
+                    spaceId={props.spaceId}
+                    documentId={props.documentId}
+                    snapshot={snapshot()}
+                    plugins={extensions.canvasPlugins}
+                  />
+                </div>
+              )}
+            </Match>
+            <Match when={isSerializedDocumentType(props.documentType) && !showingDiff()}>
+              <pre class="overflow-auto whitespace-pre-wrap p-m font-mono text-size-small">
+                {revisionContent()}
+              </pre>
+            </Match>
+          </Switch>
+        </div>
+      </Show>
+      {/* Two canvases would compete for the same shortcuts. */}
+      <Show when={!(props.documentType === "canvas" && viewingRevision())}>
+        {props.children}
+      </Show>
+    </>
   );
 }

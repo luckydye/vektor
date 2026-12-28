@@ -9,6 +9,7 @@ export type {
   CanvasCollaborationFactory,
   CanvasDocumentCollaboration,
 } from "./document/collaboration.ts";
+export { iconMarkup as canvasIconMarkup } from "./icons.ts";
 export {
   type CanvasHostPlatform,
   type CanvasPlatformOptions,
@@ -16,7 +17,10 @@ export {
 } from "./platform.ts";
 export type { ShapeGradient } from "./render/gradient.ts";
 export type { ShapeShadow } from "./render/shapeGeometry.ts";
-export { localCanvasTransport } from "./runtime/canvasDocument.ts";
+export {
+  type CanvasSnapshotItems,
+  localCanvasTransport,
+} from "./runtime/canvasDocument.ts";
 export type {
   CanvasCommentDraft,
   CanvasEditChipView,
@@ -30,6 +34,12 @@ export type {
   CanvasToolId,
   CanvasToolProperty,
 } from "./runtime/extensionApi.ts";
+export type {
+  CanvasConnection,
+  CanvasLayoutPanel,
+  CanvasLayoutRule,
+  CanvasSizing,
+} from "./runtime/layoutPanel.ts";
 export {
   type CanvasEditMode,
   type CanvasImageProcessor,
