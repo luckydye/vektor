@@ -1,6 +1,7 @@
 /** The part of the Workers runtime used here; its full types would replace the DOM's everywhere. */
 declare module "cloudflare:workers" {
   import type {
+    Ai,
     D1Database,
     DurableObjectNamespace,
     DurableObjectState,
@@ -10,6 +11,7 @@ declare module "cloudflare:workers" {
   import type { SpaceObject } from "#services/cloudflare/spaceObject.ts";
 
   interface Bindings {
+    AI: Ai;
     DB: D1Database;
     FILES: R2Bucket;
     IMAGES: ImagesBinding;

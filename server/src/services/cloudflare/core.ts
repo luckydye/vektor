@@ -12,6 +12,7 @@ import {
 } from "#core/wasm/core.js";
 import coreModule from "#core/wasm/core_bg.wasm";
 import { bucketFolder } from "./bucket.ts";
+import { EMBEDDING_MODEL, embed } from "./embeddings.ts";
 import type { ObjectSql } from "./objectSql.ts";
 
 /** Takes the place of the native addon: `#core/native/addon.ts` resolves here on Workers. */
@@ -57,6 +58,8 @@ export function openCore(
       const send = deliver;
       withCore(owner(), () => send(payload));
     },
+    EMBEDDING_MODEL,
+    embed,
     process.env,
   );
 }

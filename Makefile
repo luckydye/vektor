@@ -100,7 +100,7 @@ deploy-worker: build-worker ## Deploy the server to Cloudflare, after bringing t
 .PHONY: dev-worker
 dev-worker: build-worker ## Run the server as a Cloudflare Worker on the local runtime, without sign-in.
 	cd server && bunx wrangler d1 migrations apply DB --local
-	cd server && bunx wrangler dev --var VEKTOR_NO_AUTH:1 --var AUTH_SECRET:local-development
+	cd server && bunx wrangler dev --local --var VEKTOR_NO_AUTH:1 --var AUTH_SECRET:local-development
 
 # --- App ---
 

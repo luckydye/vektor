@@ -1,18 +1,21 @@
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use js_sys::{Function, Object, Reflect, Uint8Array};
+use js_sys::{Array, Float32Array, Function, Object, Promise, Reflect, Uint8Array};
 use serde_json::json;
 use wasm_bindgen::prelude::*;
+use wasm_bindgen_futures::JsFuture;
 
 use vektor_core::blob::r2::{JsBucket, R2BlobStore};
 use vektor_core::blob::{BlobStore, ByteRange, ConditionalPut, ListOptions, PutCondition};
-use vektor_core::db::conn::{DurableSql, JsSql};
+use vektor_core::db::conn::{js_error, DurableSql, JsSql};
 use vektor_core::db::{create_id, ChangeSink, IdType, SpaceChange};
 use vektor_core::platform::config::Config;
 use vektor_core::platform::deps::SpaceDeps;
 use vektor_core::platform::locator::{SpaceLocation, SpaceLocator};
 use vektor_core::platform::state::Platform;
+use vektor_core::search::embedding::Embedder;
+use vektor_core::wasm::AssertSend;
 use vektor_core::{Error, Result};
 
 use crate::body::{body_from, CoreBody};
@@ -33,6 +36,34 @@ impl ChangeSink for JsSink {
         if let Err(error) = self.0.call1(&JsValue::NULL, &payload.into()) {
             wasm_bindgen::throw_val(error);
         }
+    }
+}
+
+/// The model runs elsewhere; `embed` takes the texts and resolves to their vectors.
+struct JsEmbedder {
+    model: String,
+    embed: Function,
+}
+unsafe impl Send for JsEmbedder {}
+unsafe impl Sync for JsEmbedder {}
+
+impl JsEmbedder {
+    async fn call(&self, texts: &[String]) -> Js<Vec<Vec<f32>>> {
+        let texts: Array = texts.iter().map(|text| JsValue::from_str(text)).collect();
+        let vectors = self.embed.call1(&JsValue::NULL, &texts)?.dyn_into::<Promise>()?;
+        let vectors = JsFuture::from(vectors).await?.dyn_into::<Array>()?;
+        Ok(vectors.iter().map(|vector| Float32Array::new(&vector).to_vec()).collect())
+    }
+}
+
+#[async_trait]
+impl Embedder for JsEmbedder {
+    fn model(&self) -> &str {
+        &self.model
+    }
+
+    async fn embed(&self, texts: &[String]) -> Result<Vec<Vec<f32>>> {
+        AssertSend(self.call(texts)).await.map_err(js_error)
     }
 }
 
@@ -73,11 +104,15 @@ impl CorePlatform {
         blobs: JsBucket,
         transforms: JsBucket,
         on_change: Function,
+        embedding_model: String,
+        embed: Function,
         settings: &Object,
     ) -> Js<CorePlatform> {
         let config =
             Config::from_settings(|name| Reflect::get(settings, &name.into()).ok()?.as_string());
-        let deps = SpaceDeps::from_config(&config).map_err(js_err)?;
+        let deps = SpaceDeps::from_config(&config)
+            .map_err(js_err)?
+            .with_embedder(Arc::new(JsEmbedder { model: embedding_model, embed }));
         let sql = sql.map(DurableSql);
         Ok(Self {
             inner: Platform::open_with(
