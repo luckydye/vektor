@@ -122,7 +122,7 @@ Turns run inside the `SpaceObject` (`services/cloudflare/agent.ts`), and an alar
 
 The space's object tracks the runs with `vektor-jobs`, built for wasm (`native/jobs-wasm`), and sends each job to a `JobObject` (`jobs.ts`, `jobObject.ts`). A job for a connected node goes there instead. The space stays awake while a run lasts. The job cache is in R2 under `job-cache/`. Still to do:
 
-- `exec`, and with it `pandoc` and `rsvg-convert`, fails in a `JobObject`, which has no processes. Such a job needs a node or an external runner ([runners.md](runners.md)), or a container.
+- Jobs on Cloudflare have no binaries: `exec`, and with it `pandoc` and `rsvg-convert`, fails in a `JobObject`. Such a job needs a machine runner ([runners.md](runners.md)), which will be a paid feature. Nothing limits runners to paying spaces yet.
 - External runners have not been tried from a Worker. The check of their address uses Node's `dns.lookup`.
 - A scratch directory is in memory and shares the object's 128 MB.
 
