@@ -3,15 +3,28 @@ import { APIError, createAuthEndpoint, sessionMiddleware } from "better-auth/api
 import { setSessionCookie } from "better-auth/cookies";
 import { constantTimeEqual, generateRandomString } from "better-auth/crypto";
 
-const CODE_TTL_MS = 2 * 60 * 1000;
-const HEX_64 = /^[0-9a-f]{64}$/;
-const CODE = /^[A-Za-z0-9]{32}$/;
+export const HANDOFF_TTL_MS = 2 * 60 * 1000;
+export const HEX_64 = /^[0-9a-f]{64}$/;
+export const CODE = /^[A-Za-z0-9]{32}$/;
 
-async function sha256Hex(value: string): Promise<string> {
+export async function sha256Hex(value: string): Promise<string> {
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
   return Array.from(new Uint8Array(digest), (byte) =>
     byte.toString(16).padStart(2, "0"),
   ).join("");
+}
+
+export function handoffCode(): string {
+  return generateRandomString(32, "a-z", "A-Z", "0-9");
+}
+
+export function handoffIdentifier(code: string): string {
+  return `desktop-handoff:${code}`;
+}
+
+/** The link that hands `code` to the app on this device. */
+export function handoffLink(code: string): string {
+  return `vektor-desktop://auth?code=${encodeURIComponent(code)}`;
 }
 
 export const desktopAuth = () =>
@@ -26,13 +39,13 @@ export const desktopAuth = () =>
           if (typeof challenge !== "string" || !HEX_64.test(challenge)) {
             throw new APIError("BAD_REQUEST", { message: "Invalid challenge" });
           }
-          const code = generateRandomString(32, "a-z", "A-Z", "0-9");
+          const code = handoffCode();
           await ctx.context.internalAdapter.createVerificationValue({
-            identifier: `desktop-handoff:${code}`,
+            identifier: handoffIdentifier(code),
             value: JSON.stringify({ userId: ctx.context.session.user.id, challenge }),
-            expiresAt: new Date(Date.now() + CODE_TTL_MS),
+            expiresAt: new Date(Date.now() + HANDOFF_TTL_MS),
           });
-          return ctx.json({ code });
+          return ctx.json({ url: handoffLink(code) });
         },
       ),
 
@@ -50,7 +63,7 @@ export const desktopAuth = () =>
             throw new APIError("BAD_REQUEST", { message: "Invalid sign-in link" });
           }
           const stored = await ctx.context.internalAdapter.consumeVerificationValue(
-            `desktop-handoff:${code}`,
+            handoffIdentifier(code),
           );
           if (!stored || stored.expiresAt < new Date()) {
             throw new APIError("UNAUTHORIZED", { message: "Sign-in link expired" });

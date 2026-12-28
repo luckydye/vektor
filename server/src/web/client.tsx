@@ -6,6 +6,10 @@ import { PAGE_DATA_ID, type PageName } from "./pages.ts";
 const PAGE_CLIENTS: Record<PageName, (props: unknown) => Promise<unknown> | undefined> = {
   login: (props) =>
     import("./pages/LoginPage.tsx").then((m) => hydratePage(m.LoginPage, props)),
+  issuerLogin: (props) =>
+    import("./pages/IssuerLoginPage.tsx").then((m) =>
+      hydratePage(m.IssuerLoginPage, props),
+    ),
   desktopLogin: (props) =>
     import("./pages/DesktopLoginPage.tsx").then((m) =>
       hydratePage(m.DesktopLoginPage, props),

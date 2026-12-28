@@ -158,7 +158,13 @@ export function registerWebRoutes(app: Hono<ApiBindings>, web: WebRuntime): void
     const callbackURL =
       nextUrl && nextUrl.origin === url.origin ? nextUrl.pathname + nextUrl.search : "/";
     const signInPath = services.identity.signInPath(callbackURL);
-    if (signInPath) return c.redirect(signInPath);
+    if (signInPath) {
+      return web.html(
+        "issuerLogin",
+        { lang, signInPath },
+        { lang, title: "Vektor", publicEnv },
+      );
+    }
     const loginHint = url.searchParams.get("login_hint") ?? undefined;
 
     return web.html(

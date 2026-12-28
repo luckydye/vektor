@@ -1,6 +1,10 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
-import { symmetricDecodeJWT, symmetricEncodeJWT } from "better-auth/crypto";
-import { eq } from "drizzle-orm";
+import {
+  constantTimeEqual,
+  symmetricDecodeJWT,
+  symmetricEncodeJWT,
+} from "better-auth/crypto";
+import { eq, lt } from "drizzle-orm";
 import {
   ANONYMOUS,
   accountFromClaims,
@@ -8,7 +12,16 @@ import {
   type StoredAccount,
   signedIn,
 } from "./accounts.ts";
-import { user } from "./schema.ts";
+import {
+  CODE,
+  HANDOFF_TTL_MS,
+  HEX_64,
+  handoffCode,
+  handoffIdentifier,
+  handoffLink,
+  sha256Hex,
+} from "./desktopAuth.ts";
+import { user, verification } from "./schema.ts";
 import { verifyToken } from "./tokens.ts";
 import type {
   CreateProvider,
@@ -26,6 +39,8 @@ const DEFAULT_SCOPES = "openid profile email offline_access";
 const DEFAULT_GROUPS_CLAIM = "groups";
 const SIGN_IN_PATH = "/api/auth/oidc/sign-in";
 const CALLBACK_PATH = "/api/auth/oidc/callback";
+const HANDOFF_START_PATH = "/api/auth/desktop-handoff/start";
+const HANDOFF_COMPLETE_PATH = "/api/auth/desktop-handoff/complete";
 
 interface IssuerMetadata {
   issuer: string;
@@ -53,6 +68,8 @@ interface SignInFlow {
   nonce: string;
   codeVerifier: string;
   callbackURL: string;
+  /** Set when the session is for the app that made this challenge, not for this browser. */
+  appChallenge?: string;
 }
 
 function readSettings(config: OidcConfig) {
@@ -318,6 +335,7 @@ function createOidcProvider(
 
   async function beginSignIn(
     callbackURL: string,
+    appChallenge?: string,
   ): Promise<{ location: string; setCookie: string }> {
     const meta = await issuerMetadata();
     const { clientId, scopes, siteUrl, secret } = settings;
@@ -326,6 +344,7 @@ function createOidcProvider(
       nonce: base64url(24),
       codeVerifier: base64url(48),
       callbackURL,
+      appChallenge,
     };
 
     const url = new URL(meta.authorization_endpoint);
@@ -377,10 +396,68 @@ function createOidcProvider(
       nonce: flow.nonce,
     });
     if (!established) return null;
+    const cookieForSession = await sessionCookie(established.sealed);
+    if (flow.appChallenge) {
+      const code = await keepForApp(flow.appChallenge, cookieForSession);
+      return { callbackURL: handoffLink(code), setCookies: [clearedCookie(FLOW_COOKIE)] };
+    }
     return {
       callbackURL: flow.callbackURL,
-      setCookies: [await sessionCookie(established.sealed), clearedCookie(FLOW_COOKIE)],
+      setCookies: [cookieForSession, clearedCookie(FLOW_COOKIE)],
     };
+  }
+
+  async function keepForApp(challenge: string, setCookie: string): Promise<string> {
+    const code = handoffCode();
+    const now = new Date();
+    await db().delete(verification).where(lt(verification.expiresAt, now));
+    await db()
+      .insert(verification)
+      .values({
+        id: randomUUID(),
+        identifier: handoffIdentifier(code),
+        value: JSON.stringify({ challenge, setCookie }),
+        expiresAt: new Date(now.getTime() + HANDOFF_TTL_MS),
+        createdAt: now,
+        updatedAt: now,
+      });
+    return code;
+  }
+
+  /** The app has its own sign-in at the issuer: sharing the browser's refresh token breaks both where the issuer rotates them. */
+  async function startHandoff(request: Request): Promise<Response> {
+    const { challenge } = (await request.json()) as { challenge?: unknown };
+    if (typeof challenge !== "string" || !HEX_64.test(challenge)) {
+      return refuse(400, "Invalid challenge");
+    }
+    const started = await beginSignIn("/", challenge);
+    return Response.json(
+      { url: started.location },
+      { headers: { "Set-Cookie": started.setCookie } },
+    );
+  }
+
+  async function completeHandoff(params: URLSearchParams): Promise<Response> {
+    const code = params.get("code");
+    const verifier = params.get("verifier");
+    if (!code || !CODE.test(code) || !verifier || !HEX_64.test(verifier)) {
+      return refuse(400, "Invalid sign-in link");
+    }
+    const [stored] = await db()
+      .delete(verification)
+      .where(eq(verification.identifier, handoffIdentifier(code)))
+      .returning();
+    if (!stored || stored.expiresAt < new Date()) {
+      return refuse(401, "Sign-in link expired");
+    }
+    const { challenge, setCookie } = JSON.parse(stored.value) as {
+      challenge: string;
+      setCookie: string;
+    };
+    if (!constantTimeEqual(await sha256Hex(verifier), challenge)) {
+      return refuse(401, "Invalid sign-in link");
+    }
+    return redirect("/", [setCookie]);
   }
 
   async function signOut(): Promise<{ url?: string; setCookie: string }> {
@@ -416,6 +493,15 @@ function createOidcProvider(
       const signedIn = await completeSignIn(request.headers, { code, state });
       if (!signedIn) return refuse(400, "Sign-in failed: start again from /login");
       return redirect(signedIn.callbackURL, signedIn.setCookies);
+    }
+
+    if (route === `POST ${HANDOFF_START_PATH}`) {
+      if (!current.session) return refuse(401, "Not signed in");
+      return startHandoff(request);
+    }
+
+    if (route === `GET ${HANDOFF_COMPLETE_PATH}`) {
+      return completeHandoff(url.searchParams);
     }
 
     if (route === "GET /api/auth/get-session") {
