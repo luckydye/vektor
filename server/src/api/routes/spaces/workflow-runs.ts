@@ -1,4 +1,4 @@
-import { authenticateJobTokenOrSpaceRole } from "#acl/guards.ts";
+import { authenticateJobTokenOrSpaceRole, verifyAccess } from "#acl/guards.ts";
 import { resolveIdentity } from "#acl/identity.ts";
 import { Permission, ResourceType } from "#acl/permissions.ts";
 import { filterReadableResources } from "#acl/store.ts";
@@ -156,6 +156,18 @@ export const POST: ApiRouteHandler = (context) =>
         await invoke(spaceId, "runs.ensureRecovered");
         const priorRun = await invoke(spaceId, "runs.get", { runId: resumeFromRunId });
         if (!priorRun) return notFoundResponse("Run");
+        if (documentId && documentId !== priorRun.documentId) {
+          return badRequestResponse("documentId does not match the resumed run");
+        }
+        if (initiatedByUserId) {
+          await verifyAccess(
+            context.var.services,
+            spaceId,
+            { type: ResourceType.DOCUMENT, id: priorRun.documentId },
+            initiatedByUserId,
+            Permission.EDITOR,
+          );
+        }
         if (priorRun.status === "pending" || priorRun.status === "running") {
           return badRequestResponse("Cannot resume a run that is still in progress");
         }
@@ -173,6 +185,16 @@ export const POST: ApiRouteHandler = (context) =>
       }
 
       if (!documentId) return badRequestResponse("documentId is required");
+
+      if (initiatedByUserId) {
+        await verifyAccess(
+          context.var.services,
+          spaceId,
+          { type: ResourceType.DOCUMENT, id: documentId },
+          initiatedByUserId,
+          Permission.EDITOR,
+        );
+      }
 
       const doc = await invoke(spaceId, "documents.get", { id: documentId });
       if (!doc) return notFoundResponse("Document");

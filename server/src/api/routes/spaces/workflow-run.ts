@@ -105,6 +105,13 @@ function cancelWorkflowRun(
       await invoke(spaceId, "runs.ensureRecovered");
       const run = await invoke(spaceId, "runs.get", { runId });
       if (!run) return notFoundResponse("Run");
+      await verifyAccess(
+        services,
+        spaceId,
+        { type: ResourceType.DOCUMENT, id: run.documentId },
+        user.id,
+        Permission.EDITOR,
+      );
       await cancelRun(spaceId, runId);
       return jsonResponse({ ok: true });
     },
