@@ -468,13 +468,6 @@ export const GET: ApiRouteHandler = (context) =>
           throw badRequestResponse("Invalid internal URL path");
         }
 
-        const cacheKey = `internal:${internalPath.spaceSlug}:${internalPath.documentSlug}`;
-
-        const cached = getCachedMetadata(cacheKey);
-        if (cached) {
-          return jsonResponse(cached);
-        }
-
         const space = await getSpaceBySlug(context.var.services, internalPath.spaceSlug);
         if (!space) {
           throw badRequestResponse("Space not found");
@@ -498,6 +491,12 @@ export const GET: ApiRouteHandler = (context) =>
           );
         } catch {
           throw badRequestResponse("Access denied");
+        }
+
+        const cacheKey = `internal:${internalPath.spaceSlug}:${internalPath.documentSlug}`;
+        const cached = getCachedMetadata(cacheKey);
+        if (cached) {
+          return jsonResponse(cached);
         }
 
         const content = await invoke(space.id, "documents.content", { id: doc.id });
