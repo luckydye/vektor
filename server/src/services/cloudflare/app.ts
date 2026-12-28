@@ -35,6 +35,18 @@ app.use("*", async (c, next) => {
   if (!c.res.headers.has("Content-Security-Policy")) {
     c.header("Content-Security-Policy", APP_CSP);
   }
+  if (!c.res.headers.has("X-Content-Type-Options")) {
+    c.header("X-Content-Type-Options", "nosniff");
+  }
+  if (!c.res.headers.has("Referrer-Policy")) {
+    c.header("Referrer-Policy", "strict-origin-when-cross-origin");
+  }
+  if (
+    !c.res.headers.has("Strict-Transport-Security") &&
+    new URL(c.req.url).protocol === "https:"
+  ) {
+    c.header("Strict-Transport-Security", "max-age=31536000; includeSubDomains");
+  }
 });
 app.use("*", createApiRouter(services, apiRoutes));
 registerWebRoutes(app, createWebRuntime(await createProductionSource()));

@@ -106,6 +106,8 @@ export const GET: ApiRouteHandler = (context) =>
         headers: {
           "Content-Type": "text/html; charset=utf-8",
           "Content-Length": Buffer.byteLength(html).toString(),
+          "Content-Security-Policy": "default-src 'none'; sandbox; base-uri 'none'",
+          "X-Content-Type-Options": "nosniff",
           "X-Diff-Base-Rev": String(compareBaseRev),
         },
       });
