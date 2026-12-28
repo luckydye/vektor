@@ -1534,9 +1534,10 @@ curl -sS -I -b "$COOKIE" "$VEKTOR/spaces/$SPACE/secrets/GITHUB_TOKEN"
 ## Settings — AI usage
 
 The instance operator configures the provider for every space with
-`VEKTOR_AI_PROVIDER` (`anthropic`, `openai`, `openrouter`, `opencode-zen`, `opencode-go`, or
-`ollama`), `VEKTOR_AI_MODEL`, and either `VEKTOR_AI_API_KEY` or
-`VEKTOR_AI_BASE_URL` for Ollama. `VEKTOR_AI_WEEKLY_MAX_TOKENS` caps each
+`VEKTOR_AI_PROVIDER` (`anthropic`, `openai`, `openrouter`, `opencode-zen`, `opencode-go`,
+`workers-ai`, or `ollama`), `VEKTOR_AI_MODEL`, and either `VEKTOR_AI_API_KEY` or
+`VEKTOR_AI_BASE_URL` for Ollama. `workers-ai` needs neither, and only works on Cloudflare,
+where it runs the account's own models. `VEKTOR_AI_WEEKLY_MAX_TOKENS` caps each
 space's weekly budget; it defaults to 1,000,000 estimated tokens.
 For a private Ollama host, set `VEKTOR_JOB_FETCH_ALLOW_PRIVATE=1` as well.
 The agent's `web_search` tool uses Exa's keyless, rate-limited endpoint at

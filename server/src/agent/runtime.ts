@@ -19,6 +19,7 @@ import type { PdfReader } from "#files/pdf.ts";
 import { getAIProvider, getImageProvider } from "#integrations/aiConfig.ts";
 import type { McpSurface, McpToolRef } from "#integrations/mcp/servers.ts";
 import { providerFetch } from "#integrations/providerFetch.ts";
+import type { ModelAccess } from "#services/services.ts";
 import type { SafeFetch } from "#utils/ssrf.ts";
 import type { AgentHost, IntegrationAgentSurface } from "./agent.ts";
 
@@ -120,13 +121,14 @@ const STEP_SNAPSHOT_INTERVAL_MS = 60_000;
 /** Runs agent turns, apart from the server or beside it; returns what takes the server's messages. */
 export function createAgentRuntime(options: {
   fetch: SafeFetch;
+  fetchWorkersAI: ModelAccess["fetchWorkersAI"];
   fetchApi: FetchApi;
   pdf: PdfReader;
   /** Runs the scripts agents write. */
   runScript: RunScript;
   post(message: AgentWorkerResponse): void;
 }): (message: AgentWorkerRequest) => void {
-  const { fetch, fetchApi, pdf, runScript, post } = options;
+  const { fetch, fetchWorkersAI, fetchApi, pdf, runScript, post } = options;
   const chats = new Map<string, ChatWorkspace>();
 
   function dropIdleChats(now: number) {
@@ -229,7 +231,7 @@ export function createAgentRuntime(options: {
         }[request.subagents],
       })),
       provider,
-      fetch: providerFetch(fetch, provider),
+      fetch: providerFetch({ fetch, fetchWorkersAI }, provider),
       reserveTokens: (inputTokens: number) =>
         host.reserveAITokens(request.spaceId, inputTokens),
     };

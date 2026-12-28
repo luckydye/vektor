@@ -16,6 +16,7 @@ const ctx = self as unknown as {
 
 const receive = createAgentRuntime({
   fetch: createBunFetch(),
+  fetchWorkersAI: null,
   fetchApi: fetchApiByUrl,
   pdf: nativePdfReader,
   runScript: runNativeScript,

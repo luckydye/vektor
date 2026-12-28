@@ -1,3 +1,4 @@
+import type { AgentFetch } from "@vektorapp/agent";
 import type { Identity } from "@vektorapp/identity";
 import type * as Y from "yjs";
 import type { AgentWorkerRequest, AgentWorkerResponse } from "#agent/runtime.ts";
@@ -168,10 +169,15 @@ export interface Services {
   spaceHost: SpaceHost;
   startAgent: StartAgent;
   fetch: SafeFetch;
+  /** Reaches the models of the Cloudflare account the server runs in. */
+  fetchWorkersAI: AgentFetch | null;
   /** Reaches the server's own API. */
   fetchApi: FetchApi;
   git: GitHost | null;
 }
+
+/** What reaching an AI provider takes. */
+export type ModelAccess = Pick<Services, "fetch" | "fetchWorkersAI">;
 
 /** What deciding who may do something takes. */
 export type AccessServices = Pick<Services, "authDb" | "identity">;

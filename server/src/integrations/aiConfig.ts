@@ -10,6 +10,7 @@ export function getAIProvider(): InstanceAIProvider {
   if (!provider || !model) {
     throw new Error("AI provider is not configured for this instance.");
   }
+  if (provider === "workers-ai") return { provider, model };
   if (provider === "ollama") {
     const baseUrl = process.env.VEKTOR_AI_BASE_URL?.trim().replace(/\/+$/, "");
     if (!baseUrl) throw new Error("VEKTOR_AI_BASE_URL is required for Ollama.");

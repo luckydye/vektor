@@ -236,7 +236,8 @@ export function getPublicEnv(): App.PublicEnv {
     VEKTOR_PEERS_ENABLED: appConfig.PEERS?.trim() ? "1" : undefined,
     VEKTOR_AI_ENABLED:
       appConfig.AI_MODEL?.trim() &&
-      ((appConfig.AI_PROVIDER === "ollama" && appConfig.AI_BASE_URL?.trim()) ||
+      (appConfig.AI_PROVIDER === "workers-ai" ||
+        (appConfig.AI_PROVIDER === "ollama" && appConfig.AI_BASE_URL?.trim()) ||
         (["anthropic", "openai", "openrouter", "opencode-zen", "opencode-go"].includes(
           appConfig.AI_PROVIDER ?? "",
         ) &&

@@ -4,19 +4,20 @@ import { currentCore, type RunningCore } from "./core.ts";
 import { runObjectScript } from "./jobs.ts";
 import { stayAwake } from "./stayAwake.ts";
 
-type AgentParts = Pick<Services, "fetch" | "fetchApi" | "pdf">;
+type AgentParts = Pick<Services, "fetch" | "fetchWorkersAI" | "fetchApi" | "pdf">;
 type Events = Parameters<StartAgent>[0];
 type Receive = (message: AgentWorkerRequest) => void;
 
 function openRuntime(
   core: RunningCore,
-  { fetch, fetchApi, pdf }: AgentParts,
+  { fetch, fetchWorkersAI, fetchApi, pdf }: AgentParts,
   { onMessage }: Events,
 ): Receive {
   /** Ends the wakefulness each turn asks for. */
   const turns = new Map<number, () => void>();
   const receive = createAgentRuntime({
     fetch,
+    fetchWorkersAI,
     fetchApi,
     pdf,
     runScript: runObjectScript,

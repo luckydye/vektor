@@ -77,6 +77,8 @@ These throw or answer with nothing in `services/cloudflare/index.ts` until they 
 
 Email goes out through the `EMAIL` binding (`mailer.ts`) once `VEKTOR_EMAIL_FROM` names a sender on a domain set up for Email Sending. On the free plan it only reaches addresses verified in the Cloudflare account; anyone else needs Workers Paid.
 
+Bots answer with one of the account's own models when `VEKTOR_AI_PROVIDER` is `workers-ai` and `VEKTOR_AI_MODEL` names it (`workersAI.ts`); no key is needed. The free plan has 10,000 neurons a day for all spaces together, search embeddings included. After that bots and search indexing fail until midnight UTC, and nothing is billed.
+
 Images are resized by the `IMAGES` binding, which is billed per distinct transformation; results are kept in R2 under `transforms/`. A lifecycle rule deletes them 90 days after they were written, and the next request creates them again; `make r2-expire` sets it, once per bucket, along with one that deletes what jobs cached after 30 days. The binding takes images up to 20 MB. PDFs are read by the crate behind the native addon, built for wasm (`native/pdf-wasm`). Each call starts with fresh wasm memory, but a large PDF still has to fit into the object's 128 MB. App drafts are checked with the parser of the native `exec` addon, built the same way (`native/exec-wasm`), which also holds the VM for scripts.
 
 ### 4. Cloudflare Access

@@ -824,7 +824,7 @@ async function runRound(
   }
 
   if (session.visibility === "private" && !isSubagent(session) && !round.error) {
-    scheduleProfileUpdate(services.fetch, {
+    scheduleProfileUpdate(services, {
       spaceId,
       userId: session.createdBy,
       session: {

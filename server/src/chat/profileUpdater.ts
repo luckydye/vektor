@@ -4,7 +4,7 @@ import { invoke } from "#core/client.ts";
 import { resolveUserAIProvider } from "#integrations/aiProvider.ts";
 import { providerFetch } from "#integrations/providerFetch.ts";
 import { appLogger } from "#observability/logger.ts";
-import type { SafeFetch } from "#utils/ssrf.ts";
+import type { ModelAccess } from "#services/services.ts";
 
 const IDLE_DELAY_MS = 10 * 60 * 1000;
 
@@ -15,7 +15,7 @@ function pendingKey(spaceId: string, userId: string): string {
 }
 
 export function scheduleProfileUpdate(
-  safeFetch: SafeFetch,
+  services: ModelAccess,
   options: {
     spaceId: string;
     userId: string;
@@ -28,7 +28,7 @@ export function scheduleProfileUpdate(
 
   const timer = setTimeout(() => {
     pendingUpdates.delete(key);
-    runProfileUpdate(safeFetch, options).catch((err) => {
+    runProfileUpdate(services, options).catch((err) => {
       appLogger.warn("User profile update failed", {
         spaceId: options.spaceId,
         userId: options.userId,
@@ -41,7 +41,7 @@ export function scheduleProfileUpdate(
 }
 
 async function runProfileUpdate(
-  safeFetch: SafeFetch,
+  services: ModelAccess,
   options: {
     spaceId: string;
     userId: string;
@@ -49,7 +49,7 @@ async function runProfileUpdate(
   },
 ): Promise<void> {
   const provider = await resolveUserAIProvider(
-    safeFetch,
+    services.fetch,
     options.spaceId,
     options.userId,
   );
@@ -80,7 +80,7 @@ async function runProfileUpdate(
     `- Return only the updated profile markdown, no commentary or wrapper text`;
 
   const { message } = await callModel({
-    fetch: providerFetch(safeFetch, provider),
+    fetch: providerFetch(services, provider),
     provider,
     sessionId: options.session.id,
     messages: [{ role: "user", content: prompt }],

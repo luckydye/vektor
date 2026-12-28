@@ -44,7 +44,9 @@ export type InstanceAIProvider =
   | { provider: "openrouter"; apiKey: string; model: string }
   | { provider: "opencode-zen"; apiKey: string; model: string }
   | { provider: "opencode-go"; apiKey: string; model: string }
-  | { provider: "ollama"; baseUrl: string; model: string };
+  | { provider: "ollama"; baseUrl: string; model: string }
+  /** Reached through the `fetch` it is called with, which holds the access. */
+  | { provider: "workers-ai"; model: string };
 
 /** An account the user connected, reached with a short-lived token. */
 export type IntegrationAIProvider = {

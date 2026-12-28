@@ -89,6 +89,7 @@ export function createBunServices(): Services {
     startAgent: startAgentWorker,
 
     fetch: createBunFetch(),
+    fetchWorkersAI: null,
     fetchApi: fetchApiByUrl,
 
     git: { routes: gitRoutes },

@@ -271,7 +271,7 @@ function oneOf<T extends string>(
 }
 
 async function newSession(
-  services: Pick<Services, "authDb" | "fetch" | "identity">,
+  services: Pick<Services, "authDb" | "fetch" | "fetchWorkersAI" | "identity">,
   credentials: Parameters<typeof authenticateChatCaller>[1],
   spaceId: string,
   params: Record<string, unknown>,

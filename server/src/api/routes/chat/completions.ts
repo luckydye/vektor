@@ -44,7 +44,7 @@ export const POST: ApiRouteHandler = (context) =>
 
       try {
         const response = await proxyChatCompletion({
-          fetch: providerFetch(context.var.services.fetch, provider),
+          fetch: providerFetch(context.var.services, provider),
           provider,
           body: bodyJson,
           signal: context.req.raw.signal,

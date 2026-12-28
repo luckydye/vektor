@@ -1,9 +1,9 @@
 import type { AgentFetch, AIProvider } from "@vektorapp/agent";
 import { config } from "#config";
+import type { ModelAccess } from "#services/services.ts";
 import {
   parseHttpUrl,
   resolvePublicUrl,
-  type SafeFetch,
   type UrlValidator,
 } from "#utils/ssrf.ts";
 
@@ -19,7 +19,14 @@ const trustProviderUrl: UrlValidator = async (rawUrl) => ({
 });
 
 /** How requests reach `provider`; only a configured address needs checking, the others are built in. */
-export function providerFetch(fetch: SafeFetch, provider: AIProvider): AgentFetch {
+export function providerFetch(
+  { fetch, fetchWorkersAI }: ModelAccess,
+  provider: AIProvider,
+): AgentFetch {
+  if (provider.provider === "workers-ai") {
+    if (!fetchWorkersAI) throw new Error("Workers AI is only available on Cloudflare.");
+    return fetchWorkersAI;
+  }
   const configured =
     provider.provider === "ollama" || provider.provider === "integration";
   const validate = configured ? resolveProviderUrl : trustProviderUrl;

@@ -48,7 +48,7 @@ export type RoundContext = {
 };
 
 export async function roundContext(
-  services: Pick<Services, "authDb" | "fetch" | "identity">,
+  services: Pick<Services, "authDb" | "fetch" | "fetchWorkersAI" | "identity">,
   spaceId: string,
   session: StoredChatSession,
   jobToken: string | null,
@@ -474,7 +474,7 @@ export function recentVoiceHistory(rows: StoredChatMessage[]): StoredChatMessage
 }
 
 export async function compactMemory(
-  services: Pick<Services, "fetch" | "identity">,
+  services: Pick<Services, "fetch" | "fetchWorkersAI" | "identity">,
   spaceId: string,
   sessionId: string,
 ): Promise<void> {
@@ -524,7 +524,7 @@ export async function compactMemory(
       channel.createdBy,
     );
     const { message } = await callModel({
-      fetch: providerFetch(services.fetch, provider),
+      fetch: providerFetch(services, provider),
       provider,
       sessionId,
       messages: [

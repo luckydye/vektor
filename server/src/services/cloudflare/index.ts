@@ -22,6 +22,7 @@ import { wasmModuleParser } from "./moduleParser.ts";
 import { wasmPdfReader } from "./pdf.ts";
 import { QueryCache } from "./queryCache.ts";
 import { createObjectSpaceDatabase } from "./spaceDatabase.ts";
+import { fetchWorkersAI } from "./workersAI.ts";
 
 export function createCloudflareServices(fetchApi: FetchApi): Services {
   const authDb = drizzle(env.DB, { cache: new QueryCache() });
@@ -63,6 +64,7 @@ export function createCloudflareServices(fetchApi: FetchApi): Services {
       assertOutsideTransaction("services.fetch");
       return workerFetch(...request);
     },
+    fetchWorkersAI,
     git: null,
   };
 

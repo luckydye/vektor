@@ -451,7 +451,7 @@ async function withPrivateEgress<T>(body: () => Promise<T>): Promise<T> {
 function complete(baseUrl: string): Promise<Response> {
   const provider = { provider: "ollama" as const, baseUrl, model: "llama" };
   return proxyChatCompletion({
-    fetch: providerFetch(services.fetch, provider),
+    fetch: providerFetch(services, provider),
     provider,
     body: { messages: [] },
     signal: new AbortController().signal,
@@ -521,7 +521,7 @@ describe("AI provider base URL at fetch time", () => {
     };
     await expect(
       callModel({
-        fetch: providerFetch(services.fetch, provider),
+        fetch: providerFetch(services, provider),
         provider,
         messages: [],
         tools: [],
