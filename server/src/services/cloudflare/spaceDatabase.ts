@@ -34,7 +34,10 @@ export function createObjectSpaceDatabase(authDb: Database): SpaceDatabase {
       return record;
     },
 
-    archive: async () => true,
+    async archive(spaceId) {
+      await env.SPACES.getByName(spaceId).archive();
+      return true;
+    },
 
     async purge(spaceId) {
       const record = await getSpaceDatabaseRecord(authDb, spaceId);

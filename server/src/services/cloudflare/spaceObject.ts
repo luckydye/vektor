@@ -21,6 +21,8 @@ export class SpaceObject extends DurableObject {
   core: RunningCore;
   nextWake = Number.POSITIVE_INFINITY;
   lastPassAt = 0;
+  /** A deleted space keeps its data until it is purged, but does nothing anymore. */
+  archived = false;
   connections: ObjectConnections;
   sweepCanvases: (graceMs?: number) => void;
 
@@ -45,6 +47,7 @@ export class SpaceObject extends DurableObject {
       tick: () => this.tick(),
     };
     void ctx.blockConcurrencyWhile(async () => {
+      this.archived = (await ctx.storage.get<boolean>("archived")) ?? false;
       this.nextWake = (await ctx.storage.getAlarm()) ?? Number.POSITIVE_INFINITY;
       if (!this.holdsSpace()) return;
       await withCore(this.core, () => this.startUp());
@@ -75,6 +78,7 @@ export class SpaceObject extends DurableObject {
   }
 
   holdsSpace(): boolean {
+    if (this.archived) return false;
     const tables = this.ctx.storage.sql.exec(
       "SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = 'space_metadata'",
     );
@@ -174,6 +178,13 @@ export class SpaceObject extends DurableObject {
     args?: string,
   ): Promise<string> {
     return (await this.openSpace(actor)).invoke(method, args);
+  }
+
+  async archive(): Promise<void> {
+    await this.ctx.storage.put("archived", true);
+    await this.ctx.storage.deleteAlarm();
+    withCore(this.core, () => this.connections.closeAll());
+    this.archived = true;
   }
 
   async purge(): Promise<void> {

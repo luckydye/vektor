@@ -3,7 +3,7 @@ import type {
   WebSocket as WorkersWebSocket,
 } from "@cloudflare/workers-types";
 import { appLogger } from "#observability/logger.ts";
-import { WS_PING, WS_PONG } from "#realtime/protocol.ts";
+import { WS_CLOSE_FORBIDDEN, WS_PING, WS_PONG } from "#realtime/protocol.ts";
 import {
   authenticateConnection,
   IDLE_TIMEOUT_MS,
@@ -137,6 +137,12 @@ export class ObjectConnections {
     if (this.sessions.size > 0) return;
     earlierStarts.delete(this.spaceId);
     this.onLastClosed();
+  }
+
+  closeAll(): void {
+    for (const { socket } of [...this.sessions.values()]) {
+      socket.close(WS_CLOSE_FORBIDDEN, "Forbidden");
+    }
   }
 
   detach(): void {
