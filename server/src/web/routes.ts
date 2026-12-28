@@ -32,8 +32,8 @@ import type { Services } from "#services/services.ts";
 import { getSpaceBySlug } from "#spaces/spaces.ts";
 import { requestScope } from "#utils/requestScope.ts";
 import { parseSidebarWidth, SIDEBAR_WIDTH_KEY } from "#utils/sidebarState.ts";
-import { isReservedSpaceSlug } from "#utils/slug.ts";
 import {
+  isInstancePath,
   siteUrl,
   spacePath,
   spaceSlugOfHost,
@@ -459,7 +459,7 @@ export function registerWebRoutes(app: Hono<ApiBindings>, web: WebRuntime): void
 
     const spaceSlug = c.req.param("spaceSlug");
     if (!spaceSlug) return c.redirect("/");
-    if (isReservedSpaceSlug(spaceSlug)) return notFoundPage(info);
+    if (isInstancePath(spaceSlug)) return notFoundPage(info);
 
     const elsewhere = redirectToSpaceHost(url, spaceSlug);
     if (elsewhere) return c.redirect(elsewhere);

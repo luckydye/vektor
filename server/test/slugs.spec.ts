@@ -2,12 +2,9 @@ import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { fallbackDocumentSlug, isPlaceholderDocumentSlug } from "#documents/types.ts";
-import {
-  isReservedSpaceSlug,
-  reservedSpaceSlugs,
-  slugify,
-  spaceSlugRejection,
-} from "#utils/slug.ts";
+import { spaceSlugRejection } from "#utils/reservedNames.ts";
+import { slugify } from "#utils/slug.ts";
+import { instancePaths, isInstancePath } from "#utils/spaceAddress.ts";
 
 const WEB_ROUTES_FILE = path.resolve("src/web/routes.ts");
 const PUBLIC_DIR = path.resolve("public");
@@ -55,23 +52,23 @@ describe("slugify", () => {
   });
 });
 
-describe("reservedSpaceSlugs", () => {
+describe("instancePaths", () => {
   it("covers the slugs the audit found shadowed", () => {
     for (const slug of ["api", "docs", "login", "new", "404", "assets", ".well-known"]) {
-      expect(isReservedSpaceSlug(slug)).toBe(true);
+      expect(isInstancePath(slug)).toBe(true);
     }
-    expect(isReservedSpaceSlug("favicon.ico")).toBe(true);
-    expect(isReservedSpaceSlug("robots.txt")).toBe(true);
+    expect(isInstancePath("favicon.ico")).toBe(true);
+    expect(isInstancePath("robots.txt")).toBe(true);
   });
 
   it("matches regardless of case", () => {
-    expect(isReservedSpaceSlug("Docs")).toBe(true);
-    expect(isReservedSpaceSlug("LOGIN")).toBe(true);
+    expect(isInstancePath("Docs")).toBe(true);
+    expect(isInstancePath("LOGIN")).toBe(true);
   });
 
   it("leaves ordinary slugs alone", () => {
-    expect(isReservedSpaceSlug("engineering")).toBe(false);
-    expect(isReservedSpaceSlug("docs-team")).toBe(false);
+    expect(isInstancePath("engineering")).toBe(false);
+    expect(isInstancePath("docs-team")).toBe(false);
   });
 
   it.each([
@@ -86,18 +83,18 @@ describe("reservedSpaceSlugs", () => {
 
     expect(routes.length).toBeGreaterThan(0);
     for (const route of routes) {
-      expect(isReservedSpaceSlug(route), `${name} owns /${route}`).toBe(true);
+      expect(isInstancePath(route), `${name} owns /${route}`).toBe(true);
     }
   });
 
   it("covers every asset in public", () => {
     for (const entry of readdirSync(PUBLIC_DIR).filter((name) => !name.startsWith("."))) {
-      expect(isReservedSpaceSlug(entry), `public/${entry} is not reserved`).toBe(true);
+      expect(isInstancePath(entry), `public/${entry} is not reserved`).toBe(true);
     }
   });
 
   it("lists nothing twice", () => {
-    expect(new Set(reservedSpaceSlugs).size).toBe(reservedSpaceSlugs.length);
+    expect(new Set(instancePaths).size).toBe(instancePaths.length);
   });
 });
 
@@ -122,9 +119,16 @@ describe("spaceSlugRejection", () => {
   });
 
   it("rejects a slug with nothing sluggable in it", () => {
-    expect(spaceSlugRejection("日本語")).toMatch(/at least one/);
-    expect(spaceSlugRejection("-----")).toMatch(/at least one/);
-    expect(spaceSlugRejection("")).toMatch(/at least one/);
+    expect(spaceSlugRejection("日本語")).toMatch(/3 to 63/);
+    expect(spaceSlugRejection("-----")).toMatch(/3 to 63/);
+    expect(spaceSlugRejection("")).toMatch(/3 to 63/);
+  });
+
+  it("rejects a slug that is too short or too long", () => {
+    expect(spaceSlugRejection("ab")).toMatch(/3 to 63/);
+    expect(spaceSlugRejection("abc")).toBeUndefined();
+    expect(spaceSlugRejection("a".repeat(63))).toBeUndefined();
+    expect(spaceSlugRejection("a".repeat(64))).toMatch(/3 to 63/);
   });
 
   it("rejects a reserved slug by name", () => {

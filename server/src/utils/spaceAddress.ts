@@ -1,5 +1,38 @@
 import { config } from "#config";
-import { isReservedSpaceSlug } from "#utils/slug.ts";
+
+/** First path segments the app answers itself, reserved on every server. */
+export const instancePaths: readonly string[] = [
+  "404",
+  "desktop-login",
+  "docs",
+  "login",
+  "new",
+  "spaces",
+  "api",
+  ".well-known",
+  "metrics",
+  "assets",
+  "onboarding",
+  "favicon.ico",
+  "robots.txt",
+  "manifest.json",
+  "manifest.dev.json",
+  "sw.js",
+  "llms.txt",
+  "favicon_dark.png",
+  "favicon_light.png",
+  "favicon_dev.png",
+  "180x180.png",
+  "180x180_dev.png",
+  "192x192.png",
+  "192x192_dev.png",
+  "512x512.png",
+  "512x512_dev.png",
+];
+
+export function isInstancePath(segment: string): boolean {
+  return instancePaths.includes(segment.toLowerCase());
+}
 
 /** The domain whose subdomains are the spaces; null where a space is a path of the site. */
 export function spacesDomain(): string | null {
@@ -51,7 +84,7 @@ export function withSpaceInPath(url: URL): URL {
   const slug = spaceSlugOfHost(url.host);
   if (!slug || SOCKET_OR_API_PATH.test(url.pathname)) return url;
   const first = url.pathname.split("/")[1];
-  if (first && first !== "new" && isReservedSpaceSlug(first)) return url;
+  if (first && first !== "new" && isInstancePath(first)) return url;
   const rewritten = new URL(url);
   rewritten.pathname = `/${slug}${url.pathname}`;
   return rewritten;

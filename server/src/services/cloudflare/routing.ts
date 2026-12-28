@@ -3,7 +3,7 @@ import { isApiPath } from "#api/server/router.ts";
 import { hostServesSocket } from "#api/spaceHost.ts";
 import type { Database } from "#db/client/connection.ts";
 import { getIndexedSpaceBySlug } from "#db/spaceIndex.ts";
-import { isReservedSpaceSlug } from "#utils/slug.ts";
+import { isInstancePath } from "#utils/spaceAddress.ts";
 import { currentCore } from "./core.ts";
 
 const SPACE_ROUTE = "/api/v1/spaces/";
@@ -19,7 +19,7 @@ function spaceNameIn(request: Request): string | null {
     return request.headers.get("X-Space-Id") ?? searchParams.get("space");
   }
   const slug = pathname.split("/")[1];
-  return isReservedSpaceSlug(slug) ? null : slug;
+  return isInstancePath(slug) ? null : slug;
 }
 
 async function spaceOf(authDb: Database, request: Request): Promise<string | null> {

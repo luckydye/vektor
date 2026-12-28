@@ -27,7 +27,8 @@ import {
 import { blobs, transformCache } from "#files/blobs.ts";
 import { appLogger } from "#observability/logger.ts";
 import type { AccessServices, Services } from "#services/services.ts";
-import { canonicalSpaceSlug, spaceSlugRejection } from "#utils/slug.ts";
+import { spaceSlugRejection } from "#utils/reservedNames.ts";
+import { canonicalSpaceSlug } from "#utils/slug.ts";
 
 const DEFAULT_SPACE_RETENTION_DAYS = 30;
 const DEFAULT_BRAND_COLOR = "#1e293b";

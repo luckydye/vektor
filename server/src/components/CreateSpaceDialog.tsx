@@ -1,6 +1,7 @@
 import { createEffect, createSignal, createUniqueId, on, Show } from "solid-js";
 import { isHexColor } from "#utils/color.ts";
-import { slugify, spaceSlugRejection } from "#utils/slug.ts";
+import { spaceSlugRejection } from "#utils/reservedNames.ts";
+import { slugify } from "#utils/slug.ts";
 import { Dialog } from "./Dialog.tsx";
 import { DialogFooter } from "./DialogFooter.tsx";
 import { SpaceAppearance } from "./SpaceAppearance.tsx";

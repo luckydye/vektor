@@ -148,7 +148,7 @@ describe("spaces on subdomains", () => {
   });
 
   it("keeps names that would pass for the service", async () => {
-    for (const slug of ["support", "www", "doc", "a".repeat(64)]) {
+    for (const slug of ["support", "www", "doc", "vektor-support"]) {
       expect((await createSpace(slug)).status, slug).toBe(400);
     }
   });
