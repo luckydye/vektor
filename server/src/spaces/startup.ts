@@ -19,6 +19,14 @@ export function startSpace(
   interrupted: string[],
 ): void {
   services.spaceHost.at(spaceId, new Date());
+  resumeInterruptedChats(services, spaceId, interrupted);
+}
+
+export function resumeInterruptedChats(
+  services: Services,
+  spaceId: string,
+  interrupted: string[],
+): void {
   resumeChatTurns(services, spaceId, interrupted).catch((error) => {
     appLogger.error("Resuming chat rounds failed", { spaceId, error });
   });

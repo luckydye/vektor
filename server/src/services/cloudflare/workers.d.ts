@@ -29,6 +29,8 @@ declare module "cloudflare:workers" {
   }
 }
 
+declare const WebSocketRequestResponsePair: typeof import("@cloudflare/workers-types").WebSocketRequestResponsePair;
+
 declare const WebSocketPair: new () => {
   0: import("@cloudflare/workers-types").WebSocket;
   1: import("@cloudflare/workers-types").WebSocket;

@@ -109,6 +109,14 @@ export class TopicSubscriptions {
     );
   }
 
+  state(): string[] {
+    return [...this.topics];
+  }
+
+  restore(topics: string[]): void {
+    for (const topic of topics) this.topics.add(topic);
+  }
+
   close(): void {
     this.off();
   }

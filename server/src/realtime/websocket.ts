@@ -3,12 +3,7 @@ import { isAccessDenied, verifyAccess } from "#acl/guards.ts";
 import { Permission, ResourceType } from "#acl/permissions.ts";
 import { getExtension } from "#extensions/store.ts";
 import { appLogger } from "#observability/logger.ts";
-import {
-  decrementWebSocketConnections,
-  incrementWebSocketConnections,
-} from "#observability/metrics.ts";
 import type { AccessServices, Services } from "#services/services.ts";
-import { every } from "#utils/every.ts";
 import { requestScope } from "#utils/requestScope.ts";
 import { CanvasConnection } from "./canvasConnection.ts";
 import { PresenceConnection, type PresenceRoomAccess } from "./presence.ts";
@@ -25,12 +20,6 @@ import {
 } from "./protocol.ts";
 import { TopicSubscriptions } from "./subscriptions.ts";
 import { noteAclChange, YjsConnection } from "./yjsConnection.ts";
-
-interface FrameHandler {
-  handle(type: WsMsgType, payload: Uint8Array): Promise<boolean>;
-  revalidate(): Promise<void>;
-  close(): void;
-}
 
 async function authorizePresenceRoom(
   services: AccessServices,
@@ -91,7 +80,8 @@ function refuseConnection(
   return null;
 }
 
-async function authenticateConnection(
+/** Closes the socket and returns null if whoever opened it may not see the space. */
+export async function authenticateConnection(
   services: AccessServices,
   websocket: RealtimeSocket,
   headers: Headers,
@@ -135,32 +125,23 @@ async function authenticateConnection(
   return { userId: user.id };
 }
 
-interface RealtimeConnection {
-  message(frame: Uint8Array): Promise<void>;
-  close(): void;
-}
+export type RealtimeConnection = ReturnType<typeof openRealtimeConnection>;
 
-async function acceptRealtimeConnection(
+/** Serves a socket whose user is known. */
+export function openRealtimeConnection(
   services: Pick<Services, "authDb" | "docSerializer" | "identity">,
   websocket: RealtimeSocket,
-  headers: Headers,
+  userId: string | null,
   spaceId: string,
-): Promise<RealtimeConnection | null> {
-  const identity = await authenticateConnection(services, websocket, headers, spaceId);
-  if (identity === null) return null;
-  const { userId } = identity;
-
+) {
+  const topics = new TopicSubscriptions(services, spaceId, userId, websocket);
   const yjs = new YjsConnection(services, spaceId, userId, websocket);
   const canvas = new CanvasConnection(services, spaceId, userId, websocket);
-  const handlers: FrameHandler[] = [
-    new TopicSubscriptions(services, spaceId, userId, websocket),
-    yjs,
-    canvas,
-    new PresenceConnection(services.docSerializer, spaceId, websocket, {
-      authorizeRoom: (room) => authorizePresenceRoom(services, spaceId, userId, room),
-      holdsYjsRoom: (room) => yjs.holdsRoom(room) || canvas.holdsRoom(room),
-    }),
-  ];
+  const presence = new PresenceConnection(services.docSerializer, spaceId, websocket, {
+    authorizeRoom: (room) => authorizePresenceRoom(services, spaceId, userId, room),
+    holdsYjsRoom: (room) => yjs.holdsRoom(room) || canvas.holdsRoom(room),
+  });
+  const handlers = [topics, yjs, canvas, presence];
 
   const closeForbidden = (): void => {
     websocket.send(wsEncode(WsMsgType.AccessChanged, { scope: "space", access: "none" }));
@@ -210,12 +191,13 @@ async function acceptRealtimeConnection(
   };
 
   let pendingRevalidation: Promise<void> = Promise.resolve();
-  const scheduleRevalidation = (): void => {
+  const revalidate = (): Promise<void> => {
     pendingRevalidation = pendingRevalidation
       .then(() => requestScope.within(revalidateConnection))
       .catch((error) => {
         appLogger.warn("Failed to re-authorize realtime connection", { error, spaceId });
       });
+    return pendingRevalidation;
   };
   const offAuthorizationChanges = subscribeToAuthorizationChanges((change) => {
     if (change.spaceId !== spaceId && change.userId !== userId) return;
@@ -224,7 +206,7 @@ async function acceptRealtimeConnection(
       wsEncode(WsMsgType.AccessChanged, { scope: "space", access: "refresh" }),
     );
     noteAclChange(spaceId);
-    scheduleRevalidation();
+    void revalidate();
   });
 
   const message = async (frame: Uint8Array): Promise<void> => {
@@ -232,12 +214,6 @@ async function acceptRealtimeConnection(
     try {
       const { type, payload } = wsDecode(frame);
       frameType = type;
-
-      if (type === WsMsgType.Ping) {
-        websocket.send(wsEncode(WsMsgType.Pong, {}));
-        scheduleRevalidation();
-        return;
-      }
 
       for (const handler of handlers) {
         if (await handler.handle(type, payload)) return;
@@ -257,57 +233,43 @@ async function acceptRealtimeConnection(
     }
   };
 
+  /** Stops listening, without telling anyone that the connection is gone. */
+  const detach = (): void => {
+    offAuthorizationChanges();
+    topics.close();
+  };
+
   return {
-    message: (frame) => requestScope.within(() => message(frame)),
-    close() {
-      offAuthorizationChanges();
+    message: (frame: Uint8Array) => requestScope.within(() => message(frame)),
+    revalidate,
+    /** What `restore` needs to continue the connection after the server forgot it. */
+    state: () => ({
+      topics: topics.state(),
+      documents: yjs.state(),
+      canvases: canvas.state(),
+      presences: presence.state(),
+    }),
+    async restore(state: RealtimeConnectionState): Promise<void> {
+      topics.restore(state.topics);
+      canvas.restore(state.canvases);
+      presence.restore(state.presences);
+      await yjs.restore(state.documents);
+    },
+    detach,
+    close(): void {
+      detach();
       for (const handler of handlers) handler.close();
       appLogger.info("Realtime WebSocket connection closed", { spaceId });
     },
   };
 }
 
-const IDLE_TIMEOUT_MS = 90_000;
-const IDLE_CHECK_INTERVAL_MS = 30_000;
-
-/** Serves a socket that has just opened; `end` has to be called when it closes. */
-export function serveRealtimeSocket(
-  services: Pick<Services, "authDb" | "docSerializer" | "identity">,
-  websocket: RealtimeSocket,
-  headers: Headers,
-  spaceId: string,
-): { message(frame: Uint8Array): void; end(): void } {
-  incrementWebSocketConnections();
-  let lastSeenAt = Date.now();
-  let ended = false;
-
-  // Clients send as soon as the socket opens, so frames wait for authentication instead of being lost.
-  const accepting = acceptRealtimeConnection(services, websocket, headers, spaceId).catch(
-    (error: unknown) => {
-      appLogger.warn("Could not accept a realtime connection", { error, spaceId });
-      websocket.close();
-      return null;
-    },
-  );
-
-  const end = () => {
-    if (ended) return;
-    ended = true;
-    stopIdleCheck();
-    decrementWebSocketConnections();
-    void accepting.then((connection) => connection?.close());
-  };
-  const stopIdleCheck = every(IDLE_CHECK_INTERVAL_MS, () => {
-    if (Date.now() - lastSeenAt >= IDLE_TIMEOUT_MS) websocket.close();
-  });
-
-  return {
-    message(frame) {
-      lastSeenAt = Date.now();
-      void accepting.then((connection) => {
-        if (!ended) return connection?.message(frame);
-      });
-    },
-    end,
-  };
+export interface RealtimeConnectionState {
+  topics: ReturnType<TopicSubscriptions["state"]>;
+  documents: ReturnType<YjsConnection["state"]>;
+  canvases: ReturnType<CanvasConnection["state"]>;
+  presences: ReturnType<PresenceConnection["state"]>;
 }
+
+/** Twice the client's ping interval and some more, for tabs whose timers are throttled. */
+export const IDLE_TIMEOUT_MS = 90_000;

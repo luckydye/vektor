@@ -34,6 +34,8 @@ import {
   type SyncCursor,
   WS_CLOSE_FORBIDDEN,
   WS_CLOSE_UNAUTHORIZED,
+  WS_PING,
+  WS_PONG,
   WsMsgType,
   wsDecode,
   wsDecodeDocumentFrame,
@@ -3453,13 +3455,12 @@ export class ApiClient {
     connection: RealtimeConnection,
     event: MessageEvent,
   ): void {
-    if (!(event.data instanceof ArrayBuffer)) return;
-    const { type, payload } = wsDecode(new Uint8Array(event.data));
-
-    if (type === WsMsgType.Pong) {
+    if (event.data === WS_PONG) {
       this.clearRealtimePongTimeout(connection);
       return;
     }
+    if (!(event.data instanceof ArrayBuffer)) return;
+    const { type, payload } = wsDecode(new Uint8Array(event.data));
 
     if (type === WsMsgType.Error) {
       const detail = wsDecodeJson<RealtimeErrorPayload>(payload);
@@ -3655,7 +3656,7 @@ export class ApiClient {
     if (connection.socket.readyState !== WebSocket.OPEN) return;
     if (connection.pongTimer !== null) return;
 
-    connection.socket.send(wsEncode(WsMsgType.Ping, {}));
+    connection.socket.send(WS_PING);
     connection.pongTimer = setTimeout(() => {
       connection.pongTimer = null;
       try {

@@ -9,6 +9,8 @@ import {
   realtimeTopics,
   WS_CLOSE_FORBIDDEN,
   WS_CLOSE_UNAUTHORIZED,
+  WS_PING,
+  WS_PONG,
   WsMsgType,
   wsDecode,
   wsDecodeJson,
@@ -92,6 +94,7 @@ function connectWebSocket(
   const frames: ReceivedFrame[] = [];
   const listeners = new Set<(frame: ReceivedFrame) => boolean>();
   socket.addEventListener("message", (event) => {
+    if (typeof event.data === "string") return;
     const frame = wsDecode(new Uint8Array(event.data as ArrayBuffer));
     for (const listener of listeners) {
       if (listener(frame)) {
@@ -588,15 +591,19 @@ describe("Realtime WebSocket", () => {
 
   it("answers a client liveness ping", async () => {
     const connection = await connectWebSocket(BASE_URL, testSpaceId);
-    const pong = connection.waitForFrame(WsMsgType.Pong);
+    const pong = new Promise<void>((resolve) => {
+      connection.socket.addEventListener("message", ({ data }) => {
+        if (data === WS_PONG) resolve();
+      });
+    });
 
-    connection.socket.send(wsEncode(WsMsgType.Ping, {}));
+    connection.socket.send(WS_PING);
     await pong;
 
     await subscribe(connection, [realtimeTopics.categories]);
 
     const event = connection.waitForFrame(WsMsgType.Event);
-    connection.socket.send(wsEncode(WsMsgType.Ping, {}));
+    connection.socket.send(WS_PING);
     await createCategory("Pinged category", "pinged-category");
     expect(wsDecodeJson<{ topics: string[] }>(await event).topics).toEqual([
       realtimeTopics.categories,

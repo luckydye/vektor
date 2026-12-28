@@ -34,6 +34,8 @@ interface PresenceConnectionHooks {
   holdsYjsRoom: (room: string) => boolean;
 }
 
+type KeptPresence = Pick<PresenceEnvelope, "room" | "clientId" | "user">;
+
 export class PresenceConnection {
   private readonly joinedRooms = new Map<string, Set<string>>();
 
@@ -61,6 +63,20 @@ export class PresenceConnection {
     }
 
     return false;
+  }
+
+  /** Leaves out cursors, which change too often to keep. */
+  state(): KeptPresence[] {
+    return [...this.joinedRooms].flatMap(([roomKey, clientIds]) =>
+      [...clientIds].flatMap((clientId) => {
+        const presence = yRooms.get(roomKey)?.presences.get(clientId);
+        return presence ? [{ room: presence.room, clientId, user: presence.user }] : [];
+      }),
+    );
+  }
+
+  restore(presences: KeptPresence[]): void {
+    for (const presence of presences) this.enter(presence, null);
   }
 
   close(): void {
@@ -120,22 +136,7 @@ export class PresenceConnection {
       return;
     }
 
-    const roomKey = `${this.spaceId}:${join.room}`;
-    const room = getRoom(this.spaceId, join.room);
-    room.clients.add(this.websocket);
-    const presence: PresenceEnvelope = {
-      room: join.room,
-      clientId: join.clientId,
-      user: join.user,
-      state: join.state ?? null,
-      updatedAt: new Date().toISOString(),
-    };
-    room.presences.set(join.clientId, presence);
-
-    const clientIds = this.joinedRooms.get(roomKey) ?? new Set<string>();
-    clientIds.add(join.clientId);
-    this.joinedRooms.set(roomKey, clientIds);
-
+    const { room, presence } = this.enter(join, join.state ?? null);
     this.websocket.send(
       wsEncode(WsMsgType.PresenceSnapshot, {
         room: join.room,
@@ -143,6 +144,20 @@ export class PresenceConnection {
       }),
     );
     broadcastPresence(room, this.websocket, WsMsgType.PresenceUpdate, { presence });
+  }
+
+  private enter({ room: roomId, clientId, user }: KeptPresence, state: unknown) {
+    const roomKey = `${this.spaceId}:${roomId}`;
+    const room = getRoom(this.spaceId, roomId);
+    room.clients.add(this.websocket);
+    const updatedAt = new Date().toISOString();
+    const presence: PresenceEnvelope = { room: roomId, clientId, user, state, updatedAt };
+    room.presences.set(clientId, presence);
+
+    const clientIds = this.joinedRooms.get(roomKey) ?? new Set<string>();
+    clientIds.add(clientId);
+    this.joinedRooms.set(roomKey, clientIds);
+    return { room, presence };
   }
 
   private async update(update: PresenceUpdatePayload): Promise<void> {

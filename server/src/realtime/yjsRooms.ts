@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import * as Y from "yjs";
 import { invoke } from "#core/client.ts";
 import type { EditOperation } from "#documents/edit.ts";
@@ -122,7 +122,25 @@ function splitRoomKey(key: string): { spaceId: string; documentId: string } | nu
   };
 }
 
-async function loadYDoc(
+function contentMarker(content: string): string {
+  return createHash("sha256").update(content).digest("base64");
+}
+
+/** Remembers the room as the one of this stored content. */
+function keepRoom(
+  spaceId: string,
+  documentId: string,
+  content: string,
+  state: Uint8Array,
+): void {
+  spaceSync(spaceId).roomStore?.write(documentId, {
+    generation: getRoom(spaceId, documentId).generation,
+    marker: contentMarker(content),
+    state,
+  });
+}
+
+async function loadRoomDoc(
   docSerializer: DocSerializer,
   spaceId: string,
   documentId: string,
@@ -130,13 +148,23 @@ async function loadYDoc(
   const meta = await invoke(spaceId, "documents.get", { id: documentId });
   if (!meta) return new Y.Doc();
   if (meta.type === "canvas") throw new Error("A canvas has no Yjs room");
-  const content = await invoke(spaceId, "documents.content", {
-    id: documentId,
-  });
-  if (!content) return new Y.Doc();
-  return traced("loadYDoc", () =>
-    docSerializer.deserialize(collaborationContentFormat(meta.type), content),
-  );
+  const content = (await invoke(spaceId, "documents.content", { id: documentId })) ?? "";
+
+  const kept = spaceSync(spaceId).roomStore?.read(documentId);
+  if (kept?.marker === contentMarker(content)) {
+    getRoom(spaceId, documentId).generation = kept.generation;
+    const doc = new Y.Doc();
+    Y.applyUpdate(doc, kept.state);
+    return doc;
+  }
+
+  const doc = content
+    ? await traced("loadYDoc", () =>
+        docSerializer.deserialize(collaborationContentFormat(meta.type), content),
+      )
+    : new Y.Doc();
+  keepRoom(spaceId, documentId, content, Y.encodeStateAsUpdate(doc));
+  return doc;
 }
 
 export async function ensureRoomDoc(
@@ -147,7 +175,7 @@ export async function ensureRoomDoc(
   const room = getRoom(spaceId, documentId);
   if (room.doc) return room.doc;
 
-  room.loading ??= loadYDoc(docSerializer, spaceId, documentId).finally(() => {
+  room.loading ??= loadRoomDoc(docSerializer, spaceId, documentId).finally(() => {
     room.loading = undefined;
   });
   const doc = await room.loading;
@@ -251,6 +279,7 @@ export function replaceLiveDocumentContent(
   for (const update of updates) {
     broadcastToRoom(room, wsEncodeYjsUpdate(documentId, update));
   }
+  keepRoom(spaceId, documentId, content, Y.encodeStateAsUpdate(doc));
   return true;
 }
 
@@ -301,6 +330,7 @@ export async function persistYRoomDraft(
   const doc = room.doc;
   const format = collaborationContentFormat(meta.type);
   const vector = Y.encodeStateVector(doc);
+  const state = Y.encodeStateAsUpdate(doc);
   const content = await traced("persist.serialize", () =>
     docSerializer.serialize(format, doc, { sanitize: format === "html" }),
   );
@@ -314,6 +344,7 @@ export async function persistYRoomDraft(
   );
   if (yRooms.get(key) === room && room.doc === doc) {
     room.persisted = vector;
+    keepRoom(ids.spaceId, ids.documentId, content, state);
     broadcastToRoom(
       room,
       wsEncode(WsMsgType.YjsPersisted, {
@@ -747,7 +778,30 @@ export async function transformDocumentContent(
     throw new Error("Cannot edit readonly document");
   }
 
-  const doc = room.doc;
+  const content = await editLiveDocument(
+    docSerializer,
+    { spaceId, documentId, room, doc: room.doc, format },
+    transform,
+    operations,
+  );
+  keepRoom(spaceId, documentId, content, Y.encodeStateAsUpdate(room.doc));
+  return { content, live: true };
+}
+
+/** Changes only the blocks the edit touches, and returns the content that results. */
+async function editLiveDocument(
+  docSerializer: DocSerializer,
+  live: {
+    spaceId: string;
+    documentId: string;
+    room: YRoom;
+    doc: Y.Doc;
+    format: CollaborationContentFormat;
+  },
+  transform: (content: string) => string,
+  operations?: EditOperation[],
+): Promise<string> {
+  const { spaceId, documentId, room, doc, format } = live;
   const updates: Uint8Array[] = [];
   const captureUpdate = (update: Uint8Array) => updates.push(update);
 
@@ -770,7 +824,7 @@ export async function transformDocumentContent(
       broadcastToRoom(room, wsEncodeYjsUpdate(documentId, update));
     }
 
-    return { content: contentFromDoc(format, doc), live: true };
+    return contentFromDoc(format, doc);
   }
 
   const splice = asBlockSpliceInsert(operations);
@@ -789,10 +843,7 @@ export async function transformDocumentContent(
     for (const update of updates) {
       broadcastToRoom(room, wsEncodeYjsUpdate(documentId, update));
     }
-    return {
-      content: await docSerializer.serialize(collaborationContentFormat(dbDoc.type), doc),
-      live: true,
-    };
+    return docSerializer.serialize(format, doc);
   }
 
   const currentBlocks = fragmentToNodes(doc.getXmlFragment("default")).map(nodeToHtml);
@@ -821,8 +872,5 @@ export async function transformDocumentContent(
     broadcastToRoom(room, wsEncodeYjsUpdate(documentId, update));
   }
 
-  return {
-    content: await docSerializer.serialize(collaborationContentFormat(dbDoc.type), doc),
-    live: true,
-  };
+  return docSerializer.serialize(format, doc);
 }

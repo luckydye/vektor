@@ -1,23 +1,19 @@
 import { DurableObject } from "cloudflare:workers";
-import type { DurableObjectState } from "@cloudflare/workers-types";
+import type { DurableObjectState, WebSocket } from "@cloudflare/workers-types";
 import { forgetCanvasCommentReplies } from "#chat/commentReplies.ts";
 import { forgetChatLoops } from "#chat/turns.ts";
-import { CANVAS_SWEEP_INTERVAL_MS, canvasRoomSweep } from "#realtime/canvasRooms.ts";
-import { evictSpaceSync } from "#realtime/spaceSync.ts";
-import { serveRealtimeSocket } from "#realtime/websocket.ts";
-import { startYRoomSweep } from "#realtime/yjsRooms.ts";
+import { canvasRoomSweep } from "#realtime/canvasRooms.ts";
+import { evictSpaceSync, spaceSync } from "#realtime/spaceSync.ts";
+import { sweepIdleYRooms } from "#realtime/yjsRooms.ts";
 import { runSpaceWork } from "#services/spaceWork.ts";
-import { prepareSpace, startSpace } from "#spaces/startup.ts";
-import { every } from "#utils/every.ts";
+import { prepareSpace, resumeInterruptedChats, startSpace } from "#spaces/startup.ts";
 import { answer, services } from "./app.ts";
 import { openCore, type RunningCore, withCore } from "./core.ts";
-import { ObjectSocket } from "./objectSocket.ts";
+import { ObjectConnections } from "./objectConnections.ts";
 import { ObjectSql } from "./objectSql.ts";
+import { ObjectRoomStore } from "./roomStore.ts";
 
 const MIN_PASS_GAP_MS = 5_000;
-
-/** Which start of a space's object is the current one in this isolate. */
-const currentStarts = new Map<string, symbol>();
 
 /** Holds one space: its database, and the server that answers for it. */
 export class SpaceObject extends DurableObject {
@@ -25,10 +21,8 @@ export class SpaceObject extends DurableObject {
   core: RunningCore;
   nextWake = Number.POSITIVE_INFINITY;
   lastPassAt = 0;
-  start = Symbol();
-  sockets = new Set<ObjectSocket>();
+  connections: ObjectConnections;
   sweepCanvases: (graceMs?: number) => void;
-  stopSweeps: (() => void) | undefined;
 
   constructor(ctx: DurableObjectState, env: DurableObject["env"]) {
     super(ctx, env);
@@ -38,8 +32,11 @@ export class SpaceObject extends DurableObject {
     evictSpaceSync(this.spaceId);
     forgetChatLoops(this.spaceId);
     forgetCanvasCommentReplies(this.spaceId);
-    currentStarts.set(this.spaceId, this.start);
     this.sweepCanvases = canvasRoomSweep(this.spaceId);
+    // The object is soon gone without sockets, and nothing would close its canvases later.
+    this.connections = new ObjectConnections(ctx, services, this.spaceId, () =>
+      this.sweepCanvases(0),
+    );
     this.core = {
       spaceId: this.spaceId,
       platform: openCore(new ObjectSql(ctx.storage), () => this.core),
@@ -49,10 +46,31 @@ export class SpaceObject extends DurableObject {
     void ctx.blockConcurrencyWhile(async () => {
       this.nextWake = (await ctx.storage.getAlarm()) ?? Number.POSITIVE_INFINITY;
       if (!this.holdsSpace()) return;
-      await withCore(this.core, async () => {
-        startSpace(services, this.spaceId, await prepareSpace(this.spaceId));
-      });
+      await withCore(this.core, () => this.startUp());
     });
+  }
+
+  async startUp(): Promise<void> {
+    const rooms = this.keepRooms();
+    const resumed = await this.connections.resume();
+    const { yRooms, canvasRooms } = spaceSync(this.spaceId);
+    rooms.prune(new Set([...yRooms.keys(), ...canvasRooms.keys()]));
+    const interrupted = await prepareSpace(this.spaceId);
+    // With sockets still open it only slept, so its next pass is already set.
+    if (resumed) resumeInterruptedChats(services, this.spaceId, interrupted);
+    else startSpace(services, this.spaceId, interrupted);
+  }
+
+  keepRooms(): ObjectRoomStore {
+    const rooms = new ObjectRoomStore(this.ctx.storage.sql);
+    spaceSync(this.spaceId).roomStore = rooms;
+    return rooms;
+  }
+
+  tick(): void {
+    if (!this.connections.tick(Date.now())) return;
+    sweepIdleYRooms();
+    this.sweepCanvases();
   }
 
   holdsSpace(): boolean {
@@ -80,59 +98,34 @@ export class SpaceObject extends DurableObject {
   }
 
   fetch(request: Request): Promise<Response> {
-    return withCore(this.core, async () =>
-      new URL(request.url).pathname.startsWith("/events/") &&
-      request.headers.get("Upgrade") === "websocket"
+    return withCore(this.core, async () => {
+      this.tick();
+      return new URL(request.url).pathname.startsWith("/events/") &&
+        request.headers.get("Upgrade") === "websocket"
         ? this.connect(request)
-        : answer(request),
-    );
+        : answer(request);
+    });
   }
 
-  connect(request: Request): Response {
+  async connect(request: Request): Promise<Response> {
     const { 0: client, 1: server } = new WebSocketPair();
-    server.binaryType = "arraybuffer";
-    server.accept();
-    const socket = new ObjectSocket(
-      server,
-      () => currentStarts.get(this.spaceId) === this.start,
-      () =>
-        withCore(this.core, () => {
-          session.end();
-          this.sockets.delete(socket);
-          if (this.sockets.size === 0) this.lastSocketClosed();
-        }),
-    );
-    const session = serveRealtimeSocket(services, socket, request.headers, this.spaceId);
-    this.sockets.add(socket);
-    this.stopSweeps ??= this.startSweeps();
-    server.addEventListener("message", ({ data }) =>
-      withCore(this.core, () =>
-        session.message(
-          typeof data === "string"
-            ? new TextEncoder().encode(data)
-            : new Uint8Array(data),
-        ),
-      ),
-    );
-    server.addEventListener("close", () => socket.end());
-    server.addEventListener("error", () => socket.end());
+    await this.connections.accept(server, request.headers);
     return new Response(null, { status: 101, webSocket: client });
   }
 
-  /** The object is soon gone without sockets, and nothing would close its canvases later. */
-  lastSocketClosed(): void {
-    this.stopSweeps?.();
-    this.stopSweeps = undefined;
-    this.sweepCanvases(0);
+  async webSocketMessage(socket: WebSocket, data: ArrayBuffer | string): Promise<void> {
+    await withCore(this.core, () => {
+      this.tick();
+      return this.connections.message(socket, data);
+    });
   }
 
-  startSweeps(): () => void {
-    const stopRooms = startYRoomSweep();
-    const stopCanvases = every(CANVAS_SWEEP_INTERVAL_MS, () => this.sweepCanvases());
-    return () => {
-      stopRooms();
-      stopCanvases();
-    };
+  webSocketClose(socket: WebSocket): void {
+    withCore(this.core, () => this.connections.end(socket));
+  }
+
+  webSocketError(socket: WebSocket): void {
+    withCore(this.core, () => this.connections.end(socket));
   }
 
   async createSpace(
@@ -143,7 +136,15 @@ export class SpaceObject extends DurableObject {
   ): Promise<string> {
     if (this.holdsSpace()) throw new Error(`Space ${this.spaceId} already exists`);
     const { platform } = this.core;
-    return platform.createSpace(this.spaceId, name, slug, actor, preferences);
+    const space = await platform.createSpace(
+      this.spaceId,
+      name,
+      slug,
+      actor,
+      preferences,
+    );
+    this.keepRooms();
+    return space;
   }
 
   async openSpace(actor?: string) {

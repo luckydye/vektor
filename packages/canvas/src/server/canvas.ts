@@ -30,6 +30,10 @@ export {
 };
 
 export interface OpenCanvasOptions {
+  /** Keeps this epoch if no edit was made or lost since. */
+  resume?: { epoch: string; seq: number };
+  /** Called when there is something to flush again. */
+  onChanged?: () => void;
   onFlushed?: (payload: { seq: number; bounds: BBox }) => void;
 }
 
@@ -119,7 +123,9 @@ function wrapWorkingSet(
     },
     append: async (records) => {
       const accepted = await appendCanvasRecords(ws, records);
-      if (accepted.length > 0) scheduleFlush();
+      if (accepted.length === 0) return accepted;
+      if (ws.pending.length === accepted.length) options.onChanged?.();
+      scheduleFlush();
       return accepted;
     },
     load: (query) => {
@@ -151,5 +157,7 @@ export async function openCanvas(
   documentId: string,
   options?: OpenCanvasOptions,
 ): Promise<CanvasDocumentHandle> {
-  return wrapWorkingSet(await openCanvasWorkingSet(storage, documentId), options);
+  const ws = await openCanvasWorkingSet(storage, documentId);
+  if (options?.resume?.seq === ws.seq) ws.epoch = options.resume.epoch;
+  return wrapWorkingSet(ws, options);
 }

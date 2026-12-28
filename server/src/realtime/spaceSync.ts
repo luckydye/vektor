@@ -1,5 +1,6 @@
 import type { CanvasDocumentHandle } from "@vektorapp/canvas/server";
 import type { RealtimeTopic, RealtimeTopicEvent } from "./protocol.ts";
+import type { RoomStore } from "./roomStore.ts";
 
 export type CanvasFlushListener = (payload: {
   seq: number;
@@ -23,6 +24,8 @@ export interface SpaceSync {
   readonly canvasFlushListeners: Map<string, Set<CanvasFlushListener>>;
   readonly canvasRooms: Map<string, unknown>;
   readonly yRooms: Map<string, unknown>;
+  /** Null where the rooms live as long as their clients. */
+  roomStore: RoomStore | null;
   history: SpaceSyncHistory | null;
   pendingEvents: Map<RealtimeTopic, RealtimeTopicEvent> | null;
   debounceTimer: ReturnType<typeof setTimeout> | null;
@@ -39,6 +42,7 @@ export function spaceSync(spaceId: string): SpaceSync {
       canvasFlushListeners: new Map(),
       canvasRooms: new Map(),
       yRooms: new Map(),
+      roomStore: null,
       history: null,
       pendingEvents: null,
       debounceTimer: null,

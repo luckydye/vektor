@@ -57,6 +57,15 @@ function spaceCanvasStorage(spaceId: string): CanvasStorage {
   };
 }
 
+/** Lets a canvas without unsaved edits keep its epoch when it is opened again. */
+export function keepCanvas(spaceId: string, canvas: CanvasDocumentHandle): void {
+  spaceSync(spaceId).roomStore?.write(canvas.documentId, {
+    generation: canvas.epoch,
+    marker: String(canvas.seq),
+    state: new Uint8Array(),
+  });
+}
+
 export function canvasWorkingSet(
   spaceId: string,
   documentId: string,
@@ -65,8 +74,14 @@ export function canvasWorkingSet(
   const state = spaceSync(spaceId);
   let opening = state.canvasWorkingSets.get(documentId);
   if (!opening) {
+    const kept = state.roomStore?.read(documentId);
     opening = openCanvas(spaceCanvasStorage(spaceId), documentId, {
+      resume: kept ? { epoch: kept.generation, seq: Number(kept.marker) } : undefined,
+      onChanged: () => state.roomStore?.forget(documentId),
       onFlushed: (payload) => {
+        void opening?.then((canvas) => {
+          if (canvas.seq === payload.seq) keepCanvas(spaceId, canvas);
+        });
         options?.onFlushed?.(payload);
         for (const listener of state.canvasFlushListeners.get(documentId) ?? []) {
           listener(payload);
@@ -74,11 +89,16 @@ export function canvasWorkingSet(
       },
     });
     state.canvasWorkingSets.set(documentId, opening);
-    opening.catch(() => {
-      if (state.canvasWorkingSets.get(documentId) === opening) {
-        state.canvasWorkingSets.delete(documentId);
-      }
-    });
+    opening.then(
+      (canvas) => {
+        if (canvas.epoch !== kept?.generation) keepCanvas(spaceId, canvas);
+      },
+      () => {
+        if (state.canvasWorkingSets.get(documentId) === opening) {
+          state.canvasWorkingSets.delete(documentId);
+        }
+      },
+    );
   }
   return opening;
 }

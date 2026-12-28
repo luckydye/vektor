@@ -2,7 +2,13 @@ import { existsSync } from "node:fs";
 import { type Browser, chromium, type Page } from "@playwright/test";
 import * as Y from "yjs";
 import { transform } from "#files/native/addon.ts";
-import { WsMsgType, wsDecode, wsDecodeYjsUpdate, wsEncode } from "#realtime/protocol.ts";
+import {
+  WS_PING,
+  WsMsgType,
+  wsDecode,
+  wsDecodeYjsUpdate,
+  wsEncode,
+} from "#realtime/protocol.ts";
 import { startTestServer, testBaseUrl, waitForServer } from "#test/helpers/server.ts";
 import { ORGANIZATION_TOUR_KEY } from "#utils/onboarding.ts";
 import { THEME_STORAGE_KEY } from "#utils/themePreference.ts";
@@ -559,7 +565,7 @@ async function joinCollaborators(spaceId: string, documentId: string): Promise<v
         },
       }),
     );
-    setInterval(() => socket.send(wsEncode(WsMsgType.Ping, {})), 25_000);
+    setInterval(() => socket.send(WS_PING), 25_000);
   }
 }
 

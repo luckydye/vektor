@@ -23,6 +23,10 @@ export interface RealtimeSocket {
   close(code?: number, reason?: string): void;
 }
 
+/** The only text messages, so that a host can answer them without waking the server. */
+export const WS_PING = "ping";
+export const WS_PONG = "pong";
+
 export const WS_CLOSE_UNAUTHORIZED = 4401;
 export const WS_CLOSE_FORBIDDEN = 4403;
 
@@ -177,8 +181,6 @@ export const WsMsgType = {
   PresenceUpdate: 7,
   PresenceLeave: 8,
   PresenceSnapshot: 9,
-  Ping: 10,
-  Pong: 11,
   AccessChanged: 12,
   YjsSyncRequest: 13,
   YjsJoined: 14,

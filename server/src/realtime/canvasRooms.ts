@@ -5,6 +5,7 @@ import {
   type CanvasDocumentHandle,
   canvasWorkingSet,
   dropCanvasWorkingSet,
+  keepCanvas,
   onCanvasFlushed,
   openCanvasWorkingSetKeys,
 } from "#realtime/canvasStore.ts";
@@ -22,6 +23,8 @@ interface CanvasRoom {
   spaceId: string;
   documentId: string;
   clients: Set<RealtimeSocket>;
+  /** The epoch of the canvas its clients know. */
+  epoch: string | null;
   ordering: Promise<unknown>;
   writeBlocked: boolean;
   idleSince: number | null;
@@ -38,6 +41,7 @@ export function canvasRoom(spaceId: string, documentId: string): CanvasRoom {
       spaceId,
       documentId,
       clients: new Set(),
+      epoch: null,
       ordering: Promise.resolve(),
       writeBlocked: false,
       idleSince: null,
@@ -76,7 +80,10 @@ function attachFlushListener(room: CanvasRoom): void {
 
 export async function roomWorkingSet(room: CanvasRoom): Promise<CanvasDocumentHandle> {
   attachFlushListener(room);
-  return canvasWorkingSet(room.spaceId, room.documentId);
+  const ws = await canvasWorkingSet(room.spaceId, room.documentId);
+  if (room.epoch !== null && room.epoch !== ws.epoch) broadcastCanvasReload(room, ws);
+  room.epoch = ws.epoch;
+  return ws;
 }
 
 function frame(room: CanvasRoom, type: WsMsgType, payload: Uint8Array): Uint8Array {
@@ -233,7 +240,8 @@ export async function restoreCanvasRevision(
   const run = room.ordering.then(async () => {
     const ws = await roomWorkingSet(room);
     await ws.restoreBase(baseKey);
-    broadcastCanvasReload(room, ws);
+    keepCanvas(spaceId, ws);
+    await roomWorkingSet(room);
   });
   room.ordering = run.catch(() => undefined);
   await run;

@@ -25,6 +25,12 @@ interface JoinedCanvas {
   aclVersion: number;
 }
 
+interface KeptCanvas {
+  documentId: string;
+  canEdit: boolean;
+  epoch: string | null;
+}
+
 export class CanvasConnection {
   readonly joined = new Map<string, JoinedCanvas>();
 
@@ -54,6 +60,27 @@ export class CanvasConnection {
 
   holdsRoom(documentId: string): boolean {
     return this.joined.has(documentId);
+  }
+
+  state(): KeptCanvas[] {
+    return [...this.joined].map(([documentId, { canEdit }]) => ({
+      documentId,
+      canEdit,
+      epoch: canvasRoom(this.spaceId, documentId).epoch,
+    }));
+  }
+
+  restore(canvases: KeptCanvas[]): void {
+    for (const { documentId, canEdit, epoch } of canvases) {
+      const room = canvasRoom(this.spaceId, documentId);
+      room.clients.add(this.websocket);
+      room.epoch = epoch;
+      this.joined.set(documentId, {
+        canEdit,
+        verifiedAt: 0,
+        aclVersion: aclVersion(this.spaceId),
+      });
+    }
   }
 
   close(): void {

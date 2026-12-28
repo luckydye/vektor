@@ -37,6 +37,8 @@ interface JoinedRoom {
   generation: string;
 }
 
+type KeptDocument = Pick<JoinedRoom, "canEdit" | "generation"> & { documentId: string };
+
 export const ROOM_AUTH_TTL_MS = 5_000;
 
 const aclVersions = new Map<string, number>();
@@ -163,6 +165,47 @@ export class YjsConnection {
     return false;
   }
 
+  state(): KeptDocument[] {
+    return [...this.joinedRooms].map(([roomKey, { canEdit, generation }]) => ({
+      documentId: roomKey.slice(this.spaceId.length + 1),
+      canEdit,
+      generation,
+    }));
+  }
+
+  async restore(documents: KeptDocument[]): Promise<void> {
+    for (const { documentId, canEdit, generation } of documents) {
+      const doc = await ensureRoomDoc(
+        this.services.docSerializer,
+        this.spaceId,
+        documentId,
+      );
+      const room = getRoom(this.spaceId, documentId);
+      if (room.generation !== generation) {
+        this.reset(documentId, room.generation);
+        continue;
+      }
+      room.clients.add(this.websocket);
+      this.joinedRooms.set(`${this.spaceId}:${documentId}`, {
+        canEdit,
+        verifiedAt: 0,
+        aclVersion: aclVersion(this.spaceId),
+        generation,
+      });
+      // Edits that were not stored yet are gone here if the server crashed instead of falling asleep.
+      this.websocket.send(wsEncodeYjsSyncRequest(documentId, Y.encodeStateVector(doc)));
+    }
+  }
+
+  private reset(documentId: string, generation: string): void {
+    this.websocket.send(
+      wsEncode(WsMsgType.YjsReset, {
+        documentId,
+        generation,
+      } satisfies YjsRoomGenerationPayload),
+    );
+  }
+
   close(): void {
     for (const roomKey of [...this.joinedRooms.keys()]) {
       this.leaveRoom(roomKey);
@@ -228,12 +271,7 @@ export class YjsConnection {
     const unversionedHistory = clientStateVector !== null && !clientGeneration;
     if (staleGeneration || unversionedHistory) {
       this.leaveRoom(roomKey);
-      this.websocket.send(
-        wsEncode(WsMsgType.YjsReset, {
-          documentId,
-          generation: room.generation,
-        } satisfies YjsRoomGenerationPayload),
-      );
+      this.reset(documentId, room.generation);
       return;
     }
 
