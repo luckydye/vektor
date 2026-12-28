@@ -18,7 +18,7 @@ import { useLightboxNavigation } from "#composeables/useLightboxNavigation.ts";
 import { useLocale } from "#composeables/useTranslation.ts";
 import { highlightStaticCodeBlocks } from "#editor/prism.ts";
 import { withTransformParams } from "#files/transformUrl.ts";
-import { formatTime } from "#utils/dateFormat.ts";
+import { formatDate, formatTime } from "#utils/dateFormat.ts";
 import { renderMessageMarkdown } from "#utils/markdown.ts";
 import { splitMessageSegments } from "#utils/uiMarkup.ts";
 import { formatFileSize } from "#utils/utils.ts";
@@ -29,6 +29,7 @@ import { ContextMenu, type ContextMenuHandle } from "./ContextMenu.tsx";
 import { ContextMenuItem } from "./ContextMenuItem.tsx";
 import { Icon, type IconName } from "./Icon.tsx";
 import { IconButton } from "./IconButton.tsx";
+import { LightboxControls } from "./LightboxControls.tsx";
 import "./AvatarElement.ts";
 
 import type { AIChatMessagesHandle } from "#composeables/useChatSession.ts";
@@ -38,6 +39,9 @@ export type { AIChatMessagesHandle };
 interface Props {
   messages: AIChatMessage[];
   isGenerating: boolean;
+  /** What the bot is doing right now, shown below the last message. */
+  status?: string;
+  onStop?: () => void;
   loading?: boolean;
   error?: string | null;
   onRetry?: () => void;
@@ -46,6 +50,8 @@ interface Props {
   emptyTitle: string;
   emptyHint: string;
   authorOf?: (authorId: string) => ChatAuthor | undefined;
+  /** Others read and write here too, so every message names its sender. */
+  shared?: boolean;
   bot?: { name: string; avatar: string | null };
   threadOf?: (seq: number) => { messageCount?: number } | undefined;
   onOpenThread?: (seq: number) => void;
@@ -293,26 +299,37 @@ function getToolMessageKey(message: AIChatMessage, index: number): string {
     : `tool:${index}:${message.timestamp}`;
 }
 
-type ToolRun = {
+type TurnTrace = {
   key: string;
+  agent: string | undefined;
   items: Array<{ message: AIChatMessage; key: string }>;
 };
 
-function groupToolRuns(messages: readonly AIChatMessage[]): Map<AIChatMessage, ToolRun> {
-  const runs = new Map<AIChatMessage, ToolRun>();
-  let run: ToolRun | null = null;
+/** Everything the bot thought and ran while answering one message, as one trace. */
+function groupTurnTraces(
+  messages: readonly AIChatMessage[],
+): Map<AIChatMessage, TurnTrace> {
+  const traces = new Map<AIChatMessage, TurnTrace>();
+  let trace: TurnTrace | null = null;
   for (const [index, message] of messages.entries()) {
-    if (message.role !== "tool") {
-      run = null;
-      continue;
+    if (message.role === "user") trace = null;
+    const settledThought = message.role === "thinking" && message.seq !== undefined;
+    const toolResult = message.role === "tool" && message.toolPhase !== "call";
+    if (!settledThought && !toolResult) continue;
+    const key = settledThought
+      ? `thinking:${message.seq}`
+      : getToolMessageKey(message, index);
+    if (!trace || trace.agent !== message.agent) {
+      trace = { key: `trace:${key}`, agent: message.agent, items: [] };
     }
-    if (message.toolPhase === "call") continue;
-    const key = getToolMessageKey(message, index);
-    run ??= { key: `run:${key}`, items: [] };
-    run.items.push({ message, key });
-    runs.set(message, run);
+    // Thoughts only join once the turn is stored; the first tool keeps an opened trace open.
+    if (toolResult && trace.items.every((item) => item.message.role !== "tool")) {
+      trace.key = `trace:${key}`;
+    }
+    trace.items.push({ message, key });
+    traces.set(message, trace);
   }
-  return runs;
+  return traces;
 }
 
 const TASK_STATES = {
@@ -360,12 +377,14 @@ function describeToolCalls(name: string | undefined, count: number): string {
   return count === 1 ? label : `${label} ×${count}`;
 }
 
-function describeToolRun(run: ToolRun): string {
+function describeTrace(trace: TurnTrace): string {
   const counts = new Map<string, number>();
-  for (const { message } of run.items) {
+  for (const { message } of trace.items) {
+    if (message.role !== "tool") continue;
     const name = message.toolName ?? "";
     counts.set(name, (counts.get(name) ?? 0) + 1);
   }
+  if (counts.size === 0) return "Thought it through";
   return [...counts].map(([name, count]) => describeToolCalls(name, count)).join(", ");
 }
 
@@ -660,55 +679,17 @@ function MarkdownContent(props: { content: string; class?: string }) {
               slot="content"
               src={item().url}
               loading="lazy"
-              class="max-h-[85vh] max-w-[90vw] rounded-lg object-contain shadow-2xl"
+              class="max-h-[calc(100dvh-8rem)] max-w-[90vw] rounded-lg object-contain shadow-2xl md:max-w-[calc(100vw-9rem)]"
               alt={item().alt}
             />
-            <div
-              slot="content"
-              class="fixed top-[calc(1rem+var(--safe-area-top))] right-4 flex items-center gap-4xs"
-            >
-              <a
-                href={item().url}
-                download={item().alt || "image"}
-                class="button-primary"
-              >
-                <Icon name="download" />
-                <span>Download</span>
-              </a>
-              <button
-                type="button"
-                class="button-primary"
-                on:click={() => void lightbox?.hide()}
-                aria-label="Close"
-                title="Close"
-              >
-                <Icon name="cancel" />
-              </button>
-            </div>
-            <div slot="content" class="pointer-events-none fixed inset-0">
-              <Show when={cursor() > 0}>
-                <button
-                  type="button"
-                  class="button-primary pointer-events-auto absolute top-1/2 left-4 -translate-y-1/2"
-                  on:click={() => step(-1)}
-                  aria-label="Previous image"
-                  title="Previous image"
-                >
-                  <Icon name="chevron-left-thin" />
-                </button>
-              </Show>
-              <Show when={cursor() < lightboxItems().length - 1}>
-                <button
-                  type="button"
-                  class="button-primary pointer-events-auto absolute top-1/2 right-4 -translate-y-1/2"
-                  on:click={() => step(1)}
-                  aria-label="Next image"
-                  title="Next image"
-                >
-                  <Icon name="chevron-right-thin" />
-                </button>
-              </Show>
-            </div>
+            <LightboxControls
+              url={item().url}
+              filename={item().alt || "image"}
+              hasPrevious={cursor() > 0}
+              hasNext={cursor() < lightboxItems().length - 1}
+              onStep={step}
+              onClose={() => void lightbox?.hide()}
+            />
           </a-lightbox>
         )}
       </Show>
@@ -971,16 +952,16 @@ export function AIChatMessages(props: Props) {
   const [expandedToolMessages, setExpandedToolMessages] = createSignal(new Set<string>());
   const [copiedAssistantMessageTimestamp, setCopiedAssistantMessageTimestamp] =
     createSignal<number | null>(null);
-  const [copiedToolRunKey, setCopiedToolRunKey] = createSignal<string | null>(null);
+  const [copiedTraceKey, setCopiedTraceKey] = createSignal<string | null>(null);
   const [showLoading, setShowLoading] = createSignal(false);
 
   let scrollAnimationFrame: number | null = null;
   let settleAnimationFrame: number | null = null;
   let lastUserScrollAt = 0;
   let clearCopiedAssistantMessageTimer: ReturnType<typeof setTimeout> | null = null;
-  let clearCopiedToolRunTimer: ReturnType<typeof setTimeout> | null = null;
+  let clearCopiedTraceTimer: ReturnType<typeof setTimeout> | null = null;
 
-  const toolRuns = createMemo(() => groupToolRuns(props.messages));
+  const turnTraces = createMemo(() => groupTurnTraces(props.messages));
 
   // A spinner that appears instantly reads as a flash on fast loads, so only
   // show the placeholder when the fetch actually takes a moment.
@@ -994,22 +975,51 @@ export function AIChatMessages(props: Props) {
   });
 
   function isMessageShown(message: AIChatMessage): boolean {
-    if (message.role !== "tool") return true;
-    return toolRuns().get(message)?.items[0]?.message === message;
+    if (message.role === "screen") return false;
+    const trace = turnTraces().get(message);
+    if (trace) return trace.items[0]?.message === message;
+    return message.role !== "tool";
   }
+
+  /** The messages as shown: what the bot did in a turn sits below what it said. */
+  const rows = createMemo(() => {
+    const shown: AIChatMessage[] = [];
+    let traces: AIChatMessage[] = [];
+    for (const message of props.messages) {
+      if (message.role === "user") {
+        shown.push(...traces);
+        traces = [];
+      }
+      if (!isMessageShown(message)) continue;
+      (turnTraces().has(message) ? traces : shown).push(message);
+    }
+    return [...shown, ...traces];
+  });
+
+  const dayStarts = createMemo(() => {
+    const starts = new Map<AIChatMessage, number>();
+    let last: number | null = null;
+    for (const message of rows()) {
+      const day = new Date(message.timestamp).setHours(0, 0, 0, 0);
+      if (last !== null && day <= last) continue;
+      starts.set(message, day);
+      last = day;
+    }
+    return starts;
+  });
+  const latestDay = createMemo(() => [...dayStarts().values()].at(-1) ?? 0);
 
   const groupStarts = createMemo(() => {
     const starts = new Set<AIChatMessage>();
     let author: string | null = null;
     let last = 0;
-    for (const message of props.messages) {
-      if (!isMessageShown(message)) continue;
+    for (const message of rows()) {
       const key =
         message.role === "user" && !message.agent
           ? `user:${message.authorId ?? ""}`
           : message.role !== "user" && message.agent
             ? `agent:${message.agent}`
-            : message.role === "system" || message.role === "screen"
+            : message.role === "system"
               ? null
               : "bot";
       if (key !== author || message.timestamp - last > GROUP_GAP_MS) starts.add(message);
@@ -1055,7 +1065,6 @@ export function AIChatMessages(props: Props) {
         anchor = null;
         continue;
       }
-      if (message.role === "screen") continue;
       if (message.documents?.length) changed.push(...message.documents);
       if (isMessageShown(message)) anchor = message;
     }
@@ -1063,27 +1072,33 @@ export function AIChatMessages(props: Props) {
     return links;
   });
 
-  function senderOf(message: AIChatMessage): {
-    name: string;
-    avatar: JSX.Element;
-    tag?: string;
-  } {
+  function isFromPerson(message: AIChatMessage): boolean {
+    return message.role === "user" && !message.agent;
+  }
+
+  /** Whether sender and time stand above a message. In a private chat only a runner's agent needs it. */
+  function hasCaption(message: AIChatMessage): boolean {
+    if (!groupStarts().has(message)) return false;
+    return Boolean(props.shared || (message.role !== "user" && message.agent));
+  }
+
+  function captionOf(message: AIChatMessage): { name: string; avatar: JSX.Element } {
     const botAvatar = (avatar: string | null) => (
-      <BotAvatar avatar={avatar} class="h-9 w-9 rounded-full text-size-large" />
+      <BotAvatar avatar={avatar} class="h-6 w-6 rounded-full text-ui-sm" />
     );
     if (message.role !== "user" && message.agent) {
-      return { name: message.agent, avatar: botAvatar(null), tag: "Agent" };
+      return { name: message.agent, avatar: botAvatar(null) };
     }
-    if (message.role !== "user" || message.agent) {
+    if (!isFromPerson(message)) {
       const bot = props.bot ?? { name: "Assistant", avatar: null };
-      return { name: bot.name, avatar: botAvatar(bot.avatar), tag: "Bot" };
+      return { name: bot.name, avatar: botAvatar(bot.avatar) };
     }
     const author = message.authorId ? props.authorOf?.(message.authorId) : undefined;
     return {
       name: author?.name ?? "Someone",
       avatar: (
         <vektor-avatar
-          size="36"
+          size="24"
           attr:user-id={message.authorId ?? undefined}
           prop:user={author}
         />
@@ -1161,7 +1176,7 @@ export function AIChatMessages(props: Props) {
   function renderInternalRow(message: AIChatMessage, author: ChatAuthor) {
     const row = describeInternalRow(message, author);
     return (
-      <div class="mx-2 my-1 px-2">
+      <div class="mt-6 px-4">
         <details class="group/trigger" open={message.fromBot}>
           <summary class="flex cursor-pointer list-none items-center gap-2 text-ink-subtle text-ui-xs">
             <span class="h-px flex-1 bg-surface-active" />
@@ -1344,7 +1359,19 @@ export function AIChatMessages(props: Props) {
 
   function renderToolbar(message: AIChatMessage) {
     return (
-      <div class="absolute top-1 right-2 z-10 flex pointer-coarse:hidden items-center rounded-control bg-surface opacity-0 shadow-xs ring-1 ring-line transition-opacity focus-within:opacity-100 group-hover/message:opacity-100">
+      <div
+        class="absolute right-4 z-10 flex pointer-coarse:hidden items-center rounded-control bg-surface opacity-0 shadow-xs ring-1 ring-line transition-opacity focus-within:opacity-100 group-hover/message:opacity-100"
+        classList={{
+          // A person's caption is on this side too, so the toolbar clears it.
+          "-top-7": hasCaption(message) && isFromPerson(message),
+          "-top-4": !(hasCaption(message) && isFromPerson(message)),
+        }}
+      >
+        <Show when={!hasCaption(message)}>
+          <span class="px-2 text-ink-subtle text-ui-xs">
+            {formatTime(message.timestamp, lang)}
+          </span>
+        </Show>
         <For each={messageActions(message)}>
           {(action) => (
             <IconButton
@@ -1414,14 +1441,18 @@ export function AIChatMessages(props: Props) {
 
   function renderRow(message: AIChatMessage, body: JSX.Element, actions: boolean) {
     const start = () => groupStarts().has(message);
-    const sender = () => senderOf(message);
+    const fromPerson = () => isFromPerson(message);
     const press = actions ? longPress(message) : undefined;
     return (
       // biome-ignore lint/a11y/noStaticElementInteractions: the long press is a touch shortcut to the actions the toolbar and menu offer as buttons.
       <div
-        class="group/message relative mx-2 flex gap-4 rounded-card px-2 py-0.5 transition-colors hover:bg-surface-sunken0/5"
+        class="group/message relative flex min-w-0 flex-col px-4"
         classList={{
-          "mt-4": start(),
+          "items-end": fromPerson(),
+          "items-start": !fromPerson(),
+          "mt-10": start() && fromPerson(),
+          "mt-5": start() && !fromPerson(),
+          "mt-2": !start(),
           "pointer-coarse:select-none pointer-coarse:[-webkit-touch-callout:none]":
             actions,
         }}
@@ -1431,36 +1462,31 @@ export function AIChatMessages(props: Props) {
         onTouchCancel={press?.onTouchCancel}
         onContextMenu={press?.onContextMenu}
       >
-        <div class="w-9 shrink-0">
-          <Show
-            when={start()}
-            fallback={
-              <span class="-ml-2 block whitespace-nowrap pt-1 text-right text-[0.6rem] text-ink-subtle opacity-0 group-hover/message:opacity-100">
-                {formatTime(message.timestamp, lang)}
-              </span>
-            }
-          >
-            <div class="pt-0.5">{sender().avatar}</div>
-          </Show>
-        </div>
-        <div class="min-w-0 flex-1">
-          <Show when={start()}>
-            <div class="flex items-baseline gap-2">
-              <span class="font-semibold text-ink text-ui-lg">{sender().name}</span>
-              <Show when={sender().tag}>
-                <span class="rounded bg-accent-soft px-1 font-semibold text-[0.6rem] text-accent-text uppercase">
-                  {sender().tag}
-                </span>
-              </Show>
+        <Show when={hasCaption(message) && captionOf(message)}>
+          {(caption) => (
+            <div
+              class="mb-1.5 flex items-center gap-2"
+              classList={{ "flex-row-reverse": fromPerson() }}
+            >
+              {caption().avatar}
+              <span class="font-medium text-ink text-ui">{caption().name}</span>
               <span class="text-ink-subtle text-ui-xs">
                 {formatTime(message.timestamp, lang)}
               </span>
             </div>
-          </Show>
+          )}
+        </Show>
+        <div
+          class={
+            fromPerson()
+              ? "min-w-0 max-w-[85%] rounded-card bg-surface-sunken px-3.5 py-2 [&_.markdown-content>:last-child]:mb-0!"
+              : "w-full min-w-0"
+          }
+        >
           {body}
-          {renderThreadChip(message)}
-          {renderDocumentLinks(message)}
         </div>
+        {renderThreadChip(message)}
+        {renderDocumentLinks(message)}
         <Show when={actions}>{renderToolbar(message)}</Show>
       </div>
     );
@@ -1540,26 +1566,45 @@ export function AIChatMessages(props: Props) {
     );
   }
 
-  function renderToolRun(run: () => ToolRun) {
-    const failed = () => run().items.filter(({ message }) => message.isError).length;
-    const open = () => isToolMessageExpanded(run().key);
-    const copied = () => copiedToolRunKey() === run().key;
+  function renderThought(message: AIChatMessage) {
     return (
-      <div class="group/run my-1 min-w-0">
+      <div class="flex min-w-0 gap-2 px-2 py-1.5">
+        <Icon class="mt-0.5 h-3.5 w-3.5 shrink-0 text-ink-subtle" name="thinking" />
+        <pre class="thinking-content max-h-48 min-w-0 flex-1 overflow-y-auto whitespace-pre-wrap font-sans text-ink-subtle text-ui-sm leading-relaxed">
+          {message.content}
+        </pre>
+      </div>
+    );
+  }
+
+  function renderTrace(trace: () => TurnTrace) {
+    const failed = () => trace().items.filter(({ message }) => message.isError).length;
+    const open = () => isToolMessageExpanded(trace().key);
+    const copied = () => copiedTraceKey() === trace().key;
+    const icon = () => {
+      const tool = trace().items.find(({ message }) => message.role === "tool");
+      return tool ? toolIcon(tool.message.toolName) : "thinking";
+    };
+    return (
+      <div class="group/run min-w-0">
         <div class="flex min-w-0 items-center">
           <button
             type="button"
-            class="-ml-1.5 flex min-w-0 flex-1 items-center gap-2 rounded-card py-1 pr-1.5 pl-1.5 text-left text-ink-subtle text-ui-sm transition-colors hover:bg-surface-sunken0/5 hover:text-ink-muted pointer-coarse:py-2"
-            onClick={() => toggleToolMessageExpanded(run().key)}
+            aria-expanded={open()}
+            class="flex min-w-0 items-center gap-1.5 rounded-control border border-line px-2.5 py-1 text-left text-ink-subtle text-ui-xs transition-colors hover:border-line-strong hover:bg-surface-hover pointer-coarse:py-2"
+            onClick={() => toggleToolMessageExpanded(trace().key)}
           >
-            <Icon
-              class="h-3.5 w-3.5 shrink-0 text-ink-subtle"
-              name={toolIcon(run().items[0].message.toolName)}
-            />
-            <span class="min-w-0 truncate font-medium">{describeToolRun(run())}</span>
+            <Icon class="h-3.5 w-3.5 shrink-0" name={icon()} />
+            <span class="min-w-0 truncate">{describeTrace(trace())}</span>
             <Show when={failed()}>
-              <span class="shrink-0 font-medium text-danger-text">{failed()} failed</span>
+              <span class="shrink-0 font-medium text-danger-text">
+                · {failed()} failed
+              </span>
             </Show>
+            <span class="shrink-0">
+              · {formatTime(trace().items.at(-1)?.message.timestamp ?? 0, lang)} ·
+            </span>
+            <span class="shrink-0 font-medium text-ink">Inspect</span>
             {chevron(open())}
           </button>
           <IconButton
@@ -1567,13 +1612,20 @@ export function AIChatMessages(props: Props) {
             icon={copied() ? "confirmation" : "copy"}
             label={copied() ? "Copied!" : "Copy turn"}
             tooltipPos="top"
-            onClick={() => void copyToolRun(run())}
+            onClick={() => void copyTrace(trace())}
           />
         </div>
         <Show when={open()}>
-          <div class="mt-1 mb-1.5 overflow-hidden rounded-panel border border-line bg-surface p-1 shadow-xs">
-            <Index each={run().items}>
-              {(item) => renderToolRow(item().message, item().key)}
+          <div class="mt-1.5 overflow-hidden rounded-panel border border-line bg-surface p-1">
+            <Index each={trace().items}>
+              {(item) => (
+                <Show
+                  when={item().message.role === "tool"}
+                  fallback={renderThought(item().message)}
+                >
+                  {renderToolRow(item().message, item().key)}
+                </Show>
+              )}
             </Index>
           </div>
         </Show>
@@ -1591,19 +1643,19 @@ export function AIChatMessages(props: Props) {
     return props.messages.slice(start, end);
   }
 
-  async function copyToolRun(run: ToolRun) {
-    const anchor = run.items[0]?.message;
+  async function copyTrace(trace: TurnTrace) {
+    const anchor = trace.items[0]?.message;
     if (!anchor) return;
     if (!(await copyToClipboard(formatTurnForClipboard(turnMessagesFor(anchor))))) {
       return;
     }
-    setCopiedToolRunKey(run.key);
-    if (clearCopiedToolRunTimer !== null) {
-      clearTimeout(clearCopiedToolRunTimer);
+    setCopiedTraceKey(trace.key);
+    if (clearCopiedTraceTimer !== null) {
+      clearTimeout(clearCopiedTraceTimer);
     }
-    clearCopiedToolRunTimer = setTimeout(() => {
-      setCopiedToolRunKey(null);
-      clearCopiedToolRunTimer = null;
+    clearCopiedTraceTimer = setTimeout(() => {
+      setCopiedTraceKey(null);
+      clearCopiedTraceTimer = null;
     }, 2000);
   }
 
@@ -1648,7 +1700,10 @@ export function AIChatMessages(props: Props) {
     if (!loadOlder || !container || loadingOlder()) return;
 
     setLoadingOlder(true);
-    const anchor = container.querySelector<HTMLElement>(".message-row");
+    // Earlier messages can take over a turn's trace, so its row is no fixed point.
+    const anchor = container.querySelector<HTMLElement>(
+      ".message-row:not(.message-trace)",
+    );
     const anchorTop = anchor?.getBoundingClientRect().top;
     try {
       await loadOlder();
@@ -1790,7 +1845,8 @@ export function AIChatMessages(props: Props) {
   return (
     <div
       ref={messagesContainer}
-      class="messages-container flex-1 overflow-y-auto"
+      class="messages-container group/messages flex-1 overflow-y-auto"
+      data-following={shouldFollowMessages() ? "" : undefined}
       onScroll={onMessagesScroll}
     >
       {}
@@ -1805,7 +1861,7 @@ export function AIChatMessages(props: Props) {
       </Show>
       <div
         ref={messagesContent}
-        class="mx-auto flex min-h-full w-full max-w-[56rem] flex-col pt-2 pb-4"
+        class="mx-auto flex min-h-full w-full max-w-[48rem] flex-col pt-6 pb-8 max-md:px-2"
       >
         <Show when={props.messages.length === 0 && showLoading()}>
           <div class="flex flex-1 flex-col items-center justify-center gap-2 text-ink-subtle">
@@ -1856,15 +1912,39 @@ export function AIChatMessages(props: Props) {
             {formatSessionStartTime(props.sessionStartedAt, lang)}
           </div>
         </Show>
-        <For each={props.messages}>
+        <Show when={rows().length > 0 && !props.onLoadOlder}>
+          <div class="flex flex-col items-center gap-2 pt-6 text-center">
+            <BotAvatar
+              avatar={props.bot?.avatar ?? null}
+              class="h-10 w-10 rounded-full text-size-large"
+            />
+            <span class="font-medium text-ink-muted text-ui">Start of chat</span>
+          </div>
+        </Show>
+        <For each={rows()}>
           {(message) => (
-            <Show when={isMessageShown(message)}>
+            <>
+              <Show when={dayStarts().get(message)}>
+                {(day) => (
+                  <div class="mt-8 flex items-center gap-3 px-4 text-ink-subtle text-ui-xs first:mt-0">
+                    <span class="h-px flex-1 bg-line" />
+                    {formatDate(day(), lang)}
+                    <span class="h-px flex-1 bg-line" />
+                  </div>
+                )}
+              </Show>
               <div
                 class="message-row"
-                classList={{ "animate-message-slide-in": message.seq === undefined }}
+                classList={{
+                  "message-trace": turnTraces().has(message),
+                  "animate-message-slide-in": message.seq === undefined,
+                  // Earlier days step back until the reader scrolls up to them.
+                  "transition-opacity duration-300 group-data-following/messages:not-hover:opacity-50":
+                    message.timestamp < latestDay(),
+                }}
               >
                 <Show when={message.role === "system"}>
-                  <div class="my-2 text-center text-ink-subtle text-ui-sm">
+                  <div class="mt-4 text-center text-ink-subtle text-ui-sm">
                     {message.content}
                   </div>
                 </Show>
@@ -1884,25 +1964,12 @@ export function AIChatMessages(props: Props) {
                   )}
                 </Show>
 
-                <Show when={message.role === "thinking"}>
+                <Show when={message.role === "thinking" && !turnTraces().has(message)}>
                   {renderRow(
                     message,
-                    <details
-                      class="group/thinking my-1 border-line border-l-2 pl-3"
-                      open={message.seq === undefined}
-                    >
-                      <summary class="flex cursor-pointer list-none items-center gap-1.5 font-medium text-ink-subtle text-ui-sm hover:text-ink">
-                        <Icon class="h-3.5 w-3.5" name="thinking" />
-                        Thinking
-                        <Icon
-                          class="h-3 w-3 transition-transform group-open/thinking:rotate-90"
-                          name="chevron-right-small"
-                        />
-                      </summary>
-                      <pre class="thinking-content mt-1 max-h-48 overflow-y-auto whitespace-pre-wrap font-sans text-ink-subtle text-ui-sm leading-relaxed">
-                        {message.content}
-                      </pre>
-                    </details>,
+                    <pre class="thinking-content max-h-48 overflow-y-auto whitespace-pre-wrap border-line border-l-2 pl-3 font-sans text-ink-subtle text-ui-sm leading-relaxed">
+                      {message.content}
+                    </pre>,
                     false,
                   )}
                 </Show>
@@ -1988,8 +2055,8 @@ export function AIChatMessages(props: Props) {
                   {(task) => renderRow(message, renderTask(task()), false)}
                 </Show>
 
-                <Show when={message.role === "tool" && toolRuns().get(message)}>
-                  {(run) => renderRow(message, renderToolRun(run), false)}
+                <Show when={turnTraces().get(message)}>
+                  {(trace) => renderRow(message, renderTrace(trace), false)}
                 </Show>
 
                 <Show when={message.role === "user"}>
@@ -2005,9 +2072,26 @@ export function AIChatMessages(props: Props) {
                   </Show>
                 </Show>
               </div>
-            </Show>
+            </>
           )}
         </For>
+        <Show when={props.status}>
+          <div
+            class="mt-5 flex items-center gap-2 px-4 text-ink text-ui-lg"
+            role="status"
+            aria-live="polite"
+          >
+            <Icon class="h-3.5 w-3.5 shrink-0 animate-spin text-accent" name="spinner" />
+            <span class="min-w-0 flex-1 truncate">{props.status}…</span>
+            <button
+              type="button"
+              class="shrink-0 rounded-control px-2 py-1 text-ink-muted text-ui-sm transition-colors hover:bg-surface-hover hover:text-ink"
+              onClick={() => props.onStop?.()}
+            >
+              Cancel
+            </button>
+          </div>
+        </Show>
       </div>
 
       {}
@@ -2029,19 +2113,26 @@ export function AIChatMessages(props: Props) {
       >
         <Show when={menu()}>
           {(open) => (
-            <For each={messageActions(open().message)}>
-              {(action) => (
-                <ContextMenuItem
-                  onClick={() => {
-                    menuTrigger?.hide();
-                    action.run();
-                  }}
-                >
-                  <Icon name={action.icon} class="h-4 w-4 flex-none" />
-                  <span class="text-ink">{action.label}</span>
-                </ContextMenuItem>
-              )}
-            </For>
+            <>
+              <Show when={!hasCaption(open().message)}>
+                <div class="px-3 py-1 text-ink-subtle text-ui-xs">
+                  {formatTime(open().message.timestamp, lang)}
+                </div>
+              </Show>
+              <For each={messageActions(open().message)}>
+                {(action) => (
+                  <ContextMenuItem
+                    onClick={() => {
+                      menuTrigger?.hide();
+                      action.run();
+                    }}
+                  >
+                    <Icon name={action.icon} class="h-4 w-4 flex-none" />
+                    <span class="text-ink">{action.label}</span>
+                  </ContextMenuItem>
+                )}
+              </For>
+            </>
           )}
         </Show>
       </ContextMenu>

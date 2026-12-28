@@ -722,6 +722,63 @@ button:focus-visible {
   height: 30px;
 }
 
+/* Outside comments the composer is a pill: one line, growing with its text. */
+:host(:not([compact])) .composer {
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  padding: 0 8px;
+  border-radius: 26px;
+}
+
+:host(:not([compact])) .drop-veil {
+  border-radius: 26px;
+}
+
+:host(:not([compact])) .editor-wrap {
+  flex: 1;
+  min-width: 0;
+  padding: 12px 6px;
+}
+
+:host(:not([compact])) .placeholder {
+  top: 12px;
+  left: 6px;
+  right: 6px;
+}
+
+:host(:not([compact])) .footer {
+  display: contents;
+}
+
+:host(:not([compact])) .attach {
+  order: -1;
+}
+
+:host(:not([compact])) :is(.attach, .dictate) {
+  width: 34px;
+  height: 34px;
+}
+
+:host(:not([compact])) :is(.attach, .dictate, .send, .stop) {
+  margin: 8px 0;
+  border-radius: 50%;
+}
+
+:host(:not([compact])) .status {
+  flex: none;
+  align-self: center;
+  max-width: 40%;
+  padding: 0 6px;
+}
+
+:host(:not([compact])) .composer:focus-within {
+  border-color: color-mix(in srgb, var(--hc-accent) 75%, var(--hc-border));
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--hc-accent) 30%, transparent),
+    0 0 28px -4px color-mix(in srgb, var(--hc-accent) 38%, transparent);
+}
+
 .attach {
   display: grid;
   place-items: center;
@@ -916,26 +973,26 @@ button:focus-visible {
 .stop {
   display: grid;
   place-items: center;
-  width: 32px;
-  height: 32px;
+  width: 34px;
+  height: 34px;
   padding: 0;
-  border: 1px solid color-mix(in srgb, var(--hc-danger) 24%, transparent);
-  border-radius: 10px;
-  background: color-mix(in srgb, var(--hc-danger) 9%, transparent);
-  color: color-mix(in srgb, var(--hc-danger) 72%, var(--hc-text));
+  border: 0;
+  border-radius: 9px;
+  background: var(--hc-text);
+  color: var(--hc-bg);
   cursor: pointer;
   animation: stop-in 160ms ease;
-  transition: background-color 130ms ease, border-color 130ms ease;
+  transition: background-color 130ms ease;
 }
 
 .stop .icon {
-  width: 13px;
-  height: 13px;
+  width: 17px;
+  height: 17px;
+  fill: currentColor;
 }
 
 .stop:hover {
-  border-color: color-mix(in srgb, var(--hc-danger) 38%, transparent);
-  background: color-mix(in srgb, var(--hc-danger) 15%, transparent);
+  background: color-mix(in srgb, var(--hc-text) 84%, var(--hc-bg));
 }
 
 .file-input {
@@ -1204,29 +1261,36 @@ button:focus-visible {
 
   /* An empty, unfocused composer on a touch screen is a single-line pill; the footer
      (attach, send) appears once it is focused or has something to send. */
-  :host([data-idle]) .footer {
+  :host([data-idle]:not([expanded])) .footer {
     display: none;
   }
 
-  :host([data-idle]) .composer {
+  :host([data-idle]:not([expanded])) .composer {
     display: grid;
     align-content: center;
     min-height: var(--hc-idle-height, 0);
     border-radius: 999px;
   }
 
-  :host([data-idle]) .editor-wrap {
+  :host([data-idle]:not([expanded])) .editor-wrap {
     padding: 10px 16px;
   }
 
-  :host([data-idle]) .placeholder {
+  :host([data-idle]:not([expanded])) .placeholder {
     top: 10px;
+    left: 16px;
+    right: 16px;
   }
 
   .attach,
-  .dictate {
+  .dictate,
+  :host(:not([compact])) :is(.attach, .dictate, .stop) {
     width: 40px;
     height: 40px;
+  }
+
+  :host(:not([compact])) :is(.attach, .dictate, .send, .stop) {
+    margin: 5px 0;
   }
 
   .attach .icon,

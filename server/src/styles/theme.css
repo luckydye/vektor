@@ -149,6 +149,13 @@
   @apply disabled:button-disabled;
 }
 
+/* Floats over images and video, so it stays dark glass in both themes. */
+@utility button-overlay {
+  @apply pointer-events-auto button-icon h-9 w-9 rounded-full border border-white/15 bg-black/55 text-white/85 shadow-e2 backdrop-blur-md;
+  @apply hover:bg-black/75 hover:text-white active:bg-black/85 pointer-coarse:h-11 pointer-coarse:w-11;
+  @apply [&_.svg-icon]:h-[18px] [&_.svg-icon]:w-[18px];
+}
+
 /* Inline text actions ("Reveal", "Rotate", "Delete"). Size is set per use. */
 @utility button-link {
   @apply inline-flex cursor-pointer items-center gap-1.5 rounded-sm font-medium text-accent-text transition-colors;

@@ -1,5 +1,13 @@
 import { useNavigate, useParams, useSearchParams } from "@solidjs/router";
-import { createEffect, createMemo, createSignal, on, Show, untrack } from "solid-js";
+import {
+  createComputed,
+  createEffect,
+  createMemo,
+  createSignal,
+  on,
+  Show,
+  untrack,
+} from "solid-js";
 import { canEdit, channelOfBotPrincipal } from "#acl/permissions.ts";
 import { type AIChatMessage, api, type ChatDocumentRef } from "#api/client.ts";
 import { BotAvatar, type RoleProposals } from "#components/AIChatMessages.tsx";
@@ -116,6 +124,22 @@ export function BotChannelView() {
     return channelChat.messages.find((message) => message.seq === seq) ?? null;
   });
 
+  /** A channel opens calm, unless something in it is new, still going or closed. */
+  const [calm, setCalm] = createSignal(true);
+  createComputed(
+    on([() => channel()?.id, () => channel()?.running], ([id], previous) => {
+      const current = channel();
+      if (current?.running) setCalm(false);
+      else if (id !== previous?.[0]) setCalm(!current?.unreadCount);
+    }),
+  );
+  const focused = () => calm() && !channel()?.archived && !channelChat.loadError();
+  const focusTitle = () => {
+    const id = people.currentUserId();
+    const name = id ? people.authorOf(id)?.name : undefined;
+    return name ? `What should we focus on, ${name}?` : "What should we focus on?";
+  };
+
   const queryClient = useQueryClient();
   const latestChannelSeq = createMemo(() => {
     let latest = 0;
@@ -131,7 +155,7 @@ export function BotChannelView() {
       () => {
         const id = channel()?.id;
         const seq = latestChannelSeq();
-        return id && seq > 0 ? `${id}:${seq}` : null;
+        return id && seq > 0 && !focused() ? `${id}:${seq}` : null;
       },
       (key) => {
         const spaceId = currentSpace()?.id;
@@ -355,7 +379,7 @@ export function BotChannelView() {
           {(current) => (
             <>
               <div class="flex min-w-0 flex-1 flex-col">
-                <div class="flex h-12 shrink-0 items-center gap-2 border-line border-b bg-neutral-10 px-4 max-md:h-14 max-md:gap-2.5 max-md:px-3">
+                <div class="flex h-12 shrink-0 items-center gap-2 border-line border-b bg-neutral-10 px-4 max-md:h-14 max-md:gap-2.5 max-md:pr-3 max-md:pl-6">
                   <BotAvatar
                     avatar={current().avatar}
                     class="h-6 w-6 rounded-full text-size-small max-md:h-9 max-md:w-9 max-md:text-size-medium"
@@ -477,7 +501,15 @@ export function BotChannelView() {
                     <ChatConversation
                       chat={channelChat}
                       class="flex-1"
-                      placeholder={`Message ${current().title}`}
+                      placeholder={
+                        focused()
+                          ? `Ask ${current().title} or type @ to mention…`
+                          : `Reply to ${current().title}…`
+                      }
+                      focusTitle={focused() ? focusTitle() : undefined}
+                      onLeaveFocus={() => setCalm(false)}
+                      unread={Boolean(current().unreadCount)}
+                      shared={current().visibility === "space"}
                       emptyTitle={`This is ${current().title}'s channel`}
                       emptyHint={
                         current().rolePrompt ??
@@ -529,7 +561,8 @@ export function BotChannelView() {
                           <ChatConversation
                             chat={threadChat}
                             class="flex-1"
-                            placeholder="Reply…"
+                            placeholder="Reply in thread…"
+                            shared={current().visibility === "space"}
                             emptyTitle="Start the thread"
                             emptyHint={`${current().title} answers here, with the message above in mind.`}
                             readonlyReason={readonlyReason()}

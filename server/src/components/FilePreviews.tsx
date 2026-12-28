@@ -7,6 +7,7 @@ import { withTransformParams } from "#files/transformUrl.ts";
 import { cn } from "#utils/cn.ts";
 import { formatFileSize } from "#utils/utils.ts";
 import { Icon } from "./Icon.tsx";
+import { LightboxControls } from "./LightboxControls.tsx";
 
 export interface FilePreviewItem {
   id: string;
@@ -285,59 +286,18 @@ export function FilePreviews(props: Props) {
               slot="content"
               src={viewUrl(item())}
               loading="lazy"
-              class="max-h-[85vh] max-w-[90vw] rounded-lg object-contain shadow-2xl"
+              class="max-h-[calc(100dvh-8rem)] max-w-[90vw] rounded-lg object-contain shadow-2xl md:max-w-[calc(100vw-9rem)]"
               alt={item().title}
             />
 
-            {}
-            <div
-              slot="content"
-              class="fixed top-[calc(1rem+var(--safe-area-top))] right-4 flex items-center gap-4xs"
-            >
-              {}
-              <a href={item().url} download={item().title} class="button-primary">
-                <Icon name="download" />
-                <span>{t("Download")}</span>
-              </a>
-
-              {}
-              <button
-                type="button"
-                class="button-primary"
-                on:click={() => void lightbox?.hide()}
-                aria-label={t("Close")}
-                title={t("Close")}
-              >
-                <Icon name="cancel" />
-              </button>
-            </div>
-
-            {}
-            <div slot="content" class="pointer-events-none fixed inset-0">
-              <Show when={cursor() > 0}>
-                <button
-                  type="button"
-                  class="button-primary pointer-events-auto absolute top-1/2 left-4 -translate-y-1/2"
-                  on:click={() => step(-1)}
-                  aria-label={t("Previous image")}
-                  title={t("Previous image")}
-                >
-                  <Icon name="chevron-left-thin" />
-                </button>
-              </Show>
-
-              <Show when={cursor() < visible().length - 1}>
-                <button
-                  type="button"
-                  class="button-primary pointer-events-auto absolute top-1/2 right-4 -translate-y-1/2"
-                  on:click={() => step(1)}
-                  aria-label={t("Next image")}
-                  title={t("Next image")}
-                >
-                  <Icon name="chevron-right-thin" />
-                </button>
-              </Show>
-            </div>
+            <LightboxControls
+              url={item().url}
+              filename={item().title}
+              hasPrevious={cursor() > 0}
+              hasNext={cursor() < visible().length - 1}
+              onStep={step}
+              onClose={() => void lightbox?.hide()}
+            />
           </a-lightbox>
         )}
       </Show>

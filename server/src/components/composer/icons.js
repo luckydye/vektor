@@ -1,9 +1,7 @@
 const paths = {
   arrowUp: '<path d="M12 19V5"/><path d="m5 12 7-7 7 7"/>',
-  enter: '<path d="M20 4v7a4 4 0 0 1-4 4H4"/><path d="m9 10-5 5 5 5"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
   stop: '<rect x="7" y="7" width="10" height="10" rx="2.5"/>',
-  paperclip:
-    '<path d="m21.4 11.05-9.18 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"/>',
   mic: '<rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10v1a7 7 0 0 0 14 0v-1"/><path d="M12 18v4"/>',
   x: '<path d="M18 6 6 18M6 6l12 12"/>',
   file: '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/>',

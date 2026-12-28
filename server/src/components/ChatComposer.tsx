@@ -12,7 +12,6 @@ import { Dictation, webSpeechAvailable } from "#transcribe/dictation.ts";
 import type {
   ComposerDraftInput,
   ComposerSendDetail,
-  ComposerStatus,
   HearthComposer,
   MentionSources,
 } from "./composer/index.js";
@@ -132,12 +131,13 @@ interface Props {
   readonly?: boolean;
   readonlyText?: string;
   generating?: boolean;
-  status?: ComposerStatus | null;
   persistKey?: string;
   spaceId?: string;
   mode?: "channel" | "bot";
-  /** Compact comment-style composer spacing. */
+  /** Stacked, tight comment-style composer instead of the single-line pill. */
   compact?: boolean;
+  /** Keeps the buttons on touch screens, where an idle composer is otherwise a bare bar. */
+  expanded?: boolean;
   /** `enter` sends on Enter; `mod+enter` keeps Enter for newlines. */
   submitKey?: "enter" | "mod+enter";
   allowAttachments?: boolean;
@@ -278,6 +278,7 @@ export function ChatComposer(props: Props) {
     composer.placeholder = props.placeholder ?? "";
     composer.mode = props.mode ?? "channel";
     composer.toggleAttribute("compact", Boolean(props.compact));
+    composer.toggleAttribute("expanded", Boolean(props.expanded));
     composer.submitKey = props.submitKey ?? "enter";
     composer.allowAttachments = props.allowAttachments ?? true;
     composer.allowDictation =
@@ -296,12 +297,6 @@ export function ChatComposer(props: Props) {
     const composer = element();
     if (!composer) return;
     composer.generating = Boolean(props.generating);
-  });
-
-  createEffect(() => {
-    const composer = element();
-    if (!composer) return;
-    composer.status = props.status ?? null;
   });
 
   createEffect(() => {

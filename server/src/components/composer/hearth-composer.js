@@ -229,7 +229,7 @@ export class HearthComposer extends HTMLElement {
         </div>
 
         <div class="footer" part="footer">
-          <button class="attach" type="button" data-action="attach" aria-label="Attach files" title="Attach files">${icon("paperclip")}</button>
+          <button class="attach" type="button" data-action="attach" aria-label="Attach files" title="Attach files">${icon("plus")}</button>
           <button class="dictate" type="button" data-action="dictate" aria-label="Dictate" title="Dictate" hidden>${icon("mic")}</button>
           <div class="status" part="status" aria-live="polite" hidden>
             <span class="status-icon"></span>
@@ -239,7 +239,7 @@ export class HearthComposer extends HTMLElement {
           </div>
           <div class="footer-right">
             <button class="stop" type="button" aria-label="Stop generating" title="Stop generating (Esc)" hidden>${icon("stop")}</button>
-            <button class="send" type="button" aria-label="Send message" title="Send message (Enter)" disabled>${icon("enter")}</button>
+            <button class="send" type="button" aria-label="Send message" title="Send message (Enter)" disabled>${icon("arrowUp")}</button>
           </div>
         </div>
 
@@ -293,7 +293,6 @@ export class HearthComposer extends HTMLElement {
     this.statusValue = null;
     this.persistKeyValue = "";
     this.loadedKey = null;
-    this.generatingSince = 0;
     this.dragDepth = 0;
     this.hydrating = false;
     this.lastRange = null;
@@ -987,13 +986,8 @@ export class HearthComposer extends HTMLElement {
   }
 
   syncGenerating() {
-    if (this.generating) {
-      this.generatingSince ||= Date.now();
-      this.cancelFlush();
-    } else {
-      this.generatingSince = 0;
-      this.scheduleFlush();
-    }
+    if (this.generating) this.cancelFlush();
+    else this.scheduleFlush();
 
     this.refs.stop.hidden = !this.generating;
     this.updateSendState();
@@ -1026,7 +1020,7 @@ export class HearthComposer extends HTMLElement {
       "aria-label",
       this.generating ? "Queue message" : "Send message",
     );
-    const iconName = this.generating ? "clock" : "enter";
+    const iconName = this.generating ? "clock" : "arrowUp";
     if (this.sendIconName !== iconName) {
       this.refs.send.innerHTML = icon(iconName);
       this.sendIconName = iconName;
@@ -1841,14 +1835,6 @@ export class HearthComposer extends HTMLElement {
     }
 
     if (this.statusValue) return this.statusValue;
-
-    if (this.generating) {
-      return {
-        kind: "thinking",
-        text: "Thinking",
-        startedAt: this.generatingSince || Date.now(),
-      };
-    }
 
     if (this.queue.length) {
       return { kind: "queued", text: "Sending next" };
