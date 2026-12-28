@@ -343,8 +343,7 @@ A session is one of:
   must carry a user (else `403`); a workflow run's token carries the user who started
   or scheduled it. A private session answers only its creator (`404` for anyone else);
   posting to and cancelling in a channel or thread needs the channel's `access` role.
-- **Headers**: `X-Space-Id` (required). Naming the space in `params.spaceId` instead
-  still works, but is deprecated.
+- **Headers**: `X-Space-Id` (required).
 - **Body**: `{ jsonrpc: "2.0", id?, method, params }`. Supported `method`s:
   - `session/new` — params: `visibility?` (`"private"` (default) or `"space"`),
     `title` (non-empty string; derived from the root message for a thread), and for a

@@ -381,11 +381,6 @@ async function newSession(
   return channel.id;
 }
 
-/** @deprecated Clients from before the header, such as installed Android apps, send `params.spaceId`. */
-function spaceInParams({ spaceId }: Record<string, unknown>): string | undefined {
-  return typeof spaceId === "string" ? spaceId : undefined;
-}
-
 /**
  * Agent sessions over the Agent Client Protocol
  *
@@ -397,6 +392,7 @@ function spaceInParams({ spaceId }: Record<string, unknown>): string | undefined
 export const POST: ApiRouteHandler = (context) =>
   withApiErrorHandling(
     async () => {
+      const spaceId = requireSpaceHeader(context);
       const body = await parseJsonBody<AcpJsonRpcRequest>(context.req.raw);
 
       if (body.jsonrpc !== "2.0" || !body.method) {
@@ -406,10 +402,6 @@ export const POST: ApiRouteHandler = (context) =>
       const { services, credentials } = context.var;
       const requestId = body.id ?? null;
       const params = (body.params ?? {}) as Record<string, unknown>;
-      const spaceId =
-        context.req.header("X-Space-Id") ??
-        spaceInParams(params) ??
-        requireSpaceHeader(context);
 
       if (body.method === "session/new") {
         const sessionId = await newSession(services, credentials, spaceId, params);

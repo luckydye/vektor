@@ -72,21 +72,6 @@ afterAll(() => {
 });
 
 describe("bot channels", () => {
-  it("takes the space from the params of clients that send no header", async () => {
-    const create = (params: Record<string, unknown>) =>
-      apiRequest("/api/v1/chat/acp", {
-        method: "POST",
-        body: JSON.stringify({
-          jsonrpc: "2.0",
-          id: 1,
-          method: "session/new",
-          params: { title: "Old client", visibility: "private", ...params },
-        }),
-      });
-    expect((await create({ spaceId })).status).toBe(200);
-    expect((await create({})).status).toBe(400);
-  });
-
   it("lists shared channels beside the caller's own private sessions", async () => {
     const channelId = await newSession({
       visibility: "space",
