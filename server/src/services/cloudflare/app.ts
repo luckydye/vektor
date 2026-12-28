@@ -2,6 +2,7 @@ import { Hono } from "hono";
 import { apiRoutes } from "#api/routes.ts";
 import { createApiRouter } from "#api/server/router.ts";
 import type { ApiBindings } from "#api/server/types.ts";
+import { startEventTriggers } from "#chat/eventTriggers.ts";
 import { corePlatform } from "#core/client.ts";
 import { appLogger } from "#observability/logger.ts";
 import { subscribeToSyncEvents } from "#realtime/events.ts";
@@ -18,6 +19,7 @@ export const services = createCloudflareServices((url, init) =>
 );
 await corePlatform();
 subscribeToSyncEvents(() => currentCore().tick());
+startEventTriggers(services);
 
 const app = new Hono<ApiBindings>({ strict: false });
 app.onError((error, c) => {

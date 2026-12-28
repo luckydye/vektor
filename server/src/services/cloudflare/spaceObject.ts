@@ -1,6 +1,7 @@
 import { DurableObject } from "cloudflare:workers";
 import type { DurableObjectState, WebSocket } from "@cloudflare/workers-types";
 import { forgetCanvasCommentReplies } from "#chat/commentReplies.ts";
+import { forgetEventTriggers } from "#chat/eventTriggers.ts";
 import { forgetChatLoops } from "#chat/turns.ts";
 import { canvasRoomSweep } from "#realtime/canvasRooms.ts";
 import { evictSpaceSync, spaceSync } from "#realtime/spaceSync.ts";
@@ -34,6 +35,7 @@ export class SpaceObject extends DurableObject {
     evictSpaceSync(this.spaceId);
     forgetChatLoops(this.spaceId);
     forgetCanvasCommentReplies(this.spaceId);
+    forgetEventTriggers(this.spaceId);
     this.sweepCanvases = canvasRoomSweep(this.spaceId);
     // The object is soon gone without sockets, and nothing would close its canvases later.
     this.connections = new ObjectConnections(ctx, services, this.spaceId, () =>

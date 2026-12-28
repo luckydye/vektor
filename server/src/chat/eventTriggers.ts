@@ -16,6 +16,16 @@ export function invalidateEventTriggers(spaceId: string): void {
   triggersBySpace.delete(spaceId);
 }
 
+/** Drops a space's triggers and what they wait to post, for when what ran them is gone. */
+export function forgetEventTriggers(spaceId: string): void {
+  invalidateEventTriggers(spaceId);
+  for (const [key, batch] of pendingBatches) {
+    if (!key.startsWith(batchKey(spaceId, ""))) continue;
+    clearTimeout(batch.timer);
+    pendingBatches.delete(key);
+  }
+}
+
 export function startEventTriggers(services: Services): void {
   if (unsubscribe) return;
   unsubscribe = subscribeToSyncEvents((envelope) => {
