@@ -166,10 +166,13 @@ function createContentItems(spaceId: string, documentId?: string): ContentItem[]
   ];
 
   for (const { extensionId, route } of extensions.getRoutesWithPlacement("inline")) {
+    const sanitizedIcon = route.menuItem?.icon
+      ? sanitizeSvgMarkup(route.menuItem.icon)
+      : "";
     items.push({
       title: route.menuItem?.title || route.title || extensionId,
       description: route.description || t("Extension view"),
-      icon: route.menuItem?.icon || iconMarkup("extension"),
+      icon: sanitizedIcon || iconMarkup("extension"),
       command: (editor) => {
         editor
           .chain()

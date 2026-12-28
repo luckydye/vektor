@@ -784,7 +784,9 @@ export function UserPreferencesPanel(props: Props) {
                           </Show>
                           <Show
                             when={
-                              card.connection?.connected && card.connection?.manageUrl
+                              card.connection?.connected &&
+                              card.connection?.manageUrl &&
+                              /^https?:\/\//i.test(card.connection.manageUrl)
                             }
                           >
                             <a

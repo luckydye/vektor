@@ -1,5 +1,6 @@
 import { type AppPermission, isAppPermission } from "#extensions/app/permissions.ts";
 import { unzipExtensionPackage } from "#extensions/packageCache.ts";
+import { sanitizeSvgMarkup } from "#utils/html.ts";
 
 export interface ExtensionRouteMenuItem {
   title: string;
@@ -151,7 +152,7 @@ function resolveMenuIcon(icon: string, files: ZipFiles): string {
     const trimmedIcon = icon.trim();
 
     if (trimmedIcon.startsWith("<svg")) {
-      return trimmedIcon;
+      return sanitizeSvgMarkup(trimmedIcon);
     }
 
     const normalisedPath = normaliseZipPath(trimmedIcon);
@@ -178,7 +179,7 @@ function resolveMenuIcon(icon: string, files: ZipFiles): string {
       return "";
     }
 
-    return svgContent;
+    return sanitizeSvgMarkup(svgContent);
   } catch (err) {
     console.warn(`Ignoring extension menu icon '${icon}':`, err);
     return "";
@@ -303,11 +304,15 @@ function validateEndpointSchemes(integration: ExtensionIntegration): void {
     "tokenUrl",
     "userInfoUrl",
     "defaultInstanceUrl",
+    "manageUrl",
   ] as const) {
     const value = integration[field];
     if (value === undefined) continue;
     const resolved = value.replaceAll("{instance}", "https://instance.invalid");
-    if (!/^https?:\/\//i.test(resolved)) {
+    if (
+      !URL.canParse(resolved) ||
+      !["https:", "http:"].includes(new URL(resolved).protocol)
+    ) {
       throw new Error(
         `Extension manifest integration '${integration.id}' '${field}' must be an http(s) URL`,
       );
@@ -392,11 +397,15 @@ function validateIntegrations(manifest: ExtensionManifest): void {
 
 const RESERVED_MCP_HEADERS = /^(host|content-type|accept|mcp-.*)$/i;
 
-function validateMcpServers(servers: ExtensionManifest["mcpServers"]): void {
+function validateMcpServers(manifest: ExtensionManifest): void {
+  const servers = manifest.mcpServers;
   if (servers === undefined) return;
   if (!Array.isArray(servers)) {
     throw new Error("Extension manifest 'mcpServers' must be an array");
   }
+  const declaredIntegrations = new Set(
+    (manifest.integrations ?? []).map((integration) => integration.id),
+  );
   const seen = new Set<string>();
   for (const server of servers) {
     if (typeof server?.id !== "string" || !INTEGRATION_ID_PATTERN.test(server.id)) {
@@ -411,8 +420,15 @@ function validateMcpServers(servers: ExtensionManifest["mcpServers"]): void {
       throw new Error(`${name} is missing required 'label' field`);
     }
     const { integration, headers = {} } = server;
-    if (integration !== undefined && !INTEGRATION_ID_PATTERN.test(integration)) {
-      throw new Error(`${name} has an invalid 'integration'`);
+    if (integration !== undefined) {
+      if (!INTEGRATION_ID_PATTERN.test(integration)) {
+        throw new Error(`${name} has an invalid 'integration'`);
+      }
+      if (!declaredIntegrations.has(integration)) {
+        throw new Error(
+          `${name} references integration '${integration}' which is not declared by this extension`,
+        );
+      }
     }
     if (typeof server.url !== "string") throw new Error(`${name} is missing its 'url'`);
     if (server.url.includes("{instance}") && !integration) {
@@ -588,7 +604,7 @@ export function extractManifest(zipBuffer: Buffer): ExtensionManifest {
     validateIntegrations(manifest);
   }
 
-  validateMcpServers(manifest.mcpServers);
+  validateMcpServers(manifest);
   validateApp(manifest);
 
   for (const [key, entryPath] of Object.entries(manifest.entries)) {

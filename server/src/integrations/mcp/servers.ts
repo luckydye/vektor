@@ -86,6 +86,24 @@ async function connectServer(
 
   const provider = await getOAuthProviderConfiguration(spaceId, server.integration);
   if (!provider?.configured) throw new Error(`${server.integration} is not configured`);
+  const resolvedUrl = server.url.replaceAll(
+    "{instance}",
+    provider.config.instanceUrl ?? "",
+  );
+  const allowedOriginSource =
+    provider.config.instanceUrl ??
+    provider.config.userInfoUrl ??
+    provider.config.tokenUrl;
+  if (
+    !URL.canParse(resolvedUrl) ||
+    !allowedOriginSource ||
+    !URL.canParse(allowedOriginSource) ||
+    new URL(resolvedUrl).origin !== new URL(allowedOriginSource).origin
+  ) {
+    throw new Error(
+      `MCP server '${server.id}' URL must match ${server.integration}'s configured origin`,
+    );
+  }
   const credential = userId
     ? await invoke(spaceId, "oauth.credential", { userId, provider: server.integration })
     : null;
@@ -96,11 +114,10 @@ async function connectServer(
     credential,
     provider.config,
   );
-  return await connection(
-    fetch,
-    server.url.replaceAll("{instance}", provider.config.instanceUrl ?? ""),
-    { ...headers, Authorization: `Bearer ${token}` },
-  );
+  return await connection(fetch, resolvedUrl, {
+    ...headers,
+    Authorization: `Bearer ${token}`,
+  });
 }
 
 /** Two extensions may name a server alike, so a server is known by both ids. */
