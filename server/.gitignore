@@ -16,11 +16,14 @@ src/core/native/*.node
 src/core/native/addon.ts
 src/core/native/index.d.ts
 native/core-wasm/target/
-src/core/wasm/
+src/core/wasm/*
+!src/core/wasm/core.d.ts
 native/pdf-wasm/target/
 native/exec-wasm/target/
 native/jobs-wasm/target/
-src/services/cloudflare/wasm/
+src/services/cloudflare/wasm/*
+!src/services/cloudflare/wasm/jobs.d.ts
+!src/services/cloudflare/wasm/pdf.d.ts
 .wrangler/
 
 # dependencies
