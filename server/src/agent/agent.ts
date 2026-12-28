@@ -314,7 +314,7 @@ function textOutput(outputs: Record<string, unknown>, key: string): string {
 }
 
 export function createAgentHost(
-  services: Pick<Services, "fetch" | "fetchApi" | "imageTransformer" | "jobs">,
+  services: Pick<Services, "fetch" | "fetchApi" | "imageTransformer" | "mailer" | "jobs">,
 ): AgentHost {
   return {
     callMcpTool({ caller, signal }, ref, args) {

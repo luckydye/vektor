@@ -1,12 +1,13 @@
 import type { Identity } from "@vektorapp/identity";
 import { CANVAS_COMMENT_ASSISTANT } from "#canvas/comments.ts";
-import { config } from "#config";
 import { invoke } from "#core/client.ts";
 import type { EmailNotificationInit } from "#core/types.ts";
 
 import { getUniqueMentionedEmails } from "#documents/mentions.ts";
 import { isSerializedDocumentType } from "#documents/types.ts";
+import type { Mailer, Services } from "#services/services.ts";
 import { renderMessageMarkdown } from "#utils/markdown.ts";
+import { isEmailDeliveryAvailable } from "./email.ts";
 
 async function mentionedUserIds(
   identity: Identity,
@@ -17,15 +18,12 @@ async function mentionedUserIds(
 }
 
 async function enqueueRecipients(
+  mailer: Mailer,
   spaceId: string,
   notification: EmailNotificationInit,
   recipientUserIds: Iterable<string>,
 ): Promise<number> {
-  const appConfig = config();
-  const deliveryConfigured =
-    !!appConfig.EMAIL_FROM?.trim() && !!appConfig.SMTP_HOST?.trim();
-  const developmentDelivery = import.meta.env.DEV || appConfig.NODE_ENV === "test";
-  if (!deliveryConfigured && !developmentDelivery) return 0;
+  if (!isEmailDeliveryAvailable(mailer)) return 0;
 
   const candidates = [...new Set(recipientUserIds)].filter(
     (userId) => userId !== notification.actorId,
@@ -44,7 +42,7 @@ async function enqueueRecipients(
 }
 
 export async function enqueueDocumentPublishedEmails(
-  identity: Identity,
+  { identity, mailer }: Pick<Services, "identity" | "mailer">,
   params: {
     spaceId: string;
     documentId: string;
@@ -82,11 +80,13 @@ export async function enqueueDocumentPublishedEmails(
 
   const queued = await Promise.all([
     enqueueRecipients(
+      mailer,
       params.spaceId,
       { ...source, kind: "document_mention" },
       newlyMentioned,
     ),
     enqueueRecipients(
+      mailer,
       params.spaceId,
       { ...source, kind: "document_published" },
       [...contributors, ...mentioned].filter((userId) => !announced.has(userId)),
@@ -97,7 +97,7 @@ export async function enqueueDocumentPublishedEmails(
 }
 
 export async function enqueueCommentCreatedEmails(
-  identity: Identity,
+  { identity, mailer }: Pick<Services, "identity" | "mailer">,
   params: {
     spaceId: string;
     documentId: string;
@@ -129,8 +129,14 @@ export async function enqueueCommentCreatedEmails(
   };
 
   const queued = await Promise.all([
-    enqueueRecipients(params.spaceId, { ...source, kind: "comment_mention" }, mentioned),
     enqueueRecipients(
+      mailer,
+      params.spaceId,
+      { ...source, kind: "comment_mention" },
+      mentioned,
+    ),
+    enqueueRecipients(
+      mailer,
       params.spaceId,
       { ...source, kind: "comment_created" },
       [...contributors, ...threadParticipants].filter(
@@ -142,16 +148,15 @@ export async function enqueueCommentCreatedEmails(
   return queued[0] + queued[1];
 }
 
-export async function enqueueJobNotificationEmail(params: {
-  spaceId: string;
-  documentId: string;
-  actorId: string;
-}): Promise<number> {
-  const appConfig = config();
-  const deliveryConfigured =
-    !!appConfig.EMAIL_FROM?.trim() && !!appConfig.SMTP_HOST?.trim();
-  const developmentDelivery = import.meta.env.DEV || appConfig.NODE_ENV === "test";
-  if (!deliveryConfigured && !developmentDelivery) return 0;
+export async function enqueueJobNotificationEmail(
+  mailer: Mailer,
+  params: {
+    spaceId: string;
+    documentId: string;
+    actorId: string;
+  },
+): Promise<number> {
+  if (!isEmailDeliveryAvailable(mailer)) return 0;
 
   const { actorId: userId, documentId } = params;
   if (await invoke(params.spaceId, "email.isMuted", { userId, documentId })) return 0;

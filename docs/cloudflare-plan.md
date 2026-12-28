@@ -73,8 +73,9 @@ These throw or answer with nothing in `services/cloudflare/index.ts` until they 
 
 | Service | On Cloudflare |
 |---|---|
-| `mailer` | an email binding or an HTTP provider |
 | `transcriber` | an outside service, or unavailable |
+
+Email goes out through the `EMAIL` binding (`mailer.ts`) once `VEKTOR_EMAIL_FROM` names a sender on a domain set up for Email Sending. On the free plan it only reaches addresses verified in the Cloudflare account; anyone else needs Workers Paid.
 
 Images are resized by the `IMAGES` binding, which is billed per distinct transformation; results are kept in R2 under `transforms/`. A lifecycle rule deletes them 90 days after they were written, and the next request creates them again; `make r2-expire` sets it, once per bucket, along with one that deletes what jobs cached after 30 days. The binding takes images up to 20 MB. PDFs are read by the crate behind the native addon, built for wasm (`native/pdf-wasm`). Each call starts with fresh wasm memory, but a large PDF still has to fit into the object's 128 MB. App drafts are checked with the parser of the native `exec` addon, built the same way (`native/exec-wasm`), which also holds the VM for scripts.
 
@@ -151,7 +152,7 @@ Each step ends when the server specs named for it pass against the Worker. `VEKT
 1. **Proof.** Written, and tried by hand: spaces, documents, search across spaces, uploads, transactions, 200 parallel writes and a restart. While a transaction is open, other requests to the object wait for it. Spec: `document-types-api`.
 2. **Many spaces, signed in.** Written, and tried by hand. Left: the first real deployment, with a real Access application. Specs: `acl`, `frontend-acl`, `route-access-matrix`.
 3. **Editing together.** Written, and tried by hand: two browsers on a document and on a canvas, restarts in between, sleeping with tabs open, access taken away while connected, 100 connections, and an alarm doing a space's work. Spec: `realtime-websocket`, the parts that go over a socket.
-4. **Files and search.** Images and PDFs are written, and tried by hand. Embeddings are written, and tried with a stand-in for Workers AI. Left: email.
+4. **Files and search.** Images and PDFs are written, and tried by hand. Embeddings are written, and tried with a stand-in for Workers AI. Email is written; left: a real notification.
 5. **Jobs.** Written, and tried by hand: every job function, parallel jobs, failing, hanging and endless ones, workflows and cancelling. Left: external runners. Specs: `job-runners`, `workflow`.
 6. **The built-in agent.** Written, and tried by hand with a scripted model: shell, scripts, documents, canvases, PDF pages, stopping, a turn of several minutes and a restart in the middle of one. Specs: `chat-restart-resume`, `bot-channels`.
 

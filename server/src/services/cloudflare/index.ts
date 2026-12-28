@@ -17,6 +17,7 @@ import { currentCore } from "./core.ts";
 import { workerFetch } from "./fetch.ts";
 import { objectImageTransformer } from "./images.ts";
 import { objectJobs } from "./jobs.ts";
+import { objectMailer } from "./mailer.ts";
 import { wasmModuleParser } from "./moduleParser.ts";
 import { wasmPdfReader } from "./pdf.ts";
 import { QueryCache } from "./queryCache.ts";
@@ -46,12 +47,7 @@ export function createCloudflareServices(fetchApi: FetchApi): Services {
     jobs: objectJobs,
     docSerializer: poolDocSerializer,
     moduleParser: wasmModuleParser,
-    mailer: {
-      available: () => false,
-      async send() {
-        throw new Error("Sending email is not available on Cloudflare yet");
-      },
-    },
+    mailer: objectMailer,
     spaceHost: {
       at(spaceId, time) {
         const core = currentCore();

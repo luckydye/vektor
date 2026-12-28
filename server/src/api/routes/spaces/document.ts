@@ -1,4 +1,3 @@
-import type { Identity } from "@vektorapp/identity";
 import {
   authenticateDocumentAccess,
   authenticateJobTokenOrSpaceRole,
@@ -71,7 +70,7 @@ import {
   roomKey,
   setYRoomWriteBlocked,
 } from "#realtime/yjsRooms.ts";
-import type { DocSerializer } from "#services/services.ts";
+import type { DocSerializer, Services } from "#services/services.ts";
 import { htmlToMarkdown } from "#utils/markdown.ts";
 
 type DocumentPatchBody = {
@@ -150,7 +149,7 @@ function withCors(response: Response): Response {
 }
 
 async function handlePublishedRevisionPatch(
-  identity: Identity,
+  services: Pick<Services, "identity" | "mailer">,
   spaceId: string,
   documentId: string,
   userId: string,
@@ -240,7 +239,7 @@ async function handlePublishedRevisionPatch(
   replaceLiveDocumentContent(spaceId, documentId, existing?.type, revisionContent);
 
   try {
-    await enqueueDocumentPublishedEmails(identity, {
+    await enqueueDocumentPublishedEmails(services, {
       spaceId,
       documentId,
       publicationId: auditEntry.id,
@@ -679,7 +678,7 @@ export const PUT: ApiRouteHandler = (context) =>
           );
       if (publish === true) {
         await handlePublishedRevisionPatch(
-          context.var.services.identity,
+          context.var.services,
           spaceId,
           id,
           userId,
@@ -828,7 +827,7 @@ export const PATCH: ApiRouteHandler = (context) =>
         }
 
         const step = await handlePublishedRevisionPatch(
-          context.var.services.identity,
+          context.var.services,
           spaceId,
           id,
           userId,

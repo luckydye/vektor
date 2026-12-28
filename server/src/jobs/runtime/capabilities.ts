@@ -77,7 +77,7 @@ export const assertEgressAllowed: UrlValidator = async (rawUrl) => {
 };
 
 export function createCapabilities(
-  services: Pick<Services, "fetch" | "fetchApi" | "imageTransformer">,
+  services: Pick<Services, "fetch" | "fetchApi" | "imageTransformer" | "mailer">,
   context: CapabilityContext,
 ): CapabilityTable {
   const { spaceId, jobId, initiatedByUserId, attribution, onLog, signal } = context;
@@ -266,7 +266,7 @@ export function createCapabilities(
           "notifyInitiator is unavailable for a job without an initiating user",
         );
       }
-      const queued = await enqueueJobNotificationEmail({
+      const queued = await enqueueJobNotificationEmail(services.mailer, {
         spaceId,
         documentId: String(documentId),
         actorId: initiatedByUserId,

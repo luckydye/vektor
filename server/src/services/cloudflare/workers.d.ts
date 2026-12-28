@@ -7,6 +7,7 @@ declare module "cloudflare:workers" {
     DurableObjectState,
     ImagesBinding,
     R2Bucket,
+    SendEmail,
   } from "@cloudflare/workers-types";
   import type { JobObject } from "#services/cloudflare/jobObject.ts";
   import type { SpaceObject } from "#services/cloudflare/spaceObject.ts";
@@ -14,6 +15,7 @@ declare module "cloudflare:workers" {
   interface Bindings {
     AI: Ai;
     DB: D1Database;
+    EMAIL: SendEmail;
     FILES: R2Bucket;
     IMAGES: ImagesBinding;
     JOBS: DurableObjectNamespace<JobObject & Rpc.DurableObjectBranded>;

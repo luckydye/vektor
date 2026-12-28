@@ -207,7 +207,7 @@ export const POST: ApiRouteHandler = (context) =>
     );
 
     try {
-      await enqueueCommentCreatedEmails(context.var.services.identity, {
+      await enqueueCommentCreatedEmails(context.var.services, {
         spaceId,
         documentId,
         commentId: comment.id,
