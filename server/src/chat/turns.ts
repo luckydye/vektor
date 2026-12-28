@@ -26,7 +26,7 @@ import {
 import { scheduleProfileUpdate } from "#chat/profileUpdater.ts";
 import {
   chatSubagents,
-  hasSubagentThreads,
+  isAwaited,
   isSubagent,
   subagentReport,
 } from "#chat/subagents.ts";
@@ -55,6 +55,8 @@ export type ChatRound = {
   done: boolean;
   error: string | null;
   stopped: boolean;
+  /** What a subagent's round tells the chat that started it, once it is over. */
+  report: NewChatMessage | null;
   abort: () => void;
 };
 
@@ -494,6 +496,7 @@ async function runLoop(
         done: false,
         error: null,
         stopped: false,
+        report: null,
         abort: () => controller.abort(),
       };
       loop.round = round;
@@ -641,8 +644,9 @@ async function runRound(
     const connectable = canvasComment
       ? []
       : await listConnectOffers(spaceId, connectedProviders);
-    const subagents =
-      context.bot && hasSubagentThreads(session)
+    const subagents = isSubagent(session)
+      ? null
+      : context.bot
         ? chatSubagents({
             session,
             channel: context.channel,
@@ -672,10 +676,9 @@ async function runRound(
                 sessionId: threadId,
                 error,
               }),
+            signal,
           })
-        : isSubagent(session)
-          ? null
-          : undefined;
+        : undefined;
     const speaker = accountsOf && (names.get(accountsOf) ?? accountsOf);
     const sectionText = [
       sections,
@@ -801,6 +804,7 @@ async function runRound(
     [...steps, ...closing],
     round.error ? "failed" : round.stopped ? "stopped" : "finished",
   );
+  round.report = report;
   // Together with the answer, so that a restart in between cannot lose the report.
   const reportSeq = await coreTx(spaceId, { userId: session.createdBy }, async (tx) => {
     await tx("chat.settlePending", { sessionId: session.id });
@@ -809,7 +813,7 @@ async function runRound(
       sessionId: session.id,
       repliedThroughSeq: round.target,
     });
-    if (!chat) return;
+    if (!chat || isAwaited(session.id)) return;
     return (await tx("chat.append", { sessionId: chat.id, messages: [report] })).at(-1);
   });
   if (chat && reportSeq !== undefined) {
@@ -817,7 +821,7 @@ async function runRound(
     else wakeChat(services, chat, reportSeq);
   }
 
-  if (session.visibility === "private" && !round.error) {
+  if (session.visibility === "private" && !isSubagent(session) && !round.error) {
     scheduleProfileUpdate(services.fetch, {
       spaceId,
       userId: session.createdBy,

@@ -1,4 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { createJobToken } from "#acl/jobToken.ts";
+import { LOCAL_USER_ID } from "#config";
 import {
   createApiRequest,
   startTestServer,
@@ -33,7 +35,15 @@ const reply = (message: Record<string, unknown>) =>
     { headers: { "Content-Type": "application/x-ndjson" } },
   );
 
-/** The bot hands "Write the report" to a subagent, which answers once it is released. */
+const startSubagent = (args: Record<string, unknown>) =>
+  reply({ tool_calls: [{ function: { name: "start_subagent", arguments: args } }] });
+
+const NUMBER = { title: "Number", task: "Find a number" };
+
+/**
+ * The bot hands "Write the report" to a subagent, which answers once it is released, and
+ * "Pick a number" to one that answers at once, and that it waits for when told to.
+ */
 const model = Bun.serve({
   port: 0,
   hostname: "127.0.0.1",
@@ -42,20 +52,27 @@ const model = Bun.serve({
     const { messages } = (await request.json()) as { messages: ModelMessage[] };
     const asked = messages.findLast(
       ({ role, content }) =>
-        role === "tool" || /Write the report|Second task|It is 42|Make it 43/.test(content),
+        role === "tool" ||
+        /Write the report|Second task|It is 42|Make it 43|a number/.test(content),
     );
     if (messages[0]?.content.includes("You are a subagent of")) {
       if (asked?.content.includes("Make it 43")) return reply({ content: "Now it is 43." });
+      if (asked?.content.includes("Find a number")) return reply({ content: "Seven." });
       await subagentReleased;
       return reply({ content: "It is 42." });
     }
-    if (asked?.role === "tool") return reply({ content: "Started." });
+    if (asked?.role === "tool") {
+      if (asked.content.includes("set wait")) {
+        return startSubagent({ ...NUMBER, wait: true });
+      }
+      if (!asked.content.includes('"result"')) return reply({ content: "Started." });
+      const { result } = JSON.parse(asked.content) as { result: string };
+      return reply({ content: `It picked: ${result}` });
+    }
+    if (asked?.content.includes("Pick a number")) return startSubagent(NUMBER);
     if (asked?.content.includes("Second task")) return reply({ content: "Second done." });
     if (asked?.content.includes("It is 42")) return reply({ content: "The report says 42." });
-    const args = { title: "Report", task: "Write the report" };
-    return reply({
-      tool_calls: [{ function: { name: "start_subagent", arguments: args } }],
-    });
+    return startSubagent({ title: "Report", task: "Write the report" });
   },
 });
 
@@ -86,9 +103,14 @@ afterAll(() => {
   model.stop(true);
 });
 
-async function acp(method: string, params: Record<string, unknown>): Promise<Response> {
+async function acp(
+  method: string,
+  params: Record<string, unknown>,
+  headers: Record<string, string> = {},
+): Promise<Response> {
   const response = await apiRequest("/api/v1/chat/acp", {
     method: "POST",
+    headers,
     body: JSON.stringify({
       jsonrpc: "2.0",
       id: 1,
@@ -163,5 +185,18 @@ describe("subagent threads", () => {
       content: "Now it is 43.",
       metadata: { quiet: true },
     });
+  });
+
+  it("are waited for in a job's session, which nothing can wake", async () => {
+    const jobToken = createJobToken(spaceId, LOCAL_USER_ID, { app: "agent" });
+    const headers = { "X-Job-Token": jobToken };
+
+    const opened = await acp("session/new", { title: "A job" }, headers);
+    const sessionId = (await opened.json()).result.sessionId as string;
+    const prompt = [{ text: "Pick a number" }];
+    await (await acp("session/prompt", { sessionId, prompt }, headers)).text();
+
+    const rows = await rowsWith(sessionId, "It picked: Seven.");
+    expect(rows.filter((row) => row.authorId === "event:subagent")).toEqual([]);
   });
 });

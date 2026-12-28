@@ -1130,6 +1130,11 @@ const { sessionId, text } = await agentPrompt("Summarize yesterday's changes");
 const { text: draft } = await agentPrompt("Draft a doc from that", { sessionId });
 ```
 
+The agent can hand work to subagents, on the server or on one of the space's
+runners, and waits for them before it answers. With the `sessionId` of a bot's
+chat, the bot may instead start one in the background and answer at once; tell it
+in the text to wait if the job needs the result.
+
 A run needs a user for this: one started by nobody cannot call it.
 
 Prefer the native helpers over bundling a library: `spreadsheet.toRows()` reads

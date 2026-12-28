@@ -13,15 +13,29 @@ const MAX_RUNNING = 5;
 /** Subagents wake the chat that can start more of them, so without a person that has to end. */
 const MAX_REPORTS_WITHOUT_PERSON = 20;
 
+/** Leaves room for the escapes of JSON in a tool's result. */
+const MAX_WAITED_CHARS = 15_000;
+
 const SUBAGENT_SOURCE = "subagent";
+
+/** Threads whose result a turn waits for, so it is not reported too. After a restart it is. */
+const awaited = new Set<string>();
+
+export const isAwaited = (threadId: string): boolean => awaited.has(threadId);
 
 /** A subagent's thread hangs on no message, and is managed by the chat it reports to. */
 export const isSubagent = (session: StoredChatSession): boolean =>
   session.parentSessionId !== null && session.managedBy !== null;
 
-/** Whether somebody sees a subagent's result that arrives after the turn; a job's session ends with it. */
-export const hasSubagentThreads = (session: StoredChatSession): boolean =>
-  !isSubagent(session) && (session.visibility === "space" || session.source === "chat");
+/** Whether somebody sees a result that arrives after the turn; a job's session ends with it. */
+export const canBeWoken = (session: StoredChatSession): boolean =>
+  session.visibility === "space" || session.source === "chat";
+
+type SubagentRound = {
+  promise: Promise<void>;
+  /** Set once the round is over. */
+  report: NewChatMessage | null;
+};
 
 export function chatSubagents(options: {
   session: StoredChatSession;
@@ -30,13 +44,15 @@ export function chatSubagents(options: {
   /** Whether the chat can use a runner with an agent. */
   hasRunners: boolean;
   /** Resolves when the thread starts on the message. */
-  post(thread: StoredChatSession, text: string): Promise<unknown>;
+  post(thread: StoredChatSession, text: string): Promise<SubagentRound>;
   isRunning(threadId: string): boolean;
   stop(threadId: string): void;
   onError(error: unknown, threadId: string): void;
+  /** Of the turn that starts them. */
+  signal: AbortSignal;
 }): SubagentThreads {
-  const { session, channel, ownerId, hasRunners, post, isRunning, stop, onError } =
-    options;
+  const { session, channel, ownerId, hasRunners, signal } = options;
+  const { post, isRunning, stop, onError } = options;
   const { spaceId } = session;
 
   async function find(threadId: string): Promise<StoredChatSession> {
@@ -71,7 +87,33 @@ export function chatSubagents(options: {
     }
   }
 
+  async function postAndWait(thread: StoredChatSession, text: string) {
+    const stopThread = () => stop(thread.id);
+    awaited.add(thread.id);
+    try {
+      const round = await post(thread, text);
+      signal.addEventListener("abort", stopThread, { once: true });
+      if (signal.aborted) stopThread();
+      await round.promise;
+      if (!round.report) throw new Error(`Subagent "${thread.title}" gave no result.`);
+      const { content, metadata } = round.report;
+      return {
+        ...(metadata?.event?.data as SubagentReportData),
+        result:
+          content.length > MAX_WAITED_CHARS
+            ? `${content.slice(0, MAX_WAITED_CHARS)}… (cut; read_chat with the threadId has all of it)`
+            : content,
+      };
+    } finally {
+      signal.removeEventListener("abort", stopThread);
+      awaited.delete(thread.id);
+    }
+  }
+
   return async (call) => {
+    if (call.action !== "stop" && !call.wait && !canBeWoken(session)) {
+      throw new Error("Nothing can wake this session after your turn; set wait.");
+    }
     if (call.action === "start") {
       if (call.onRunner && !hasRunners) {
         throw new Error("No runner or shared node of this space can run an agent.");
@@ -86,6 +128,7 @@ export function chatSubagents(options: {
         managedBy: session.id,
         runsOnRunner: call.onRunner,
       });
+      if (call.wait) return postAndWait(thread, call.task);
       await post(thread, call.task);
       return { threadId: thread.id, title: thread.title };
     }
@@ -95,10 +138,18 @@ export function chatSubagents(options: {
       stop(thread.id);
       return "Stopped.";
     }
+    if (call.wait) {
+      if (isRunning(thread.id)) {
+        throw new Error("It is still busy; message it without wait, or stop it first.");
+      }
+      return postAndWait(thread, call.message);
+    }
     post(thread, call.message).catch((error) => onError(error, thread.id));
     return "Sent.";
   };
 }
+
+type SubagentReportData = { threadId: string; title: string; outcome: SubagentOutcome };
 
 /** What the chat that started a subagent gets once the subagent answered `batch` with `rows`. */
 export function subagentReport(
@@ -119,7 +170,11 @@ export function subagentReport(
       event: {
         source: SUBAGENT_SOURCE,
         sentBy: botPrincipal(thread.parentSessionId as string),
-        data: { threadId: thread.id, title: thread.title, outcome },
+        data: {
+          threadId: thread.id,
+          title: thread.title,
+          outcome,
+        } satisfies SubagentReportData,
       },
       // Whoever stopped it knows, and whoever wrote in its thread reads the answer there.
       ...(outcome === "stopped" || !askedByChat ? { quiet: true } : {}),

@@ -14,7 +14,7 @@ import {
 import type { AgentEvent } from "#agent/agent.ts";
 import { reserveAITokens } from "#ai/usage.ts";
 import { CANVAS_COMMENT_SESSION_TITLE } from "#canvas/comments.ts";
-import { hasSubagentThreads, isSubagent } from "#chat/subagents.ts";
+import { canBeWoken, isSubagent } from "#chat/subagents.ts";
 import { invoke } from "#core/client.ts";
 import type {
   NewChatMessage,
@@ -282,7 +282,7 @@ export async function sessionSections(
         (context.bot.rolePrompt?.trim() || "You are a general assistant."),
     );
   }
-  if (context.bot && hasSubagentThreads(session)) {
+  if (context.bot && !isSubagent(session) && canBeWoken(session)) {
     sections.push(
       "## Subagents\nYou can work on several tasks at once. Hand a task that takes more than a few steps to " +
         "`start_subagent`, one subagent for each independent task, then say briefly what you started and end your turn, " +
@@ -292,10 +292,16 @@ export async function sessionSections(
         "If the subagent has a question that you cannot answer, ask the people here and pass the answer on with `message_subagent`.",
     );
   }
+  if (context.bot && !isSubagent(session) && !canBeWoken(session)) {
+    sections.push(
+      "## Subagents\nThis session belongs to a job and is over when you end your turn. " +
+        "To hand off a task with `start_subagent` or `message_subagent`, set `wait`, then use the result in your answer.",
+    );
+  }
   if (isSubagent(session)) {
     sections.push(`## Your task\n${subagentInstructions(context.channel.title)}`);
   }
-  if (context.runners.length && hasSubagentThreads(session)) {
+  if (context.runners.length && !isSubagent(session)) {
     const runners = context.runners.map(
       (target) => `- "${target.name}": ${targetFacts(target).join(" · ")}`,
     );

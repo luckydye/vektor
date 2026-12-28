@@ -100,7 +100,8 @@ There are two ways to branch off a chat: people open threads on messages, and th
 - The chat shows each task with its state and a link to its thread. People can write in the thread to refine the work.
 - A subagent works for the person whose request it was given, including their connected accounts. It cannot start subagents or ask for approvals; it ends with the question instead.
 - At most 5 run per chat, and at most 20 report in a row without anybody else writing.
-- A job's session and the Discord bot end with their turn, so their subagents still work within it.
+- With `wait`, `start_subagent` and `message_subagent` return the result instead, and no report is sent. Stopping the turn stops the subagent it waits for. If the server restarts meanwhile, the result is reported as usual.
+- A job's session ends with its turn, so its subagents must be waited for, one after the other. Canvas comment replies and the Discord bot have no chat for threads; their subagents work within the turn.
 
 ## Memory
 
