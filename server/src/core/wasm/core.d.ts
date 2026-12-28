@@ -107,9 +107,9 @@ export interface InitOutput {
     readonly isSafeUploadPath: (a: number, b: number) => number;
     readonly serializeDoc: (a: number, b: number, c: number, d: number, e: number, f: number) => void;
     readonly uploadKeyFromUrl: (a: number, b: number, c: number, d: number, e: number) => void;
-    readonly __wasm_bindgen_func_elem_2561: (a: number, b: number, c: number, d: number) => void;
-    readonly __wasm_bindgen_func_elem_3211: (a: number, b: number, c: number, d: number) => void;
-    readonly __wasm_bindgen_func_elem_5568: (a: number, b: number, c: number, d: number) => void;
+    readonly __wasm_bindgen_func_elem_2562: (a: number, b: number, c: number, d: number) => void;
+    readonly __wasm_bindgen_func_elem_3212: (a: number, b: number, c: number, d: number) => void;
+    readonly __wasm_bindgen_func_elem_5569: (a: number, b: number, c: number, d: number) => void;
     readonly __wbindgen_export: (a: number, b: number) => number;
     readonly __wbindgen_export2: (a: number, b: number, c: number, d: number) => number;
     readonly __wbindgen_export3: (a: number) => void;

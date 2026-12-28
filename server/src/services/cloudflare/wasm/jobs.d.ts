@@ -41,8 +41,8 @@ export interface InitOutput {
     readonly jobengine_stats: (a: number, b: number) => void;
     readonly runcontrol_cancel: (a: number) => void;
     readonly runcontrol_touch: (a: number) => void;
-    readonly __wasm_bindgen_func_elem_1145: (a: number, b: number, c: number, d: number) => void;
-    readonly __wasm_bindgen_func_elem_494: (a: number, b: number, c: number, d: number) => void;
+    readonly __wasm_bindgen_func_elem_1142: (a: number, b: number, c: number, d: number) => void;
+    readonly __wasm_bindgen_func_elem_491: (a: number, b: number, c: number, d: number) => void;
     readonly __wbindgen_export: (a: number, b: number) => number;
     readonly __wbindgen_export2: (a: number, b: number, c: number, d: number) => number;
     readonly __wbindgen_export3: (a: number) => void;
