@@ -40,10 +40,10 @@ memoryThroughSeq  integer               default 0
 repliedThroughSeq integer               default 0; last user row answered
 parentSessionId   text | null
 threadRootSeq     integer | null
-nodeAgent         text | null           deprecated, like `node`: a subagent's `runner` replaces them
+runner            text | null           key of the runner a subagent works on
 ```
 
-`shellSnapshot`, `source`, `node`, `createdBy` (the bot owner), and timestamps stay. `messages`, `conversationHistory`, and `lastMessageRole` are dropped.
+`shellSnapshot`, `source`, `createdBy` (the bot owner), and timestamps stay. `node`, `messages`, `conversationHistory`, and `lastMessageRole` are dropped.
 
 ### `chat_message`
 

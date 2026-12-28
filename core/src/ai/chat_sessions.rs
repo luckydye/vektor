@@ -47,8 +47,6 @@ pub struct StoredChatSession {
     pub created_at: i64,
     pub updated_at: i64,
     pub source: ChatSessionSource,
-    /// Deprecated, like `node_agent`: a subagent's `runner` replaces them.
-    pub node: Option<String>,
     pub visibility: ChatVisibility,
     pub access: ChatAccess,
     pub role_prompt: Option<String>,
@@ -58,7 +56,6 @@ pub struct StoredChatSession {
     pub replied_through_seq: i64,
     pub parent_session_id: Option<String>,
     pub thread_root_seq: Option<i64>,
-    pub node_agent: Option<String>,
     pub managed_by: Option<String>,
     pub archived: bool,
     /// Key of the runner whose agent answers its messages; the server's own agent does without one.
@@ -67,8 +64,8 @@ pub struct StoredChatSession {
 }
 
 impl StoredChatSession {
-    pub const COLUMNS: &'static str = "id, title, created_by, created_at, updated_at, source, node, visibility, access, role_prompt, avatar, memory, memory_through_seq, replied_through_seq, parent_session_id, thread_root_seq, node_agent, managed_by, archived, runner";
-    const COLUMN_COUNT: usize = 20;
+    pub const COLUMNS: &'static str = "id, title, created_by, created_at, updated_at, source, visibility, access, role_prompt, avatar, memory, memory_through_seq, replied_through_seq, parent_session_id, thread_root_seq, managed_by, archived, runner";
+    const COLUMN_COUNT: usize = 18;
 
     fn columns_of(alias: &str) -> String {
         Self::COLUMNS
@@ -86,20 +83,18 @@ impl StoredChatSession {
             created_at: r.ts(3)? * 1000,
             updated_at: r.ts(4)? * 1000,
             source: ChatSessionSource::parse(&r.string(5)?)?,
-            node: r.opt_string(6)?,
-            visibility: ChatVisibility::parse(&r.string(7)?)?,
-            access: ChatAccess::parse(&r.string(8)?)?,
-            role_prompt: r.opt_string(9)?,
-            avatar: r.opt_string(10)?,
-            memory: r.string(11)?,
-            memory_through_seq: r.i64(12)?,
-            replied_through_seq: r.i64(13)?,
-            parent_session_id: r.opt_string(14)?,
-            thread_root_seq: r.opt_i64(15)?,
-            node_agent: r.opt_string(16)?,
-            managed_by: r.opt_string(17)?,
-            archived: r.bool(18)?,
-            runner: r.opt_string(19)?,
+            visibility: ChatVisibility::parse(&r.string(6)?)?,
+            access: ChatAccess::parse(&r.string(7)?)?,
+            role_prompt: r.opt_string(8)?,
+            avatar: r.opt_string(9)?,
+            memory: r.string(10)?,
+            memory_through_seq: r.i64(11)?,
+            replied_through_seq: r.i64(12)?,
+            parent_session_id: r.opt_string(13)?,
+            thread_root_seq: r.opt_i64(14)?,
+            managed_by: r.opt_string(15)?,
+            archived: r.bool(16)?,
+            runner: r.opt_string(17)?,
             space_id: space_id.to_owned(),
         })
     }
@@ -134,8 +129,6 @@ pub struct NewChatSession {
     pub access: ChatAccess,
     pub role_prompt: Option<String>,
     pub avatar: Option<String>,
-    pub node: Option<String>,
-    pub node_agent: Option<String>,
     pub managed_by: Option<String>,
     pub parent_session_id: Option<String>,
     pub thread_root_seq: Option<i64>,
@@ -487,8 +480,8 @@ pub(crate) async fn create_chat_session(s: &SpaceStore, session: NewChatSession)
             .db
             .query_opt(
                 &format!(
-                    "INSERT INTO chat_session (id, title, created_by, created_at, updated_at, source, node, visibility, access, role_prompt, avatar, parent_session_id, thread_root_seq, node_agent, managed_by, runner) \
-                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING {}",
+                    "INSERT INTO chat_session (id, title, created_by, created_at, updated_at, source, visibility, access, role_prompt, avatar, parent_session_id, thread_root_seq, managed_by, runner) \
+                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING {}",
                     StoredChatSession::COLUMNS
                 ),
                 params![
@@ -498,14 +491,12 @@ pub(crate) async fn create_chat_session(s: &SpaceStore, session: NewChatSession)
                     now,
                     now,
                     session.source.as_str(),
-                    session.node.clone(),
                     session.visibility.as_str(),
                     session.access.as_str(),
                     session.role_prompt.clone(),
                     session.avatar.clone(),
                     session.parent_session_id.clone(),
                     session.thread_root_seq,
-                    session.node_agent.clone(),
                     session.managed_by.clone(),
                     session.runner.clone()
                 ],

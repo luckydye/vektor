@@ -28,8 +28,6 @@ fn session(args: &Args) -> Result<NewChatSession> {
             .unwrap_or(ChatAccess::Viewer),
         role_prompt: get("rolePrompt").map(str::to_owned),
         avatar: get("avatar").map(str::to_owned),
-        node: get("node").map(str::to_owned),
-        node_agent: get("nodeAgent").map(str::to_owned),
         managed_by: get("managedBy").map(str::to_owned),
         parent_session_id: get("parentSessionId").map(str::to_owned),
         thread_root_seq: value.get("threadRootSeq").and_then(Value::as_i64),

@@ -15,8 +15,6 @@ pub fn channel(title: &str) -> NewChatSession {
         access: ChatAccess::Viewer,
         role_prompt: None,
         avatar: None,
-        node: None,
-        node_agent: None,
         managed_by: None,
         parent_session_id: None,
         thread_root_seq: None,
