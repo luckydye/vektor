@@ -1,7 +1,8 @@
-import { verifyAccess } from "#acl/guards.ts";
+import { canAccess, verifyAccess } from "#acl/guards.ts";
 import { Permission, ResourceType } from "#acl/permissions.ts";
 import {
   badRequestResponse,
+  forbiddenResponse,
   jsonResponse,
   notFoundResponse,
   parseJsonBody,
@@ -42,6 +43,16 @@ export const GET: ApiRouteHandler = (context) =>
       throw notFoundResponse("Workflow schedule");
     }
 
+    if (schedule.documentId) {
+      await verifyAccess(
+        context.var.services,
+        spaceId,
+        { type: ResourceType.DOCUMENT, id: schedule.documentId },
+        user.id,
+        Permission.VIEWER,
+      );
+    }
+
     return jsonResponse({ schedule: toWorkflowScheduleDto(schedule) });
   }, "Failed to get workflow schedule");
 
@@ -69,6 +80,20 @@ export const PATCH: ApiRouteHandler = (context) =>
 
     if (!existing) {
       throw notFoundResponse("Workflow schedule");
+    }
+
+    if (existing.documentId) {
+      await verifyAccess(
+        context.var.services,
+        spaceId,
+        { type: ResourceType.DOCUMENT, id: existing.documentId },
+        user.id,
+        Permission.EDITOR,
+      );
+    }
+
+    if (existing.createdBy !== user.id) {
+      throw forbiddenResponse("Only the schedule creator can modify this schedule");
     }
 
     const body = await parseJsonBody(context.req.raw);
@@ -140,6 +165,31 @@ export const DELETE: ApiRouteHandler = (context) =>
 
     if (!schedule) {
       throw notFoundResponse("Workflow schedule");
+    }
+
+    if (schedule.documentId) {
+      await verifyAccess(
+        context.var.services,
+        spaceId,
+        { type: ResourceType.DOCUMENT, id: schedule.documentId },
+        user.id,
+        Permission.EDITOR,
+      );
+    }
+
+    if (schedule.createdBy !== user.id) {
+      const isOwner = await canAccess(
+        context.var.services,
+        spaceId,
+        { type: ResourceType.SPACE, id: spaceId },
+        user.id,
+        Permission.OWNER,
+      );
+      if (!isOwner) {
+        throw forbiddenResponse(
+          "Only the schedule creator or a space owner can delete this schedule",
+        );
+      }
     }
 
     await invoke(spaceId, "schedules.delete", { id: scheduleId });

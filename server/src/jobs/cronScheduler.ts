@@ -68,14 +68,14 @@ async function runScheduledWorkflow(
 
     if (schedule.sourceDocumentId) {
       await assertTriggersEnabled(services, spaceId);
-      await verifyAccess(
-        services,
-        spaceId,
-        { type: ResourceType.DOCUMENT, id: documentId },
-        schedule.createdBy,
-        Permission.EDITOR,
-      );
     }
+    await verifyAccess(
+      services,
+      spaceId,
+      { type: ResourceType.DOCUMENT, id: documentId },
+      schedule.createdBy,
+      Permission.EDITOR,
+    );
 
     await startWorkflowRun(services, spaceId, documentId, {
       initiatedByUserId: schedule.createdBy,
@@ -93,10 +93,17 @@ async function runScheduledWorkflow(
 }
 
 async function runAgentSchedule(
-  services: Pick<Services, "fetchApi">,
+  services: Pick<Services, "authDb" | "fetchApi" | "identity">,
   spaceId: string,
   schedule: WorkflowSchedule & { prompt: string },
 ): Promise<void> {
+  await verifyAccess(
+    services,
+    spaceId,
+    { type: ResourceType.SPACE, id: spaceId },
+    schedule.createdBy,
+    Permission.VIEWER,
+  );
   await agentPrompt(schedule.prompt, {
     fetchApi: services.fetchApi,
     origin: getLocalOrigin(),

@@ -1,5 +1,7 @@
 import { verifyAccess } from "#acl/guards.ts";
+import { resolveIdentity } from "#acl/identity.ts";
 import { Permission, ResourceType } from "#acl/permissions.ts";
+import { filterReadableResources } from "#acl/store.ts";
 import {
   badRequestResponse,
   jsonResponse,
@@ -35,8 +37,33 @@ export const GET: ApiRouteHandler = (context) =>
     );
 
     const schedules = await invoke(spaceId, "schedules.list");
+    const docIds = [
+      ...new Set(
+        schedules
+          .map((schedule) => schedule.documentId)
+          .filter((id): id is string => id !== null),
+      ),
+    ];
+    const readable =
+      docIds.length > 0
+        ? await filterReadableResources(
+            context.var.services,
+            spaceId,
+            ResourceType.DOCUMENT,
+            docIds,
+            {
+              userId: user.id,
+              userGroups: (
+                await resolveIdentity(context.var.services.identity, user.id)
+              ).groups,
+            },
+          )
+        : new Set<string>();
+    const visible = schedules.filter(
+      (schedule) => schedule.documentId === null || readable.has(schedule.documentId),
+    );
 
-    return jsonResponse({ schedules: schedules.map(toWorkflowScheduleDto) });
+    return jsonResponse({ schedules: visible.map(toWorkflowScheduleDto) });
   }, "Failed to list workflow schedules");
 
 /**
@@ -89,6 +116,14 @@ export const POST: ApiRouteHandler = (context) =>
     if (!validation.valid) {
       throw badRequestResponse(`Invalid cron expression: ${validation.message}`);
     }
+
+    await verifyAccess(
+      context.var.services,
+      spaceId,
+      { type: ResourceType.DOCUMENT, id: documentId },
+      user.id,
+      Permission.EDITOR,
+    );
 
     const doc = await invoke(spaceId, "documents.get", { id: documentId });
     if (!doc) {
