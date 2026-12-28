@@ -96,6 +96,14 @@ function requestInfo(c: ApiContext) {
 
 type RequestInfo = ReturnType<typeof requestInfo>;
 
+/** Whether an invitation waits at `/spaces` for an answer. */
+async function isInvited(
+  { authDb }: Pick<Services, "authDb">,
+  user: RequestInfo["user"],
+): Promise<boolean> {
+  return !!user && (await listInvitationsFor(authDb, user, null)).length > 0;
+}
+
 export function registerWebRoutes(app: Hono<ApiBindings>, web: WebRuntime): void {
   app.use("*", async (c, next) => {
     const services: Services = c.var.services;
@@ -128,15 +136,14 @@ export function registerWebRoutes(app: Hono<ApiBindings>, web: WebRuntime): void
   app.get("/", async (c) => {
     const { session, user, services } = requestInfo(c);
     if (!session) return c.redirect("/login");
-    // Without the overview, that route knows whether an invitation comes first.
-    if (!hasSpacesOverview()) return c.redirect("/spaces");
 
     const activeSpaceSlug = await resolveActiveSpaceSlug(
       services,
       user?.id,
       getCookie(c, LAST_VISITED_SPACE_KEY),
     );
-    return c.redirect(activeSpaceSlug ? `/${activeSpaceSlug}` : "/spaces");
+    const toSpace = activeSpaceSlug && !(await isInvited(services, user));
+    return c.redirect(toSpace ? `/${activeSpaceSlug}` : "/spaces");
   });
 
   app.get("/new/document", async (c) => {
@@ -218,8 +225,7 @@ export function registerWebRoutes(app: Hono<ApiBindings>, web: WebRuntime): void
         getCookie(c, LAST_VISITED_SPACE_KEY),
       );
       const invited =
-        url.searchParams.has("invitation") ||
-        (await listInvitationsFor(services.authDb, user, null)).length > 0;
+        url.searchParams.has("invitation") || (await isInvited(services, user));
       if (spaceSlug && !invited) return c.redirect(`/${spaceSlug}`);
       start = { spaceSlug };
     }

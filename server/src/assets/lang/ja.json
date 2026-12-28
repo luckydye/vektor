@@ -846,7 +846,6 @@
   "This invitation is no longer open, or it was sent to another email address than the one you are signed in with.": "この招待は既に無効か、サインイン中のものとは別のメールアドレスに送信されました。",
   "Invitation sent to {email}": "{email}に招待を送信しました",
   "{email} is invited, but the mail could not be sent. They see the invitation when they sign in.": "{email}を招待しましたが、メールを送信できませんでした。招待はサインイン時に表示されます。",
-  "{email} is invited, but this server sends no mail. They see the invitation when they sign in.": "{email}を招待しましたが、このサーバーはメールを送信しません。招待はサインイン時に表示されます。",
   "Invited {date}": "招待日: {date}",
   "Pending": "保留中",
   "Resend": "再送信",

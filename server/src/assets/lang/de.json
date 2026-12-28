@@ -897,7 +897,6 @@
   "This invitation is no longer open, or it was sent to another email address than the one you are signed in with.": "Diese Einladung ist nicht mehr offen oder ging an eine andere E-Mail-Adresse als die, mit der du angemeldet bist.",
   "Invitation sent to {email}": "Einladung an {email} gesendet",
   "{email} is invited, but the mail could not be sent. They see the invitation when they sign in.": "{email} ist eingeladen, aber die E-Mail konnte nicht gesendet werden. Die Einladung erscheint nach dem Anmelden.",
-  "{email} is invited, but this server sends no mail. They see the invitation when they sign in.": "{email} ist eingeladen, aber dieser Server versendet keine E-Mails. Die Einladung erscheint nach dem Anmelden.",
   "Invited {date}": "Eingeladen {date}",
   "Pending": "Ausstehend",
   "Resend": "Erneut senden",

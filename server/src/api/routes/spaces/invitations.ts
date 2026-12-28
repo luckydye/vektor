@@ -16,6 +16,7 @@ import {
   withApiErrorHandling,
 } from "#api/http.ts";
 import type { ApiContext, ApiRouteHandler } from "#api/server/types.ts";
+import { isEmailDeliveryAvailable } from "#notifications/email.ts";
 import { sendSpaceInvitationEmail } from "#notifications/invitation.ts";
 
 async function requireOwner(context: ApiContext) {
@@ -39,8 +40,10 @@ async function requireOwner(context: ApiContext) {
 export const GET: ApiRouteHandler = (context) =>
   withApiErrorHandling(async () => {
     const { spaceId } = await requireOwner(context);
+    const { authDb, mailer } = context.var.services;
     return jsonResponse({
-      invitations: await listSpaceInvitations(context.var.services.authDb, spaceId),
+      invitations: await listSpaceInvitations(authDb, spaceId),
+      available: isEmailDeliveryAvailable(mailer),
     });
   }, "Failed to list invitations");
 
@@ -56,6 +59,9 @@ export const POST: ApiRouteHandler = (context) =>
   withApiErrorHandling(async () => {
     const { user, spaceId } = await requireOwner(context);
     const { services } = context.var;
+    if (!isEmailDeliveryAvailable(services.mailer)) {
+      throw badRequestResponse("This server sends no mail, so it cannot invite");
+    }
 
     const body = await parseJsonBody<{ email?: unknown; role?: unknown }>(
       context.req.raw,

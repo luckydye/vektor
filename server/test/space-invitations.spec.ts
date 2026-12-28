@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
+  createPageRequest,
   createSessionApiRequest,
   createTestUser,
   startTestServer,
@@ -12,6 +13,7 @@ import {
 const PORT = 7601;
 const BASE_URL = testBaseUrl(PORT);
 const apiRequest = createSessionApiRequest(BASE_URL);
+const page = createPageRequest(BASE_URL);
 const makeUser = (name: string) => createTestUser(BASE_URL, name, "test-invitations");
 
 let serverProcess: TestServerProcess;
@@ -81,6 +83,8 @@ describe("space invitations", () => {
     expect(body.emailStatus).toBe("sent");
     expect(await roleOf(guest)).toBeNull();
     expect(await received(guest)).toEqual([id]);
+    const home = await page("/", guest.token);
+    expect(home.headers.get("location")).toBe("/spaces");
 
     const again = await invite(guest.email, "editor");
     expect(again.body.invitation).toMatchObject({ id, permission: "editor" });

@@ -1408,17 +1408,17 @@ export class ApiClient {
 
   invitations = {
     list: async (spaceId: string) => {
-      const { invitations } = await this.apiGet<{ invitations: SpaceInvitation[] }>(
-        this.baseUrl,
-        `/api/v1/spaces/${spaceId}/invitations`,
-      );
-      return invitations;
+      return await this.apiGet<{
+        invitations: SpaceInvitation[];
+        /** Whether this server can invite at all; without mail it cannot. */
+        available: boolean;
+      }>(this.baseUrl, `/api/v1/spaces/${spaceId}/invitations`);
     },
 
     create: async (spaceId: string, body: { email: string; role: string }) => {
       return await this.apiPost<{
         invitation: SpaceInvitation;
-        emailStatus: "sent" | "failed" | "unavailable";
+        emailStatus: "sent" | "failed";
       }>(this.baseUrl, `/api/v1/spaces/${spaceId}/invitations`, body);
     },
 

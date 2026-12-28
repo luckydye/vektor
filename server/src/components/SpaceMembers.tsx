@@ -129,6 +129,7 @@ export function SpaceMembers() {
   const [createdToken, setCreatedToken] = createSignal<CreatedPersonalToken | null>(null);
   const [tokenCopied, setTokenCopied] = createSignal(false);
   const [invitations, setInvitations] = createSignal<SpaceInvitation[]>([]);
+  const [canInvite, setCanInvite] = createSignal(false);
   const [busyInvitation, setBusyInvitation] = createSignal<string | null>(null);
   let nextInviteRowId = 0;
 
@@ -169,7 +170,8 @@ export function SpaceMembers() {
       setCategories(categoryList?.categories || []);
       setDocuments(grantedDocuments);
       setPermissions(spaceResponse.permissions || []);
-      setInvitations(openInvitations);
+      setInvitations(openInvitations.invitations);
+      setCanInvite(openInvitations.available);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to fetch permissions");
       console.error("Failed to fetch permissions:", err);
@@ -178,7 +180,7 @@ export function SpaceMembers() {
     }
   }
 
-  /** They have no access before they accept, so it matters to know when no mail tells them. */
+  /** They have no access before they accept, so it matters to know when no mail told them. */
   async function invite(spaceId: string, email: string, role: string) {
     const { emailStatus } = await api.invitations.create(spaceId, { email, role });
     if (emailStatus === "sent") {
@@ -186,13 +188,8 @@ export function SpaceMembers() {
       return;
     }
     toast.error(
-      (emailStatus === "failed"
-        ? t(
-            "{email} is invited, but the mail could not be sent. They see the invitation when they sign in.",
-          )
-        : t(
-            "{email} is invited, but this server sends no mail. They see the invitation when they sign in.",
-          )
+      t(
+        "{email} is invited, but the mail could not be sent. They see the invitation when they sign in.",
       ).replace("{email}", () => email),
     );
   }
@@ -560,7 +557,7 @@ export function SpaceMembers() {
           rows
             .filter((row) => row.type !== "token")
             .map((row) =>
-              row.type === "user" && row.scope === "space"
+              row.type === "user" && row.scope === "space" && canInvite()
                 ? invite(spaceId, row.value.trim(), row.role)
                 : api.permissions.grant(spaceId, {
                     type: "role",

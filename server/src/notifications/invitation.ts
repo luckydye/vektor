@@ -2,10 +2,10 @@ import type { SpaceInvitation } from "#acl/invitations.ts";
 import { appLogger } from "#observability/logger.ts";
 import type { Services } from "#services/services.ts";
 import { getSpace } from "#spaces/spaces.ts";
-import { appUrl, isEmailDeliveryAvailable, sendEmail } from "./email.ts";
+import { appUrl, sendEmail } from "./email.ts";
 import { renderSpaceInvitationEmail } from "./render.ts";
 
-type EmailStatus = "sent" | "failed" | "unavailable";
+type EmailStatus = "sent" | "failed";
 
 /** Sends while the inviter waits, so they learn at once when the mail does not go out. */
 export async function sendSpaceInvitationEmail(
@@ -13,8 +13,6 @@ export async function sendSpaceInvitationEmail(
   { id, spaceId, email, permission }: SpaceInvitation,
   inviter: { name: string; email: string },
 ): Promise<EmailStatus> {
-  if (!isEmailDeliveryAvailable(services.mailer)) return "unavailable";
-
   const space = await getSpace(services, spaceId);
   if (!space) throw new Error(`Space ${spaceId} not found`);
   const mail = renderSpaceInvitationEmail({

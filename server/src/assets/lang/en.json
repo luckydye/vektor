@@ -936,7 +936,6 @@
   "This invitation is no longer open, or it was sent to another email address than the one you are signed in with.": "This invitation is no longer open, or it was sent to another email address than the one you are signed in with.",
   "Invitation sent to {email}": "Invitation sent to {email}",
   "{email} is invited, but the mail could not be sent. They see the invitation when they sign in.": "{email} is invited, but the mail could not be sent. They see the invitation when they sign in.",
-  "{email} is invited, but this server sends no mail. They see the invitation when they sign in.": "{email} is invited, but this server sends no mail. They see the invitation when they sign in.",
   "Invited {date}": "Invited {date}",
   "Pending": "Pending",
   "Resend": "Resend",
