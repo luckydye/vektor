@@ -85,8 +85,7 @@ export function createCapabilities(
 
   const origin = getLocalOrigin();
   const token = createJobToken(spaceId, initiatedByUserId ?? null, attribution);
-  const spaceUrl = (path: string) =>
-    new URL(`/api/v1/spaces/${spaceId}${path}`, origin);
+  const spaceUrl = (path: string) => new URL(`/api/v1/spaces/${spaceId}${path}`, origin);
 
   async function api(
     path: string,

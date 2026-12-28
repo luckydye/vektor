@@ -43,7 +43,10 @@ export class ExecEngine {
     this.exports = exports as unknown as Exports;
   }
 
-  ask(question: Exclude<keyof Exports, "memory" | "allocate" | "release">, input: unknown) {
+  ask(
+    question: Exclude<keyof Exports, "memory" | "allocate" | "release">,
+    input: unknown,
+  ) {
     const { memory, allocate, release } = this.exports;
     const text = encoder.encode(JSON.stringify(input));
     const address = allocate(text.length);

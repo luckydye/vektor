@@ -21,7 +21,10 @@ export const fetchWorkersAI: AgentFetch = async (_url, { body, signal }) => {
   const headers = new Headers(response.headers);
   // The free allocation is used up until midnight UTC, which only the message says.
   if (text.includes("daily free allocation")) {
-    headers.set("retry-after", new Date(new Date().setUTCHours(24, 0, 0, 0)).toUTCString());
+    headers.set(
+      "retry-after",
+      new Date(new Date().setUTCHours(24, 0, 0, 0)).toUTCString(),
+    );
   }
   return new Response(text, { status: 429, headers });
 };

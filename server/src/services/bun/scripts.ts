@@ -36,7 +36,8 @@ export const runNativeScript: RunScript = async (script, host, signal) => {
     ({ type, callId = "", name = "", args = [], bytes, message = "", output }) => {
       if (ended) return;
       if (type === "log") host.log(message);
-      else if (type === "call") void answer(callId, name, bytes ? [...args, bytes] : args);
+      else if (type === "call")
+        void answer(callId, name, bytes ? [...args, bytes] : args);
       else if (type === "done") resolve(output);
       else reject(new Error(message));
     },

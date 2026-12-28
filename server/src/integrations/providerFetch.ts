@@ -1,11 +1,7 @@
 import type { AgentFetch, AIProvider } from "@vektorapp/agent";
 import { config } from "#config";
 import type { ModelAccess } from "#services/services.ts";
-import {
-  parseHttpUrl,
-  resolvePublicUrl,
-  type UrlValidator,
-} from "#utils/ssrf.ts";
+import { parseHttpUrl, resolvePublicUrl, type UrlValidator } from "#utils/ssrf.ts";
 
 /** Private addresses are refused unless the instance opted in. */
 export const resolveProviderUrl: UrlValidator = async (rawUrl) => {
