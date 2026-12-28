@@ -1,6 +1,6 @@
 {
   "name": "@vektorapp/server",
-  "version": "0.0.321",
+  "version": "0.0.322",
   "type": "module",
   "scripts": {
     "figma:parse": "figma connect parse --config figma.config.json",
