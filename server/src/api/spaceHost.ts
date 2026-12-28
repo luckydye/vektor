@@ -58,20 +58,28 @@ export async function hostServesRequest(
     return false;
   }
 
-  const spaces = [
+  const allMentionedSpaces = [
+    c.var.params.spaceId,
+    c.var.params.spaceSlug,
+    c.req.header("x-space-id"),
+    searchParams.get("space"),
+    searchParams.get("spaceId"),
+  ].filter((space): space is string => !!space);
+  for (const space of allMentionedSpaces) {
+    if (!(await hostServesSpace(c.var.services, host, space))) return false;
+  }
+
+  const boundSpaces = [
     c.var.params.spaceId,
     c.var.params.spaceSlug,
     HEADER_SPACE_ROUTES.has(pattern) ? c.req.header("x-space-id") : undefined,
     pattern === "/api/v1/spaces" ? searchParams.get("space") : undefined,
     pattern === "/api/v1/users" ? searchParams.get("spaceId") : undefined,
   ].filter((space): space is string => !!space);
-  if (spaces.length === 0) {
+  if (boundSpaces.length === 0) {
     if (pattern === "/api/v1/users") return searchParams.has("id");
     if (pattern === "/api/v1/spaces") return c.req.method === "GET";
     return INSTANCE_ROUTES.has(pattern) || SESSION_PATHS.has(pathname);
-  }
-  for (const space of spaces) {
-    if (!(await hostServesSpace(c.var.services, host, space))) return false;
   }
   return true;
 }
