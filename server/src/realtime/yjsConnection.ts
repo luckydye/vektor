@@ -333,16 +333,25 @@ export class YjsConnection {
     }
     if (!room?.doc || joined.generation !== room.generation) return;
 
-    tracedSync("yjs.applyUpdate", () =>
-      Y.applyUpdate(room.doc as Y.Doc, update, this.websocket),
-    );
+    const { doc } = room;
+    // A client that connects again also sends what the document has already, which is no edit.
+    const changes: Uint8Array[] = [];
+    const collect = (change: Uint8Array) => changes.push(change);
+    doc.on("update", collect);
+    try {
+      tracedSync("yjs.applyUpdate", () => Y.applyUpdate(doc, update, this.websocket));
+    } finally {
+      doc.off("update", collect);
+    }
+    if (changes.length === 0) return;
+
     scheduleYRoomDraftPersist(
       this.services.docSerializer,
       roomKey,
       this.userId ?? undefined,
     );
 
-    const frame = wsEncodeYjsUpdate(documentId, update);
+    const frame = wsEncodeYjsUpdate(documentId, Y.mergeUpdates(changes));
     tracedSync("yjs.broadcast", () => {
       for (const client of room.clients) {
         if (client !== this.websocket && client.readyState === 1) {
