@@ -12,6 +12,7 @@ const core: RunningCore = {
   wakeAt: () => {
     throw new Error("A Worker holds no space to wake");
   },
+  tick: () => {},
 };
 
 let identityReady = false;

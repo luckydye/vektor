@@ -42,6 +42,7 @@ export class SpaceObject extends DurableObject {
       platform: openCore(new ObjectSql(ctx.storage), () => this.core),
       holdsSpace: () => this.holdsSpace(),
       wakeAt: (time) => this.wakeAt(time.getTime()),
+      tick: () => this.tick(),
     };
     void ctx.blockConcurrencyWhile(async () => {
       this.nextWake = (await ctx.storage.getAlarm()) ?? Number.POSITIVE_INFINITY;

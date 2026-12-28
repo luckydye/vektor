@@ -29,6 +29,8 @@ export interface RunningCore {
   /** Whether the object's database has a space in it yet. */
   holdsSpace(): boolean;
   wakeAt(time: Date): void;
+  /** Looks after the open connections; what a space does by itself reaches them without any message. */
+  tick(): void;
 }
 
 const runningCore = new AsyncLocalStorage<RunningCore>();

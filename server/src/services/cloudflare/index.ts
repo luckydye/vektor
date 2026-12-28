@@ -31,7 +31,7 @@ export function createCloudflareServices(fetchApi: FetchApi): Services {
     identity: createIdentity(identityProvider(), {
       db: () => authDb,
       logger: appLogger,
-      // An object cannot use another's sockets; they notice new groups at their next ping.
+      // Nobody knows which spaces the user has open; each checks its connections again as things happen in it.
       onGroupsChanged: () => {},
     }),
     imageTransformer: objectImageTransformer,

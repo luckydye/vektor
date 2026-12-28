@@ -105,7 +105,7 @@ Documents, canvases, presence and change events work over `/events/[spaceId]`, s
 - Node and screen sockets (`nodeServer.ts`). They already reach the object; they belong to the runners' step.
 To know:
 
-- A change to a user's groups reaches open connections with their next ping, within 25 seconds, plus up to 30 for the cached user row.
+- A change to a user's groups reaches open connections when something happens in the space: it checks them again at most every 30 seconds, and the user row may be cached for another 30. A space that slept checks them before it sends anything.
 - An object sleeps after ten seconds without work, with its sockets open, and is not billed for its memory until something arrives. Each socket keeps who it belongs to and what it has open; the object's SQLite keeps the live state of documents and canvases (`objectConnections.ts`, `roomStore.ts`), so editing goes on without a reload, after a deploy too.
 - **A pending timer or an unfinished request keeps the object awake.** Pings are answered without waking it, and idle connections are looked after when something happens anyway. A timer left behind by a request costs its full length in awake time.
 - A connection that has more open than fits next to a socket (15 KB) is closed on waking, and the client connects again.

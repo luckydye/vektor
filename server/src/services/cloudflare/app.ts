@@ -4,10 +4,12 @@ import { createApiRouter } from "#api/server/router.ts";
 import type { ApiBindings } from "#api/server/types.ts";
 import { corePlatform } from "#core/client.ts";
 import { appLogger } from "#observability/logger.ts";
+import { subscribeToSyncEvents } from "#realtime/events.ts";
 import { APP_CSP } from "#utils/csp.ts";
 import { createProductionSource } from "#web/production.ts";
 import { registerWebRoutes } from "#web/routes.ts";
 import { createWebRuntime } from "#web/runtime.ts";
+import { currentCore } from "./core.ts";
 import { createCloudflareServices } from "./index.ts";
 import { route } from "./routing.ts";
 
@@ -15,6 +17,7 @@ export const services = createCloudflareServices((url, init) =>
   fetchFromSpace(new Request(url, init)),
 );
 await corePlatform();
+subscribeToSyncEvents(() => currentCore().tick());
 
 const app = new Hono<ApiBindings>({ strict: false });
 app.onError((error, c) => {
