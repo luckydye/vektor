@@ -169,7 +169,17 @@ export function registerWebRoutes(app: Hono<ApiBindings>, web: WebRuntime): void
 
     return web.html(
       "login",
-      { lang, callbackURL, loginHint },
+      {
+        lang,
+        methods: {
+          password: publicEnv.AUTH_LOGIN !== "false",
+          google: publicEnv.GOOGLE_AUTH_ENABLED === "1",
+          sso: publicEnv.OAUTH_PROVIDER_ID,
+          peers: publicEnv.VEKTOR_PEERS_ENABLED === "1",
+        },
+        callbackURL,
+        loginHint,
+      },
       { lang, title: "Vektor", publicEnv },
     );
   });

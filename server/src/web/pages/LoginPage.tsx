@@ -1,9 +1,10 @@
 import { For } from "solid-js";
-import { Login } from "#components/Login.tsx";
+import { Login, type LoginMethods } from "#components/Login.tsx";
 import { t } from "#utils/lang.ts";
 
 export interface LoginPageProps {
   lang: string;
+  methods: LoginMethods;
   callbackURL: string;
   loginHint?: string;
 }
@@ -153,6 +154,7 @@ export function LoginPage(props: LoginPageProps) {
 
           <Login
             lang={props.lang}
+            methods={props.methods}
             callbackURL={props.callbackURL}
             loginHint={props.loginHint}
           />

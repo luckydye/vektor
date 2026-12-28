@@ -65,6 +65,9 @@ async function assignUserToGroup(userId: string, groups: string[]): Promise<void
 beforeAll(async () => {
   serverProcess = startTestServer(PORT, {
     VEKTOR_EMAIL_AUTH: "1",
+    AUTH_LOGIN: "false",
+    GOOGLE_CLIENT_ID: "test-client",
+    GOOGLE_CLIENT_SECRET: "test-secret",
     AUTH_SECRET: process.env.AUTH_SECRET ?? "frontend-acl-test-secret-do-not-use",
   });
   await waitForServer(BASE_URL, 25_000, 200);
@@ -932,5 +935,13 @@ describe("Frontend ACL Tests - Private Space Existence", () => {
     const response = await pageRequest(`/${privateSpaceSlug}`, session1Token);
 
     expect(response.status).toBe(200);
+  });
+});
+
+describe("the login page", () => {
+  it("is rendered with the login methods the browser will show", async () => {
+    const html = await (await pageRequest("/login", "")).text();
+    expect(html).toContain("Continue with Google");
+    expect(html).not.toContain("No login method configured.");
   });
 });
