@@ -1,4 +1,4 @@
-import { authenticateSpaceAccess } from "#acl/guards.ts";
+import { authenticateSpaceAccess, canAccess } from "#acl/guards.ts";
 import { resolveIdentity } from "#acl/identity.ts";
 import { Permission, ResourceType } from "#acl/permissions.ts";
 import { listAccessibleResources } from "#acl/store.ts";
@@ -71,6 +71,16 @@ export const GET: ApiRouteHandler = (context) =>
         scheduleStaleIndexRefresh(spaceId);
       }
 
+      const isEditor = userId
+        ? await canAccess(
+            context.var.services,
+            spaceId,
+            { type: ResourceType.SPACE, id: spaceId },
+            userId,
+            Permission.EDITOR,
+          )
+        : false;
+
       const { results, nextCursor } = await searchDocuments(
         spaceId,
         docIds,
@@ -80,6 +90,7 @@ export const GET: ApiRouteHandler = (context) =>
           cursor,
           filters,
           parentId,
+          includeDrafts: isEditor,
         },
         userId ? { userId } : undefined,
       );

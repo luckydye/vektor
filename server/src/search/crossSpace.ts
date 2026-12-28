@@ -1,4 +1,4 @@
-import { canView } from "#acl/permissions.ts";
+import { canEdit, canView } from "#acl/permissions.ts";
 import { listUserSpaces } from "#acl/spaceAccess.ts";
 import { corePlatform } from "#core/client.ts";
 import type { PropertyFilter, SearchResult } from "#core/types.ts";
@@ -32,6 +32,7 @@ async function searchSpace(
     limit: MAX_PER_SPACE,
     filters,
     strict: true,
+    includeDrafts: canEdit(space.userRole),
     queryEmbedding,
   });
 

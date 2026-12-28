@@ -54,6 +54,7 @@ pub async fn dispatch(space: &SpaceHandle, method: &str, args: &Args) -> Result<
                 filters: filters(args)?,
                 parent_id: args.opt_string("parentId"),
                 strict: args.bool("strict"),
+                include_drafts: args.bool("includeDrafts"),
                 query_embedding: args.opt_json("queryEmbedding")?,
             };
             to_value(

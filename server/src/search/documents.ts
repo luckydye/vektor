@@ -8,6 +8,7 @@ interface SearchDocumentsOptions {
   filters?: PropertyFilter[];
   parentId?: string;
   strict?: boolean;
+  includeDrafts?: boolean;
   queryEmbedding?: number[];
 }
 

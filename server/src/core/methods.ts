@@ -795,6 +795,7 @@ export const coreMethods = {
       filters?: PropertyFilter[];
       parentId?: string;
       strict?: boolean;
+      includeDrafts?: boolean;
       queryEmbedding?: number[];
     },
     { results: SearchResult[]; nextCursor: string | null }
