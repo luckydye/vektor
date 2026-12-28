@@ -94,7 +94,7 @@ interface WorkflowRunOptions {
 }
 
 export async function startWorkflowRun(
-  services: Pick<Services, "fetch" | "imageTransformer" | "jobs">,
+  services: Pick<Services, "fetch" | "fetchApi" | "imageTransformer" | "jobs">,
   spaceId: string,
   documentId: string,
   options: WorkflowRunOptions,
@@ -140,7 +140,7 @@ export async function startWorkflowRun(
 }
 
 async function execute(
-  services: Pick<Services, "fetch" | "imageTransformer" | "jobs">,
+  services: Pick<Services, "fetch" | "fetchApi" | "imageTransformer" | "jobs">,
   run: LiveRun,
   script: string,
   options: WorkflowRunOptions,
@@ -211,7 +211,7 @@ async function execute(
 }
 
 async function resolveStep(
-  services: Pick<Services, "fetch" | "imageTransformer">,
+  services: Pick<Services, "fetch" | "fetchApi" | "imageTransformer">,
   spaceId: string,
   extensionId: string,
   jobId: string,

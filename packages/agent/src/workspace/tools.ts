@@ -50,9 +50,8 @@ export function javascriptTool(notes = ""): AgentTool {
       "`zlib.inflate` for zlib-wrapped bytes.",
       notes,
       "Check `fileInfo` before reading a large file. All helpers are async, so await them. Large return",
-      "values are summarized instead of being put in context; write full results to a file. The VM is",
-      "reused for this chat to avoid cold starts, but calls are isolated: `globalThis` is read-only and",
-      "local state does not carry over. Pass data with `input` or files. No imports, require, node or bun",
+      "values are summarized instead of being put in context; write full results to a file. Every call",
+      "starts afresh, so pass data between them with `input` or files. No imports, require, node or bun",
       "built-ins. Use this instead of shell pipelines for any JSON, binary or HTTP data work beyond a",
       "one-line `jq` filter.",
     ]

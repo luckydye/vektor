@@ -10,10 +10,14 @@ export type AcpStreamHandlers = {
 export type AcpStream = { read(handlers: AcpStreamHandlers): Promise<AcpTurnEnd> };
 
 /** Talks to an agent behind `acpStreamResponse`. */
-export function acpHttpClient(url: string, headers: Record<string, string> = {}) {
+export function acpHttpClient(
+  url: string,
+  headers: Record<string, string> = {},
+  send: (url: string, init: RequestInit) => Promise<Response> = fetch,
+) {
   async function post(method: string, params: object, signal?: AbortSignal) {
     const id = crypto.randomUUID();
-    const response = await fetch(url, {
+    const response = await send(url, {
       method: "POST",
       headers: { "Content-Type": "application/json", ...headers },
       body: JSON.stringify({ jsonrpc: "2.0", id, method, params }),

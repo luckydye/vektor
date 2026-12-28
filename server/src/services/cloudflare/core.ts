@@ -109,6 +109,10 @@ function otherSpace(spaceId: string, actor: string | undefined) {
   };
 }
 
+function jobCacheKey(scope: string, key: string): string {
+  return `job-cache/${scope}/${key}`;
+}
+
 const platform = {
   async space(spaceId: string, actor?: string) {
     const running = currentCore();
@@ -187,6 +191,17 @@ const platform = {
   ) => currentCore().platform.blobList(store, spaceId, prefix, cursor, limit),
   blobRedirectUrl: async (store: string, spaceId: string, key: string) =>
     (await currentCore().platform.blobRedirectUrl(store, spaceId, key)) ?? null,
+
+  // Nothing evicts these; the bucket lets them expire.
+  async jobCacheRead(scope: string, key: string) {
+    const entry = await env.FILES.get(jobCacheKey(scope, key));
+    return entry && Buffer.from(await entry.arrayBuffer());
+  },
+  async jobCacheWrite(scope: string, key: string, entry: Buffer) {
+    await env.FILES.put(jobCacheKey(scope, key), entry);
+  },
+  jobCacheDelete: (scope: string, key: string) =>
+    env.FILES.delete(jobCacheKey(scope, key)),
 };
 
 export const CorePlatform = {

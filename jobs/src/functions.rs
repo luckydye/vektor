@@ -1,6 +1,7 @@
 //! What every script can call, whoever hosts it.
 
 use std::io::{Cursor, Read, Write};
+#[cfg(feature = "engine")]
 use std::time::Duration;
 
 use hmac::{Hmac, Mac};
@@ -10,26 +11,37 @@ use sha2::Digest;
 use crate::bytes::{self, MAX_PAYLOAD_BYTES};
 use crate::{Error, Result};
 
+#[cfg(feature = "engine")]
 const MAX_SLEEP: Duration = Duration::from_secs(5 * 60);
 
-/// `None` when the name is not one of these functions.
-pub async fn call(name: &str, args: &[Value]) -> Option<Result<Value>> {
-    let function = match name {
-        "sleep" => return Some(sleep(args.first()).await),
+type Function = fn(&[Value]) -> Result<Value>;
+
+/// The functions that only compute; `None` when the name is not one of them.
+pub fn computing(name: &str) -> Option<Function> {
+    Some(match name {
         "hash" => hash,
         "hmac" => hmac,
         "zipRead" => zip_read,
         "zipWrite" => zip_write,
         _ => return None,
-    };
-    let args = args.to_vec();
-    let done = tokio::task::spawn_blocking(move || function(&args)).await;
-    Some(done.unwrap_or_else(|error| Err(Error::new(format!("{name} failed: {error}")))))
+    })
 }
 
+/// `None` when the name is not one of these functions.
+#[cfg(feature = "engine")]
+pub async fn call(name: &str, args: &[Value]) -> Option<Result<Value>> {
+    if name == "sleep" {
+        return Some(sleep(args.first()).await);
+    }
+    let function = computing(name)?;
+    let args = args.to_vec();
+    Some(crate::runtime::blocking(name, move || function(&args)).await)
+}
+
+#[cfg(feature = "engine")]
 async fn sleep(ms: Option<&Value>) -> Result<Value> {
     let ms = ms.and_then(Value::as_f64).unwrap_or(0.0).max(0.0);
-    tokio::time::sleep(Duration::from_secs_f64(ms / 1000.0).min(MAX_SLEEP)).await;
+    crate::runtime::sleep(Duration::from_secs_f64(ms / 1000.0).min(MAX_SLEEP)).await;
     Ok(Value::Null)
 }
 

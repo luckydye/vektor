@@ -5,29 +5,18 @@ import type { AgentFetch } from "#agent-lib/types.ts";
 
 const MAX_INFLATED_BYTES = 64 * 1024 * 1024;
 
-export interface ScriptVmEvent {
-  type: "log" | "call" | "done" | "error";
-  callId?: string;
-  name?: string;
-  args?: unknown[];
-  bytes?: Uint8Array;
-  message?: string;
+/** What a script reaches of its host. Bytes come as the last argument, and go back, as `Uint8Array`. */
+export interface ScriptHost {
+  call(name: string, args: unknown[]): Promise<unknown>;
+  log(line: string): void;
 }
 
-/** Runs untrusted JavaScript apart from the host, which answers every `call` event by its id. */
-export interface ScriptVm {
-  vmCreate(
-    prelude: string,
-    code: string,
-    inputs: Record<string, unknown>,
-    options: { timeoutMs?: number },
-    onEvent: (event: ScriptVmEvent) => void,
-  ): number;
-  vmResolve(id: number, callId: string, value: unknown): void;
-  vmResolveBytes(id: number, callId: string, bytes: Buffer): void;
-  vmReject(id: number, callId: string, message: string): void;
-  vmDestroy(id: number): void;
-}
+/** Runs untrusted JavaScript apart from the host, in a sandbox of its own for every script. */
+export type RunScript = (
+  script: { prelude: string; code: string; input: unknown },
+  host: ScriptHost,
+  signal: AbortSignal,
+) => Promise<unknown>;
 
 /** Functions of the host that scripts can call by name; arguments and results travel as JSON. */
 export type ScriptFunctions = Record<string, (...args: unknown[]) => unknown>;
@@ -106,67 +95,15 @@ const codePrelude = (functions: string[]) => `
       async arrayBuffer() { return bytes.buffer; },
     };
   };
-
-  // The VM is warm for the chat, but each call is isolated. Lock the global
-  // object and the built-in prototypes so a script cannot leave state behind
-  // for the next one; use input or files to pass data between calls.
-  const freeze = (value) => {
-    try { Object.freeze(value); } catch {}
-  };
-  freeze(g.console);
-  freeze(g.zlib);
-  for (const name of [
-    "Object", "Array", "Function", "String", "Number", "Boolean", "RegExp",
-    "Date", "Promise", "Error", "TypeError", "RangeError", "SyntaxError",
-    "ReferenceError", "EvalError", "URIError", "Map", "Set", "WeakMap",
-    "WeakSet", "ArrayBuffer", "DataView", "Uint8Array", "Uint8ClampedArray",
-    "Int8Array", "Uint16Array", "Int16Array", "Uint32Array", "Int32Array",
-    "Float32Array", "Float64Array", "BigInt64Array", "BigUint64Array",
-    "Symbol", "JSON", "Math", "Reflect",
-  ]) {
-    const value = g[name];
-    if (!value || (typeof value !== "object" && typeof value !== "function")) continue;
-    if (typeof value === "function" && value.prototype) freeze(value.prototype);
-    freeze(value);
-  }
-  freeze(g);
 })();
-`;
-
-const DISPATCHER = String.raw`
-while (true) {
-  const task = await __hostCall("__codeTask");
-  if (!task) break;
-  let outcome;
-  try {
-    const fn = new Function("input", '"use strict"; return (async () => {\n' + task.code + '\n})()');
-    outcome = { ok: true, value: await fn(task.input) };
-  } catch (error) {
-    outcome = { ok: false, error: (error + "\n" + ((error && error.stack) || "")).trimEnd() };
-  }
-  await __hostCall("__codeResult", outcome);
-}
-return { stopped: true };
 `;
 
 const MAX_COLLECTED_LOG_CHARS = 100_000;
 const MAX_RESULT_CHARS = 4_000;
 const MAX_MODEL_LOG_CHARS = 4_000;
 const EVAL_TIMEOUT_MS = 60_000;
-const IDLE_TIMEOUT_MS = 30 * 60 * 1000;
 
 type CodeResult = { logs: string[]; result: unknown; hint?: string };
-
-type PendingEval = {
-  logs: string[];
-  logChars: number;
-  logsTruncated: boolean;
-  timer?: ReturnType<typeof setTimeout>;
-  signal?: AbortSignal;
-  onAbort?: () => void;
-  resolve: (value: CodeResult) => void;
-  reject: (error: Error) => void;
-};
 
 function decodeBytes(value: unknown): unknown {
   if (
@@ -223,33 +160,41 @@ function summarizeResult(value: unknown): unknown {
   return summary;
 }
 
+class ScriptLogs {
+  readonly lines: string[] = [];
+  #chars = 0;
+
+  add(line: string): void {
+    if (this.#chars > MAX_COLLECTED_LOG_CHARS) return;
+    this.#chars += line.length;
+    this.lines.push(
+      this.#chars > MAX_COLLECTED_LOG_CHARS ? "(log output truncated)" : line,
+    );
+  }
+}
+
 export class JavascriptRunner {
   readonly #bash: Bash;
   readonly #fetch: AgentFetch;
-  readonly #loadVm: () => Promise<ScriptVm>;
-  readonly #functions: string[];
-  readonly #capabilities: ScriptFunctions;
-
-  #native: ScriptVm | null = null;
-  #vmId: number | null = null;
-  #generation = 0;
-  #taskCallId: string | null = null;
-  #queuedTask: { code: string; input: unknown } | null = null;
-  #pending: PendingEval | null = null;
+  readonly #disposed = new AbortController();
+  readonly #run: RunScript;
+  readonly #functions: ScriptFunctions;
 
   constructor(options: {
     bash: Bash;
     fetch: AgentFetch;
-    vm: () => Promise<ScriptVm>;
+    run: RunScript;
     functions: ScriptFunctions;
   }) {
     this.#bash = options.bash;
     this.#fetch = options.fetch;
-    this.#loadVm = options.vm;
-    this.#functions = Object.keys(options.functions);
+    this.#run = options.run;
+    this.#functions = options.functions;
+  }
 
-    this.#capabilities = {
-      ...options.functions,
+  #capabilities(signal: AbortSignal): ScriptFunctions {
+    return {
+      ...this.#functions,
 
       readFile: async (path: unknown) =>
         await this.#bash.fs.readFile(this.#resolvePath(path), "utf8"),
@@ -331,7 +276,7 @@ export class JavascriptRunner {
           headers: init.headers,
           body: (decodeBytes(init.body) ?? undefined) as BodyInit | undefined,
           redirect: init.redirect ?? "follow",
-          signal: this.#pending?.signal,
+          signal,
         });
         return {
           status: response.status,
@@ -347,75 +292,49 @@ export class JavascriptRunner {
     };
   }
 
-  async eval(code: string, data?: unknown, signal?: AbortSignal): Promise<CodeResult> {
+  async eval(code: string, input?: unknown, signal?: AbortSignal): Promise<CodeResult> {
     if (typeof code !== "string" || !code.trim()) {
       throw new Error('javascript requires a non-empty "code".');
     }
-    if (this.#pending) {
-      throw new Error("A javascript call is already running in this chat.");
-    }
-
-    if (!this.#native) {
-      this.#native = await this.#loadVm();
-    }
-    const native = this.#native;
-    if (this.#vmId === null) {
-      const generation = ++this.#generation;
-      this.#vmId = native.vmCreate(
-        codePrelude(this.#functions),
-        DISPATCHER,
-        {},
-        { timeoutMs: IDLE_TIMEOUT_MS },
-        (event) => {
-          if (generation !== this.#generation) return;
-          try {
-            this.#onEvent(event);
-          } catch (error) {
-            this.#fail(error instanceof Error ? error : new Error(String(error)));
-          }
+    const ended = AbortSignal.any([
+      this.#disposed.signal,
+      AbortSignal.timeout(EVAL_TIMEOUT_MS),
+      ...(signal ? [signal] : []),
+    ]);
+    const capabilities = this.#capabilities(ended);
+    const logs = new ScriptLogs();
+    try {
+      const result = await this.#run(
+        { prelude: codePrelude(Object.keys(this.#functions)), code, input: input ?? {} },
+        {
+          async call(name, args) {
+            if (!Object.hasOwn(capabilities, name)) {
+              throw new Error(`"${name}" is not available in this script`);
+            }
+            return await capabilities[name](...args);
+          },
+          log: (line) => logs.add(line),
         },
+        ended,
       );
-    }
-
-    return await new Promise((resolve, reject) => {
-      const pending: PendingEval = {
-        logs: [],
-        logChars: 0,
-        logsTruncated: false,
-        signal,
-        resolve,
-        reject,
+      const summary = summarizeResult(result);
+      return {
+        logs: formatLogs(logs.lines),
+        result: summary,
+        ...(summary !== result
+          ? {
+              hint: "The full result was left out of the context. Write it to a file and read it in parts if you need all of it.",
+            }
+          : {}),
       };
-      pending.timer = setTimeout(() => {
-        this.#fail(new Error(`javascript timed out after ${EVAL_TIMEOUT_MS}ms`));
-      }, EVAL_TIMEOUT_MS);
-      this.#pending = pending;
-
-      if (signal) {
-        if (signal.aborted) {
-          this.#fail(new Error("cancelled"));
-          return;
-        }
-        pending.onAbort = () => this.#fail(new Error("cancelled"));
-        signal.addEventListener("abort", pending.onAbort, { once: true });
-      }
-
-      try {
-        this.#dispatch({ code, input: data ?? {} });
-      } catch (error) {
-        this.#fail(error instanceof Error ? error : new Error(String(error)));
-      }
-    });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      throw new Error(withLogs(message, logs.lines), { cause: error });
+    }
   }
 
   dispose(): void {
-    const pending = this.#pending;
-    this.#pending = null;
-    if (pending) {
-      this.#clearPending(pending);
-      pending.reject(new Error("javascript session closed"));
-    }
-    this.#destroyVm();
+    this.#disposed.abort(new Error("javascript session closed"));
   }
 
   #resolvePath(path: unknown): string {
@@ -437,159 +356,5 @@ export class JavascriptRunner {
       typeof content === "string" ? "utf8" : undefined,
     );
     return null;
-  }
-
-  #dispatch(task: { code: string; input: unknown }): void {
-    if (!this.#native || this.#vmId === null) {
-      throw new Error("javascript VM is not running");
-    }
-    if (this.#taskCallId !== null) {
-      const callId = this.#taskCallId;
-      this.#taskCallId = null;
-      this.#native.vmResolve(this.#vmId, callId, task);
-      return;
-    }
-    this.#queuedTask = task;
-  }
-
-  #onEvent(event: ScriptVmEvent): void {
-    switch (event.type) {
-      case "log":
-        this.#appendLog(event.message ?? "");
-        return;
-      case "call":
-        this.#handleCall(event);
-        return;
-      case "done":
-        this.#fail(new Error("javascript VM ended unexpectedly"));
-        return;
-      case "error":
-        this.#fail(new Error(event.message ?? "javascript failed"));
-        return;
-    }
-  }
-
-  #handleCall(event: ScriptVmEvent): void {
-    const { callId, name } = event;
-    if (!callId || !name || !this.#native || this.#vmId === null) return;
-
-    if (name === "__codeTask") {
-      const task = this.#queuedTask;
-      this.#queuedTask = null;
-      if (task) {
-        this.#native.vmResolve(this.#vmId, callId, task);
-      } else {
-        this.#taskCallId = callId;
-      }
-      return;
-    }
-    if (name === "__codeResult") {
-      this.#native.vmResolve(this.#vmId, callId, null);
-      this.#finish(event.args?.[0]);
-      return;
-    }
-
-    const capability = Object.hasOwn(this.#capabilities, name)
-      ? this.#capabilities[name]
-      : undefined;
-    if (!capability) {
-      this.#native.vmReject(this.#vmId, callId, `"${name}" is not available`);
-      return;
-    }
-
-    const vmId = this.#vmId;
-    const generation = this.#generation;
-    void (async () => {
-      try {
-        const args = [...(event.args ?? [])];
-        if (event.bytes) args.push(event.bytes);
-        const value = await capability(...args);
-        if (this.#native && this.#vmId === vmId && this.#generation === generation) {
-          if (value instanceof Uint8Array) {
-            this.#native.vmResolveBytes(
-              vmId,
-              callId,
-              Buffer.from(value.buffer, value.byteOffset, value.byteLength),
-            );
-          } else {
-            this.#native.vmResolve(vmId, callId, value ?? null);
-          }
-        }
-      } catch (error) {
-        if (this.#native && this.#vmId === vmId && this.#generation === generation) {
-          this.#native.vmReject(
-            vmId,
-            callId,
-            error instanceof Error ? error.message : String(error),
-          );
-        }
-      }
-    })();
-  }
-
-  #finish(raw: unknown): void {
-    const pending = this.#pending;
-    if (!pending) return;
-    this.#pending = null;
-    this.#clearPending(pending);
-
-    const outcome = raw as { ok?: boolean; value?: unknown; error?: string } | null;
-    if (outcome && outcome.ok === false) {
-      pending.reject(
-        new Error(withLogs(String(outcome.error ?? "javascript failed"), pending.logs)),
-      );
-      return;
-    }
-
-    const value = outcome?.value ?? null;
-    const result = summarizeResult(value);
-    pending.resolve({
-      logs: formatLogs(pending.logs),
-      result,
-      ...(result !== value
-        ? {
-            hint: "The full result was left out of the context. Write it to a file and read it in parts if you need all of it.",
-          }
-        : {}),
-    });
-  }
-
-  #fail(error: Error): void {
-    const pending = this.#pending;
-    this.#pending = null;
-    if (pending) {
-      this.#clearPending(pending);
-      pending.reject(new Error(withLogs(error.message, pending.logs)));
-    }
-    this.#destroyVm();
-  }
-
-  #clearPending(pending: PendingEval): void {
-    if (pending.timer !== undefined) clearTimeout(pending.timer);
-    if (pending.signal && pending.onAbort) {
-      pending.signal.removeEventListener("abort", pending.onAbort);
-    }
-  }
-
-  #appendLog(message: string): void {
-    const pending = this.#pending;
-    if (!pending || pending.logsTruncated) return;
-    if (pending.logChars + message.length > MAX_COLLECTED_LOG_CHARS) {
-      pending.logsTruncated = true;
-      pending.logs.push("(log output truncated)");
-      return;
-    }
-    pending.logChars += message.length;
-    pending.logs.push(message);
-  }
-
-  #destroyVm(): void {
-    const native = this.#native;
-    const vmId = this.#vmId;
-    this.#vmId = null;
-    this.#generation++;
-    this.#taskCallId = null;
-    this.#queuedTask = null;
-    if (native && vmId !== null) native.vmDestroy(vmId);
   }
 }

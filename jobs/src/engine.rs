@@ -5,13 +5,18 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use serde_json::{json, Map, Value};
-use tokio::sync::{mpsc, Notify, Semaphore};
+#[cfg(feature = "local")]
+use tokio::sync::mpsc;
+use tokio::sync::{Notify, Semaphore};
+#[cfg(feature = "local")]
 use tokio::task::JoinSet;
 use tokio_util::sync::CancellationToken;
 
 use crate::bytes::object;
 use crate::remote::{RemoteRuns, RemoteTask, Runner};
+#[cfg(feature = "local")]
 use crate::scratch::Scratch;
+#[cfg(feature = "local")]
 use crate::vm::{self, VmCommand, VmConfig, VmEventKind};
 use crate::workflow::Steps;
 use crate::{functions, prelude, Error, Host, Result};
@@ -36,6 +41,7 @@ impl Default for EngineOptions {
 #[derive(Clone)]
 pub enum Placement {
     /// In the sandbox of this process.
+    #[cfg(feature = "local")]
     Local,
     Remote { runner: Arc<dyn Runner>, callback_url: String },
 }
@@ -50,6 +56,7 @@ pub struct Job {
 }
 
 impl Job {
+    #[cfg(feature = "local")]
     pub fn new(script: impl Into<String>, inputs: Map<String, Value>, host: Arc<dyn Host>) -> Self {
         Self { script: script.into(), inputs, host, timeout: DEFAULT_TIMEOUT, placement: Placement::Local }
     }
@@ -165,15 +172,19 @@ impl Engine {
             return Err(Error::cancelled());
         }
         let Job { script, inputs, host, timeout, placement } = job;
-        let local = matches!(placement, Placement::Local);
         let guest = Arc::new(Guest {
             engine: self.clone(),
             host: host.clone(),
-            scratch: if local { Some(Scratch::new()?) } else { None },
+            #[cfg(feature = "local")]
+            scratch: match placement {
+                Placement::Local => Some(Scratch::new()?),
+                Placement::Remote { .. } => None,
+            },
             steps,
             declared: Mutex::new(None),
         });
         let returned = match placement {
+            #[cfg(feature = "local")]
             Placement::Local => {
                 self.run_in_sandbox(script, Value::Object(inputs), timeout, &guest, control).await?
             }
@@ -200,6 +211,7 @@ impl Engine {
         }
     }
 
+    #[cfg(feature = "local")]
     async fn run_in_sandbox(
         &self,
         script: String,
@@ -277,6 +289,7 @@ struct Guest {
     engine: Engine,
     host: Arc<dyn Host>,
     /// Missing for a run elsewhere, whose runner brings its own disk and network.
+    #[cfg(feature = "local")]
     scratch: Option<Scratch>,
     steps: Option<Arc<Steps>>,
     declared: Mutex<Option<Map<String, Value>>>,
@@ -297,16 +310,15 @@ impl Host for Guest {
         if let Some(answer) = functions::call(name, &args).await {
             return answer;
         }
-        match &self.scratch {
-            Some(scratch) => {
-                if let Some(answer) = scratch.call(&self.engine.0.options.tools, name, &args).await {
-                    return answer;
-                }
-            }
-            None if name == "exec" || name == "fetch" || name.starts_with("scratch") => {
-                return Err(Error::new(format!("\"{name}\" is not available in this job")));
-            }
-            None => {}
+        #[cfg(feature = "local")]
+        if let Some(scratch) = &self.scratch {
+            return match scratch.call(&self.engine.0.options.tools, name, &args).await {
+                Some(answer) => answer,
+                None => self.host.call(name, args).await,
+            };
+        }
+        if name == "exec" || name == "fetch" || name.starts_with("scratch") {
+            return Err(Error::new(format!("\"{name}\" is not available in this job")));
         }
         self.host.call(name, args).await
     }

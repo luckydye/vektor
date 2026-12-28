@@ -77,7 +77,7 @@ export const assertEgressAllowed: UrlValidator = async (rawUrl) => {
 };
 
 export function createCapabilities(
-  services: Pick<Services, "fetch" | "imageTransformer">,
+  services: Pick<Services, "fetch" | "fetchApi" | "imageTransformer">,
   context: CapabilityContext,
 ): CapabilityTable {
   const { spaceId, jobId, initiatedByUserId, attribution, onLog, signal } = context;
@@ -85,13 +85,14 @@ export function createCapabilities(
 
   const origin = getLocalOrigin();
   const token = createJobToken(spaceId, initiatedByUserId ?? null, attribution);
-  const spaceUrl = (path: string) => `${origin}/api/v1/spaces/${spaceId}${path}`;
+  const spaceUrl = (path: string) =>
+    new URL(`/api/v1/spaces/${spaceId}${path}`, origin);
 
   async function api(
     path: string,
     init: RequestInit & { headers?: Record<string, string> } = {},
   ): Promise<Response> {
-    const response = await fetch(spaceUrl(path), {
+    const response = await services.fetchApi(spaceUrl(path), {
       ...init,
       headers: { ...(init.headers ?? {}), "X-Job-Token": token },
       signal,
@@ -118,7 +119,8 @@ export function createCapabilities(
       const init = asRecord(rawInit);
       const method = String(init.method ?? "GET").toUpperCase();
 
-      const response = await fetch(`${origin}${path}`, {
+      const url = new URL(`${origin}${path}`);
+      const response = await services.fetchApi(url, {
         method,
         headers: {
           ...Object.fromEntries(
@@ -138,7 +140,7 @@ export function createCapabilities(
         signal,
       });
 
-      return await describeResponse(response, `${origin}${path}`);
+      return await describeResponse(response, url.href);
     }) as never,
 
     agentPrompt: ((text: unknown, options: unknown) => {
@@ -147,6 +149,7 @@ export function createCapabilities(
         throw new Error("agentPrompt: options.sessionId must be a string");
       }
       return agentPrompt(String(text ?? ""), {
+        fetchApi: services.fetchApi,
         origin,
         spaceId,
         token,

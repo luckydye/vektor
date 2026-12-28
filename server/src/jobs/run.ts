@@ -18,7 +18,7 @@ export interface JobContext {
 
 /** A script with everything Vektor lets it do in a space. */
 export function vektorJob(
-  services: Pick<Services, "fetch" | "imageTransformer">,
+  services: Pick<Services, "fetch" | "fetchApi" | "imageTransformer">,
   source: { script: string; jobId: string; inputs: Record<string, unknown> },
   context: JobContext,
 ): EngineJob {
@@ -52,7 +52,7 @@ export interface ExtensionJob {
 }
 
 export function extensionJob(
-  services: Pick<Services, "fetch" | "imageTransformer">,
+  services: Pick<Services, "fetch" | "fetchApi" | "imageTransformer">,
   source: ExtensionJob,
   context: JobContext,
 ): EngineJob {
@@ -70,7 +70,7 @@ export function extensionJob(
 }
 
 export async function runJob(
-  services: Pick<Services, "fetch" | "imageTransformer" | "jobs">,
+  services: Pick<Services, "fetch" | "fetchApi" | "imageTransformer" | "jobs">,
   source: ExtensionJob,
   context: JobContext,
 ): Promise<Record<string, unknown>> {

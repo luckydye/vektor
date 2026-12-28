@@ -29,6 +29,6 @@ export type {
   InstanceAIProvider,
   IntegrationAIProvider,
 } from "./types.ts";
-export type { ScriptVm, ScriptVmEvent } from "./workspace/javascript.ts";
+export type { RunScript, ScriptHost } from "./workspace/javascript.ts";
 export { bashTool, javascriptTool } from "./workspace/tools.ts";
 export type { Workspace, WorkspaceOptions } from "./workspace/workspace.ts";

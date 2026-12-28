@@ -49,7 +49,7 @@ puts the host's own in front.
 - `fetch` and `workspace.fetch`: reach the provider and the web, so the host
   decides what is allowed.
 - `reserveTokens`: counts or refuses usage before each request.
-- `workspace.javascript.vm`: the engine for scripts. Vektor passes the one from
+- `workspace.javascript.run`: runs a script in a sandbox. Vektor's is the one from
   `jobs/`.
 - Storing messages and snapshots, and deciding who may talk to the agent. In
   Vektor the first is `core/`, the second the server.

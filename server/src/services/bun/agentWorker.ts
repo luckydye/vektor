@@ -6,8 +6,8 @@ import {
 } from "#agent/runtime.ts";
 import { fetchApiByUrl } from "#agent/toolkit/api.ts";
 import { createBunFetch } from "./fetch.ts";
-import { getNativeExec } from "./native.ts";
 import { nativePdfReader } from "./pdf.ts";
+import { runNativeScript } from "./scripts.ts";
 
 const ctx = self as unknown as {
   onmessage: ((event: MessageEvent<AgentWorkerRequest>) => void) | null;
@@ -18,7 +18,7 @@ const receive = createAgentRuntime({
   fetch: createBunFetch(),
   fetchApi: fetchApiByUrl,
   pdf: nativePdfReader,
-  vm: getNativeExec,
+  runScript: runNativeScript,
   post: (message) => ctx.postMessage(message),
 });
 

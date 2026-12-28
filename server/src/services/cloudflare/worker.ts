@@ -2,6 +2,7 @@ import { purgeExpiredSpaces } from "#spaces/spaces.ts";
 import { fetchFromSpace, services } from "./app.ts";
 import { openCore, type RunningCore, withCore } from "./core.ts";
 
+export { JobObject } from "./jobObject.ts";
 export { SpaceObject } from "./spaceObject.ts";
 
 const core: RunningCore = {

@@ -35,7 +35,7 @@ async function runScheduledWorkflow(
 
   try {
     if (schedule.prompt !== null) {
-      await runAgentSchedule(spaceId, { ...schedule, prompt: schedule.prompt });
+      await runAgentSchedule(services, spaceId, { ...schedule, prompt: schedule.prompt });
       return;
     }
     const { documentId } = schedule;
@@ -93,10 +93,12 @@ async function runScheduledWorkflow(
 }
 
 async function runAgentSchedule(
+  services: Pick<Services, "fetchApi">,
   spaceId: string,
   schedule: WorkflowSchedule & { prompt: string },
 ): Promise<void> {
   await agentPrompt(schedule.prompt, {
+    fetchApi: services.fetchApi,
     origin: getLocalOrigin(),
     spaceId,
     token: createJobToken(spaceId, schedule.createdBy, {

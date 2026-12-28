@@ -1,0 +1,7 @@
+# An isolate has 128 MB, so a script has to run out of memory before it takes the isolate with it.
+[target.wasm32-unknown-unknown]
+rustflags = [
+  "--cfg", 'getrandom_backend="custom"',
+  "-Clink-arg=-zstack-size=4194304",
+  "-Clink-arg=--max-memory=100663296",
+]

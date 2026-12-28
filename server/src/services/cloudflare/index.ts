@@ -11,19 +11,16 @@ import { deliverChanges } from "#services/coreChanges.ts";
 import { identityProvider } from "#services/identityProvider.ts";
 import type { Services } from "#services/services.ts";
 import { TranscriberUnavailableError } from "#transcribe/types.ts";
-import { parsePublicUrl, safeFetch } from "#utils/ssrf.ts";
 import { assertOutsideTransaction } from "#utils/transactionScope.ts";
 import { startObjectAgent } from "./agent.ts";
 import { currentCore } from "./core.ts";
+import { workerFetch } from "./fetch.ts";
 import { objectImageTransformer } from "./images.ts";
+import { objectJobs } from "./jobs.ts";
 import { wasmModuleParser } from "./moduleParser.ts";
 import { wasmPdfReader } from "./pdf.ts";
 import { QueryCache } from "./queryCache.ts";
 import { createObjectSpaceDatabase } from "./spaceDatabase.ts";
-
-function unavailable(what: string): never {
-  throw new Error(`${what} is not available on Cloudflare yet`);
-}
 
 export function createCloudflareServices(fetchApi: FetchApi): Services {
   const authDb = drizzle(env.DB, { cache: new QueryCache() });
@@ -46,24 +43,14 @@ export function createCloudflareServices(fetchApi: FetchApi): Services {
         throw new TranscriberUnavailableError();
       },
     },
-    jobs: {
-      run: async () => unavailable("Running jobs"),
-      runWorkflow: () => unavailable("Running workflows"),
-      runRemote: async () => unavailable("Running on a runner"),
-      answer: async () => null,
-      stats: async () => ({
-        active: 0,
-        waiting: 0,
-        queuedTotal: 0,
-        succeededTotal: 0,
-        failedTotal: 0,
-      }),
-    },
+    jobs: objectJobs,
     docSerializer: poolDocSerializer,
     moduleParser: wasmModuleParser,
     mailer: {
       available: () => false,
-      send: async () => unavailable("Sending email"),
+      async send() {
+        throw new Error("Sending email is not available on Cloudflare yet");
+      },
     },
     spaceHost: {
       at(spaceId, time) {
@@ -76,19 +63,9 @@ export function createCloudflareServices(fetchApi: FetchApi): Services {
     },
     startAgent: (events) => startObjectAgent(services, events),
     fetchApi,
-    // Workers cannot reach private networks, so a host needs no lookup before it is called.
-    fetch: (
-      url,
-      init,
-      validate = async (raw) => ({ url: parsePublicUrl(raw), addresses: [] }),
-    ) => {
+    fetch: (...request) => {
       assertOutsideTransaction("services.fetch");
-      return safeFetch(
-        (target, request) => fetch(target.url, request),
-        url,
-        init,
-        validate,
-      );
+      return workerFetch(...request);
     },
     git: null,
   };

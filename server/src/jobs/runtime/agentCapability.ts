@@ -1,9 +1,11 @@
 import { acpHttpClient, acpUpdateReader } from "@vektorapp/agent/acp";
+import type { FetchApi } from "#agent/toolkit/config.ts";
 
 /** Has the agent answer `text`. The result is what it says after its last tool call. */
 export async function agentPrompt(
   text: string,
   options: {
+    fetchApi: FetchApi;
     origin: string;
     spaceId: string;
     token: string;
@@ -14,10 +16,11 @@ export async function agentPrompt(
 ): Promise<{ sessionId: string; text: string }> {
   if (!text.trim()) throw new Error("agentPrompt: text is required");
   const { spaceId, onLog, signal } = options;
-  const client = acpHttpClient(`${options.origin}/api/v1/chat/acp`, {
-    "X-Job-Token": options.token,
-    "X-Space-Id": spaceId,
-  });
+  const client = acpHttpClient(
+    `${options.origin}/api/v1/chat/acp`,
+    { "X-Job-Token": options.token, "X-Space-Id": spaceId },
+    (url, init) => options.fetchApi(new URL(url), init),
+  );
   const sessionId =
     options.sessionId ??
     (

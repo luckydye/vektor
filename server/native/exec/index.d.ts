@@ -66,7 +66,7 @@ export interface VmEvent {
 export function vmCreate(
   prelude: string,
   code: string,
-  inputs: Record<string, unknown>,
+  inputs: unknown,
   options: VmOptions | undefined | null,
   onEvent: (event: VmEvent) => void,
 ): number;

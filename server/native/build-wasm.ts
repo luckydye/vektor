@@ -3,6 +3,16 @@ import { $ } from "bun";
 
 const target = "wasm32-unknown-unknown";
 
+/** Compiles a crate to WebAssembly and returns where the module is. */
+export async function compileWasm(crate: string): Promise<string> {
+  const manifest = Bun.TOML.parse(await Bun.file(join(crate, "Cargo.toml")).text()) as {
+    package: { name: string };
+  };
+  await $`cargo build --release --locked --target ${target}`.cwd(crate);
+  const built = `${manifest.package.name.replaceAll("-", "_")}.wasm`;
+  return join(crate, "target", target, "release", built);
+}
+
 /** Compiles a crate to WebAssembly and generates the JavaScript that calls it. */
 export async function buildWasm(options: {
   crate: string;
@@ -22,10 +32,5 @@ export async function buildWasm(options: {
     );
   }
 
-  const manifest = Bun.TOML.parse(await Bun.file(join(crate, "Cargo.toml")).text()) as {
-    package: { name: string };
-  };
-  const built = `${manifest.package.name.replaceAll("-", "_")}.wasm`;
-  await $`cargo build --release --locked --target ${target}`.cwd(crate);
-  await $`wasm-bindgen --target web ${flags} --out-dir ${outDir} --out-name ${outName} ${join(crate, "target", target, "release", built)}`;
+  await $`wasm-bindgen --target web ${flags} --out-dir ${outDir} --out-name ${outName} ${await compileWasm(crate)}`;
 }

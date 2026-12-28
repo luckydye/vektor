@@ -2,6 +2,7 @@
 
 mod engine;
 mod module;
+mod run;
 
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU32, Ordering};

@@ -1,7 +1,7 @@
 import type {
   AgentTool,
   ChatMessage,
-  ScriptVm,
+  RunScript,
   WorkspaceOptions,
 } from "@vektorapp/agent";
 import type { AgentHost, IntegrationAgentCommand } from "#agent/agent.ts";
@@ -30,7 +30,6 @@ import systemPromptRaw from "./system-prompt.txt" with { type: "text" };
 export async function prepareVektorTurn(options: {
   config: ToolConfig;
   messages: ChatMessage[];
-  canRunScripts: boolean;
   imageProvider: ImageProvider | null;
   skipDocumentContext?: boolean;
   userProfile?: string;
@@ -57,13 +56,9 @@ export async function prepareVektorTurn(options: {
     fetchSpaceDatabases(config),
   ]);
   const tools: AgentTool[] = [
-    ...[
-      ...(options.canRunScripts ? [javascript] : []),
-      bash,
-      recipes,
-      webSearch,
-      ...mcpTools,
-    ].filter((tool) => !allowedTools || allowedTools.includes(tool.name)),
+    ...[javascript, bash, recipes, webSearch, ...mcpTools].filter(
+      (tool) => !allowedTools || allowedTools.includes(tool.name),
+    ),
     ...(askApproval && !allowedTools ? [requestApproval(askApproval)] : []),
     ...(connectOffers.length && !allowedTools ? [connectIntegration(connectOffers)] : []),
     ...(runnerAgent ? [runRunnerAgent(runnerAgent)] : []),
@@ -112,7 +107,7 @@ export function vektorWorkspace(
   options: {
     fetch: SafeFetch;
     /** Runs the scripts agents write. */
-    vm: (() => Promise<ScriptVm>) | null;
+    runScript: RunScript;
     host: Pick<AgentHost, "runIntegrationCommand">;
     userId: string | null;
     integrationCommands: IntegrationAgentCommand[];
@@ -121,9 +116,7 @@ export function vektorWorkspace(
   return {
     fetch: options.fetch,
     commands: bashCommands(configRef, options),
-    ...(options.vm
-      ? { javascript: { vm: options.vm, functions: javascriptFunctions(configRef) } }
-      : {}),
+    javascript: { run: options.runScript, functions: javascriptFunctions(configRef) },
   };
 }
 

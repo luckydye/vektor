@@ -9,10 +9,10 @@ use async_trait::async_trait;
 use serde_json::{json, Map, Value};
 use subtle::ConstantTimeEq;
 use tokio::sync::oneshot;
-use tokio::time::Instant;
 
 use crate::engine::Control;
 use crate::functions::hex;
+use crate::runtime::sleep;
 use crate::{bytes, Error, Host, Result};
 
 /// The way to a runner.
@@ -83,7 +83,7 @@ impl RemoteRuns {
 
         let mut sending = runner.send(Value::Object(request));
         let mut sent = false;
-        let deadline = tokio::time::sleep(timeout);
+        let deadline = sleep(timeout);
         tokio::pin!(deadline);
         loop {
             tokio::select! {
@@ -93,7 +93,7 @@ impl RemoteRuns {
                     lease.with_result = true;
                     return result.map_err(|_| Error::new("the run ended without a result"));
                 }
-                _ = control.touched.notified() => deadline.as_mut().reset(Instant::now() + timeout),
+                _ = control.touched.notified() => deadline.set(sleep(timeout)),
                 _ = &mut deadline => {
                     return Err(Error::new(format!("timed out after {}ms", timeout.as_millis())));
                 }

@@ -52,6 +52,10 @@
       {
         "name": "SPACES",
         "class_name": "SpaceObject"
+      },
+      {
+        "name": "JOBS",
+        "class_name": "JobObject"
       }
     ]
   },
@@ -59,7 +63,8 @@
     {
       "tag": "v1",
       "new_sqlite_classes": [
-        "SpaceObject"
+        "SpaceObject",
+        "JobObject"
       ]
     }
   ]

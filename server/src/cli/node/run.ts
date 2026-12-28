@@ -18,7 +18,7 @@ import {
   parseFrame,
   type ServerToNodeFrame,
 } from "#runners/nodes/protocol.ts";
-import { createJobEngine } from "#services/bun/jobEngine.ts";
+import { createNativeJobEngine } from "#services/bun/jobEngine.ts";
 import { commandAdapter } from "./adapters.ts";
 import { terminalConfirm } from "./confirm.ts";
 import { environments, forgetEnvironment } from "./environments.ts";
@@ -176,7 +176,7 @@ export async function commandNode(options: NodeOptions): Promise<void> {
   const runs = new Map<string, () => void>();
   const screens = new Map<string, ScreenSession>();
   // The server limits jobs; a limit here could have workflows hold every slot their own jobs need.
-  const jobs = createJobEngine({ maxConcurrentJobs: 1_000_000 });
+  const jobs = createNativeJobEngine(1_000_000);
   let socket: WebSocket | null = null;
 
   if (options.environmentTtlMs > 0 && Object.keys(options.managers).length > 0) {

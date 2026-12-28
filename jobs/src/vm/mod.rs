@@ -19,7 +19,8 @@ use boa_engine::{
 use boa_gc::{Finalize, Gc, GcRefCell, Trace};
 use serde_json::Value as Json;
 
-use self::marshal::{base64_decode, base64_encode, js_to_json, json_to_js, read_bytes};
+use self::marshal::{js_to_json, json_to_js, read_bytes};
+use crate::bytes::{base64_decode, base64_encode};
 
 const TEXT_CODECS: &str = include_str!("text_codecs.js");
 
@@ -92,7 +93,7 @@ struct PendingCall {
 }
 
 
-struct Vm {
+pub struct Vm {
     context: Context,
     top_promise: Option<JsPromise>,
     logs: Gc<GcRefCell<VecDeque<String>>>,
@@ -100,14 +101,40 @@ struct Vm {
     in_flight: HashMap<String, ResolvingFunctions>,
 }
 
+#[cfg(not(target_family = "wasm"))]
+fn new_context() -> Result<Context, String> {
+    Ok(Context::default())
+}
+
+/// WebAssembly has no clock of its own, so the module's host provides one.
+#[cfg(target_family = "wasm")]
+fn new_context() -> Result<Context, String> {
+    #[link(wasm_import_module = "env")]
+    extern "C" {
+        fn now() -> f64;
+    }
+    struct HostClock;
+    impl boa_engine::context::time::Clock for HostClock {
+        fn now(&self) -> boa_engine::context::time::JsInstant {
+            let ms = self.system_time_millis() as u64;
+            boa_engine::context::time::JsInstant::new(ms / 1000, (ms % 1000) as u32 * 1_000_000)
+        }
+        fn system_time_millis(&self) -> i64 {
+            unsafe { now() as i64 }
+        }
+    }
+    let builder = Context::builder().clock(std::rc::Rc::new(HostClock));
+    builder.build().map_err(|error| error.to_string())
+}
+
 impl Vm {
-    fn new(prelude: &str, code: &str, inputs: &Json, config: &VmConfig) -> Result<Self, String> {
+    pub fn new(prelude: &str, code: &str, inputs: &Json, config: &VmConfig) -> Result<Self, String> {
         let logs: Gc<GcRefCell<VecDeque<String>>> = Gc::new(GcRefCell::new(VecDeque::new()));
         let pending: Gc<GcRefCell<VecDeque<PendingCall>>> =
             Gc::new(GcRefCell::new(VecDeque::new()));
         let counter: Gc<GcRefCell<u64>> = Gc::new(GcRefCell::new(0));
 
-        let mut context = Context::default();
+        let mut context = new_context()?;
 
         web::register(&mut context)?;
 
@@ -344,21 +371,68 @@ impl Vm {
         })
     }
 
-    fn take_log(&mut self) -> Option<String> {
-        self.logs.borrow_mut().pop_front()
+    /// Runs the script until it waits for the host or ends, which the last event then says.
+    pub fn advance(&mut self) -> Vec<VmEventKind> {
+        let _ = self.context.run_jobs();
+        let mut events = self.take_logs();
+        while let Some(call) = self.take_call() {
+            events.push(call);
+        }
+        events.extend(self.outcome());
+        events
     }
 
-    fn take_call(&mut self) -> Option<(String, String, Json, Option<Vec<u8>>)> {
+    /// Lets the script clean up, and ends it with `message`.
+    pub fn abort(&mut self, message: String) -> Vec<VmEventKind> {
+        self.reject_all(&message);
+        let _ = self.context.run_jobs();
+        let mut events = self.take_logs();
+        events.push(VmEventKind::Error { message });
+        events
+    }
+
+    fn outcome(&mut self) -> Option<VmEventKind> {
+        let Some(promise) = self.top_promise.clone() else {
+            return Some(VmEventKind::Done { output: Json::Null });
+        };
+        match promise.state() {
+            PromiseState::Fulfilled(value) => Some(match js_to_json(&value, &mut self.context) {
+                Ok(output) => VmEventKind::Done { output },
+                Err(error) => VmEventKind::Error {
+                    message: format!("could not read script result: {error}"),
+                },
+            }),
+            PromiseState::Rejected(reason) => {
+                let message = describe_rejection(&reason, &mut self.context);
+                Some(VmEventKind::Error { message })
+            }
+            PromiseState::Pending if self.in_flight.is_empty() => Some(VmEventKind::Error {
+                message: "script awaited a value that never resolves".to_string(),
+            }),
+            PromiseState::Pending => None,
+        }
+    }
+
+    fn take_logs(&mut self) -> Vec<VmEventKind> {
+        self.logs.borrow_mut().drain(..).map(|message| VmEventKind::Log { message }).collect()
+    }
+
+    fn take_call(&mut self) -> Option<VmEventKind> {
         let mut call = self.pending.borrow_mut().pop_front()?;
         let args = serde_json::from_str(&call.args_json).unwrap_or(Json::Array(Vec::new()));
         let bytes = call.bytes.take();
         if let Some(resolvers) = call.resolvers.take() {
             self.in_flight.insert(call.call_id.clone(), resolvers);
         }
-        Some((call.call_id.clone(), call.name.clone(), args, bytes))
+        Some(VmEventKind::Call {
+            call_id: call.call_id.clone(),
+            name: call.name.clone(),
+            args,
+            bytes,
+        })
     }
 
-    fn resolve(&mut self, call_id: &str, value: Json) {
+    pub fn resolve(&mut self, call_id: &str, value: Json) {
         let Some(resolvers) = self.in_flight.remove(call_id) else {
             return;
         };
@@ -386,7 +460,7 @@ impl Vm {
         }
     }
 
-    fn reject(&mut self, call_id: &str, message: &str) {
+    pub fn reject(&mut self, call_id: &str, message: &str) {
         let resolvers = match self.in_flight.remove(call_id) {
             Some(resolvers) => resolvers,
             None => return,
@@ -439,67 +513,20 @@ fn run_vm(
             Drain::HostGone => return,
         }
 
-        let _ = vm.context.run_jobs();
-
-        let mut progressed = false;
-        while let Some(message) = vm.take_log() {
-            if !emit(VmEventKind::Log { message }) {
+        for event in vm.advance() {
+            let ended = matches!(event, VmEventKind::Done { .. } | VmEventKind::Error { .. });
+            if !emit(event) || ended {
                 return;
             }
-            progressed = true;
-        }
-
-        while let Some((call_id, name, args, bytes)) = vm.take_call() {
-            if !emit(VmEventKind::Call {
-                call_id,
-                name,
-                args,
-                bytes,
-            }) {
-                return;
-            }
-            progressed = true;
-        }
-
-        let Some(promise) = vm.top_promise.clone() else {
-            emit(VmEventKind::Done { output: Json::Null });
-            return;
-        };
-
-        match promise.state() {
-            PromiseState::Fulfilled(value) => {
-                let event = match js_to_json(&value, &mut vm.context) {
-                    Ok(output) => VmEventKind::Done { output },
-                    Err(error) => VmEventKind::Error {
-                        message: format!("could not read script result: {error}"),
-                    },
-                };
-                emit(event);
-                return;
-            }
-            PromiseState::Rejected(reason) => {
-                let message = describe_rejection(&reason, &mut vm.context);
-                emit(VmEventKind::Error { message });
-                return;
-            }
-            PromiseState::Pending => {}
-        }
-
-        if Instant::now() >= deadline {
-            let message = format!("timed out after {}ms", config.timeout_ms);
-            unwind_and_fail(&mut vm, &emit, message);
-            return;
-        }
-
-        if vm.in_flight.is_empty() && !progressed {
-            emit(VmEventKind::Error {
-                message: "script awaited a value that never resolves".to_string(),
-            });
-            return;
         }
 
         let remaining = deadline.saturating_duration_since(Instant::now());
-        match cmd_rx.recv_timeout(remaining) {
+        // A command that is already there would hide that the time is up.
+        let received = match remaining.is_zero() {
+            true => Err(RecvTimeoutError::Timeout),
+            false => cmd_rx.recv_timeout(remaining),
+        };
+        match received {
             Ok(command) => match apply(&mut vm, command) {
                 CommandEffect::Continue => {}
                 CommandEffect::Touched => {
@@ -521,14 +548,11 @@ fn run_vm(
 }
 
 fn unwind_and_fail(vm: &mut Vm, emit: &impl Fn(VmEventKind) -> bool, message: String) {
-    vm.reject_all(&message);
-    let _ = vm.context.run_jobs();
-    while let Some(message) = vm.take_log() {
-        if !emit(VmEventKind::Log { message }) {
+    for event in vm.abort(message) {
+        if !emit(event) {
             return;
         }
     }
-    emit(VmEventKind::Error { message });
 }
 
 enum Drain {

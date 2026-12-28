@@ -60,15 +60,19 @@ $(CORE_ADDON): $(call native_sources,core) core/Cargo.toml core/scripts/fetch-mo
 
 CORE_WASM := server/src/core/wasm/core_bg.wasm
 PDF_WASM := server/src/services/cloudflare/wasm/pdf_bg.wasm
-EXEC_WASM := server/src/services/cloudflare/wasm/exec_bg.wasm
+EXEC_WASM := server/src/services/cloudflare/wasm/exec.wasm
+JOBS_WASM := server/src/services/cloudflare/wasm/jobs_bg.wasm
 
 wasm_sources = $(addprefix server/native/$(1)/,Cargo.toml Cargo.lock build.ts) \
 	server/native/build-wasm.ts $(shell find server/native/$(1)/src -name '*.rs')
 
-.PHONY: native-core-wasm native-pdf-wasm native-exec-wasm
+jobs_sources = jobs/Cargo.toml $(shell find jobs/src -type f)
+
+.PHONY: native-core-wasm native-pdf-wasm native-exec-wasm native-jobs-wasm
 native-core-wasm: $(CORE_WASM) ## Build the vektor-core data layer for Cloudflare Workers.
 native-pdf-wasm: $(PDF_WASM) ## Build the PDF reader for Cloudflare Workers.
-native-exec-wasm: $(EXEC_WASM) ## Build the JavaScript parser for Cloudflare Workers.
+native-exec-wasm: $(EXEC_WASM) ## Build the sandbox for scripts for Cloudflare Workers.
+native-jobs-wasm: $(JOBS_WASM) ## Build the job engine for Cloudflare Workers.
 
 $(CORE_WASM): $(call wasm_sources,core-wasm) \
 		$(addprefix server/native/core/src/,calls.rs reservations.rs) \
@@ -79,18 +83,23 @@ $(CORE_WASM): $(call wasm_sources,core-wasm) \
 $(PDF_WASM): $(call wasm_sources,pdf-wasm) server/native/pdf/src/reader.rs
 	cd server/native/pdf-wasm && bun build.ts
 
-$(EXEC_WASM): $(call wasm_sources,exec-wasm) server/native/exec/src/module.rs
+$(EXEC_WASM): $(call wasm_sources,exec-wasm) server/native/exec/src/module.rs $(jobs_sources) \
+		server/native/exec-wasm/.cargo/config.toml
 	cd server/native/exec-wasm && bun build.ts
 
+$(JOBS_WASM): $(call wasm_sources,jobs-wasm) server/native/exec/src/run.rs $(jobs_sources)
+	cd server/native/jobs-wasm && bun build.ts
+
 .PHONY: build-worker
-build-worker: native-core-wasm native-pdf-wasm native-exec-wasm ## Build the web client and the WebAssembly modules for Cloudflare Workers.
+build-worker: native-core-wasm native-pdf-wasm native-exec-wasm native-jobs-wasm ## Build the web client and the WebAssembly modules for Cloudflare Workers.
 	cd server && bun ./scripts/build-web.ts
 	cd server && bun ./scripts/client-manifest.ts
 	cd server && cp src/services/cloudflare/assets/_headers src/services/cloudflare/assets/.assetsignore dist/client/
 
-.PHONY: r2-expire-transforms
-r2-expire-transforms: ## Let the R2 bucket delete resized images after 90 days. Run once per bucket.
+.PHONY: r2-expire
+r2-expire: ## Let the R2 bucket delete resized images and what jobs cached after a while. Run once per bucket.
 	cd server && bunx wrangler r2 bucket lifecycle add vektor expire-transforms transforms/ --expire-days 90
+	cd server && bunx wrangler r2 bucket lifecycle add vektor expire-job-cache job-cache/ --expire-days 30
 
 .PHONY: deploy-worker
 deploy-worker: build-worker ## Deploy the server to Cloudflare, after bringing the tables in D1 up to date.

@@ -11,7 +11,7 @@ import { createAgentHost } from "#agent/agent.ts";
 import { prepareVektorTurn, vektorWorkspace } from "#agent/setup.ts";
 import { fetchApiByUrl } from "#agent/toolkit/api.ts";
 import { callTool } from "#agent/tools/index.ts";
-import { getNativeExec } from "#services/bun/native.ts";
+import { runNativeScript } from "#services/bun/scripts.ts";
 import { minimalPdf } from "./helpers/pdf.ts";
 import { services } from "./helpers/services.ts";
 
@@ -47,7 +47,7 @@ function openSession(): Promise<AgentSession> {
     { current: config },
     {
       fetch: services.fetch,
-      vm: getNativeExec,
+      runScript: runNativeScript,
       host: createAgentHost(services),
       userId: null,
       integrationCommands: [],
@@ -87,7 +87,6 @@ async function runTurn(options: {
   const messages: ChatMessage[] = [{ role: "user", content: options.prompt }];
   const turn = await prepareVektorTurn({
     config: { ...config, documentId: options.documentId },
-    canRunScripts: true,
     imageProvider: null,
     mcpTools: [],
     connectOffers: [],

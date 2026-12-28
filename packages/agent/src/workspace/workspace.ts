@@ -1,7 +1,7 @@
 import { Bash, type CustomCommand } from "just-bash";
 import type { AgentFetch } from "#agent-lib/types.ts";
 import { shellFetch } from "./fetch.ts";
-import { JavascriptRunner, type ScriptFunctions, type ScriptVm } from "./javascript.ts";
+import { JavascriptRunner, type RunScript, type ScriptFunctions } from "./javascript.ts";
 import { captureSnapshot, fingerprint, parseSnapshot, restoreFiles } from "./snapshot.ts";
 import { unzipCommand, zipCommand, zipinfoCommand } from "./zip.ts";
 
@@ -12,7 +12,7 @@ export type WorkspaceOptions = {
   commands?: CustomCommand[];
   /** Where `javascriptTool` runs its scripts, and what they can call. */
   javascript?: {
-    vm: () => Promise<ScriptVm>;
+    run: RunScript;
     functions?: (bash: Bash) => ScriptFunctions;
   };
 };
@@ -46,7 +46,7 @@ export class Workspace {
       ? new JavascriptRunner({
           bash,
           fetch: options.fetch,
-          vm: options.javascript.vm,
+          run: options.javascript.run,
           functions: options.javascript.functions?.(bash) ?? {},
         })
       : null;

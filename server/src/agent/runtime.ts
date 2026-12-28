@@ -6,7 +6,7 @@ import {
   createAgent,
   type InstanceAIProvider,
   type IntegrationAIProvider,
-  type ScriptVm,
+  type RunScript,
 } from "@vektorapp/agent";
 import type { AgentEvent } from "#agent/agent.ts";
 import { prepareVektorTurn, vektorWorkspace } from "#agent/setup.ts";
@@ -121,11 +121,11 @@ export function createAgentRuntime(options: {
   fetch: SafeFetch;
   fetchApi: FetchApi;
   pdf: PdfReader;
-  /** Runs the scripts agents write; null where nothing can, which leaves out the tool. */
-  vm: (() => Promise<ScriptVm>) | null;
+  /** Runs the scripts agents write. */
+  runScript: RunScript;
   post(message: AgentWorkerResponse): void;
 }): (message: AgentWorkerRequest) => void {
-  const { fetch, fetchApi, pdf, vm, post } = options;
+  const { fetch, fetchApi, pdf, runScript, post } = options;
   const chats = new Map<string, ChatWorkspace>();
 
   function dropIdleChats(now: number) {
@@ -209,7 +209,6 @@ export function createAgentRuntime(options: {
       ...(await prepareVektorTurn({
         ...request,
         config,
-        canRunScripts: vm !== null,
         imageProvider: getImageProvider(provider),
         integrationInstructions: [
           ...integrationSurface.instructions,
@@ -241,7 +240,7 @@ export function createAgentRuntime(options: {
       ...settings,
       workspace: vektorWorkspace(configRef, {
         fetch,
-        vm,
+        runScript,
         host,
         userId: request.userId ?? null,
         integrationCommands: integrationSurface.commands,

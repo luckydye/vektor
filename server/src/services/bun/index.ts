@@ -18,7 +18,7 @@ import { assertOutsideTransaction } from "#utils/transactionScope.ts";
 import { startAgentWorker } from "./agentProcess.ts";
 import { createDatabase, getAuthDatabaseUrl } from "./database.ts";
 import { createBunFetch } from "./fetch.ts";
-import { createJobEngine } from "./jobEngine.ts";
+import { createNativeJobEngine } from "./jobEngine.ts";
 import { smtpMailer } from "./mailer.ts";
 import { getNativeExec, getNativeImage } from "./native.ts";
 import { nativePdfReader } from "./pdf.ts";
@@ -67,7 +67,7 @@ export function createBunServices(): Services {
 
     transcriber: createTranscriber(),
 
-    jobs: createJobEngine({ maxConcurrentJobs: 5 }),
+    jobs: createNativeJobEngine(5),
     docSerializer: poolDocSerializer,
 
     moduleParser: {

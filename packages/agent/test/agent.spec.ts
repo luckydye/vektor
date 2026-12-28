@@ -1,4 +1,3 @@
-import { createRequire } from "node:module";
 import {
   type AgentEvent,
   type AgentFetch,
@@ -11,11 +10,11 @@ import {
   createAgent,
   javascriptTool,
   proxyChatCompletion,
-  type ScriptVm,
   ToolFailure,
 } from "@vektorapp/agent";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { createPantryAgent } from "#agent-example/pantry.ts";
+import { runNativeScript } from "../../../server/src/services/bun/scripts.ts";
 
 type Reply = {
   text?: string;
@@ -440,18 +439,13 @@ describe("tools", () => {
 });
 
 describe("the workspace", () => {
-  const vm = async () =>
-    createRequire(import.meta.url)(
-      "../../../server/src/exec/native/addon.ts",
-    ) as ScriptVm;
-
   it("shares files between shell and scripts, which can call the host", async () => {
     const session = await agentWith({
       tools: [bashTool(), javascriptTool()],
       workspace: {
         fetch: fakeFetch,
         javascript: {
-          vm,
+          run: runNativeScript,
           functions: (bash) => ({
             whereAmI: async (name) => `${name} is in ${bash.getCwd()}`,
           }),

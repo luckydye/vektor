@@ -2,19 +2,30 @@
 //! may call beyond the built-in ones, and somewhere to keep the outcome.
 
 mod bytes;
+#[cfg(feature = "engine")]
 mod engine;
-mod functions;
-mod prelude;
+pub mod functions;
+pub mod prelude;
+#[cfg(feature = "engine")]
 mod remote;
+#[cfg(feature = "engine")]
+mod runtime;
+#[cfg(feature = "local")]
 mod scratch;
+#[cfg(feature = "vm")]
 pub mod vm;
+#[cfg(feature = "engine")]
 mod workflow;
 
 use async_trait::async_trait;
 use serde_json::{Map, Value};
 
+pub use bytes::wrap as wrap_bytes;
+#[cfg(feature = "engine")]
 pub use engine::{Control, Engine, EngineOptions, Job, Placement, Stats, DEFAULT_TIMEOUT};
+#[cfg(feature = "engine")]
 pub use remote::{RemoteTask, Runner};
+#[cfg(feature = "engine")]
 pub use workflow::{Jobs, Outcome, Workflow};
 
 /// A message for the script or for whoever started it.
@@ -28,6 +39,7 @@ impl Error {
         Self(message.into())
     }
 
+    #[cfg(feature = "engine")]
     pub(crate) fn cancelled() -> Self {
         Self::new("cancelled")
     }
