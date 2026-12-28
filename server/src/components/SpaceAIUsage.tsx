@@ -11,7 +11,7 @@ function formatAIUsage(usage: AIUsage) {
   return {
     used: usage.used.toLocaleString(),
     limit: limit === null ? "unlimited" : limit.toLocaleString(),
-    maxLimit: usage.maxLimit === null ? "any number of" : usage.maxLimit.toLocaleString(),
+    maxLimit: usage.maxLimit === null ? "an unlimited number of" : usage.maxLimit.toLocaleString(),
     remaining:
       limit === null ? "Unlimited" : Math.max(0, limit - usage.used).toLocaleString(),
     percentLabel:
@@ -115,7 +115,7 @@ export function SpaceAIUsage() {
     <SettingsSection
       id="ai-usage"
       title="AI usage"
-      description="Track this space's estimated AI token usage and set its weekly budget."
+      description="Every space gets free AI usage each week. You are never charged: when it runs out, AI pauses until the reset."
       icon="activity"
     >
       <Show
@@ -126,7 +126,7 @@ export function SpaceAIUsage() {
           <div>
             <div class="flex flex-wrap items-start justify-between gap-4">
               <div>
-                <p class="font-medium text-ink-subtle text-ui-sm">This week</p>
+                <p class="font-medium text-ink-subtle text-ui-sm">Free usage this week</p>
                 <div class="mt-1 flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
                   <span class="font-semibold text-ink text-size-display">
                     <Pending value={aiUsageDisplay()?.used} class="w-8" />
@@ -167,8 +167,8 @@ export function SpaceAIUsage() {
             </div>
             <div class="mt-2 flex flex-wrap justify-between gap-x-4 text-ink-subtle text-ui-sm">
               <span>
-                <Pending value={aiUsageDisplay()?.remaining} class="w-20" /> tokens
-                remaining
+                <Pending value={aiUsageDisplay()?.remaining} class="w-20" /> free
+                tokens left
               </span>
               <span>Resets Monday at 00:00 UTC</span>
             </div>
@@ -184,8 +184,8 @@ export function SpaceAIUsage() {
                   Weekly token limit
                 </label>
                 <p class="mt-0.5 text-ink-subtle text-ui-sm">
-                  Set up to <Pending value={aiUsageDisplay()?.maxLimit} class="w-20" />{" "}
-                  tokens per week for this space.
+                  Pause AI in this space sooner. The free amount is{" "}
+                  <Pending value={aiUsageDisplay()?.maxLimit} class="w-20" /> tokens per week.
                 </p>
               </div>
               <div class="flex w-full flex-wrap items-center gap-2 sm:w-auto">
