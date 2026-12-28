@@ -622,6 +622,7 @@ fn describe_rejection(reason: &JsValue, context: &mut Context) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::bytes::BYTES_KEY;
     use serde_json::json;
     use std::sync::Mutex;
 
@@ -814,10 +815,10 @@ mod tests {
     #[test]
     fn text_codecs_round_trip_every_utf8_width() {
         for text in ["hello", "Grüße ß", "日本語", "family 👨"] {
-            let bytes = marshal::base64_encode(text.as_bytes());
+            let bytes = base64_encode(text.as_bytes());
             let answers = HashMap::from([(
                 "get".to_string(),
-                json!({ marshal::BYTES_KEY: bytes }),
+                json!({ BYTES_KEY: bytes }),
             )]);
             let (_, output) = drive(
                 "const b = await __hostCall('get');
@@ -830,8 +831,8 @@ mod tests {
             let output = output.expect("script produced no output");
             assert_eq!(output["decoded"], json!(text));
             assert_eq!(
-                output["reEncoded"][marshal::BYTES_KEY],
-                json!(marshal::base64_encode(text.as_bytes())),
+                output["reEncoded"][BYTES_KEY],
+                json!(base64_encode(text.as_bytes())),
                 "re-encode mismatch for {text}"
             );
         }
@@ -839,10 +840,10 @@ mod tests {
 
     #[test]
     fn decoding_invalid_utf8_substitutes_instead_of_failing() {
-        let bytes = marshal::base64_encode(&[b'a', 0xff, 0xfe, b'b']);
+        let bytes = base64_encode(&[b'a', 0xff, 0xfe, b'b']);
         let answers = HashMap::from([(
             "get".to_string(),
-            json!({ marshal::BYTES_KEY: bytes }),
+            json!({ BYTES_KEY: bytes }),
         )]);
         let (_, output) = drive(
             "return { text: __utf8Decode(await __hostCall('get')) };",
@@ -1000,10 +1001,10 @@ mod tests {
 
     #[test]
     fn binary_survives_a_round_trip_through_a_host_call() {
-        let bytes = marshal::base64_encode(&[0u8, 1, 2, 250]);
+        let bytes = base64_encode(&[0u8, 1, 2, 250]);
         let answers = HashMap::from([(
             "readFile".to_string(),
-            json!({ marshal::BYTES_KEY: bytes }),
+            json!({ BYTES_KEY: bytes }),
         )]);
         let (_, output) = drive(
             "const b = await __hostCall('readFile', 'x'); return { len: b.length, last: b[3] };",
