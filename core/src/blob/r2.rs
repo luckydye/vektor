@@ -160,10 +160,16 @@ impl R2BlobStore {
     ) -> Result<u64> {
         let upload = self.0.create_upload(key).await.map_err(js_error)?;
         let written = async {
-            let (mut size, mut number) = (0, 1);
+            let (mut size, mut number) = (0u64, 1);
             while !part.is_empty() {
-                hasher.update(&part);
                 size += part.len() as u64;
+                if size > super::MAX_UPLOAD_BYTES {
+                    return Err(Error::invalid(format!(
+                        "Upload exceeds maximum size of {} bytes",
+                        super::MAX_UPLOAD_BYTES
+                    )));
+                }
+                hasher.update(&part);
                 upload.part(number, Uint8Array::from(&part[..])).await.map_err(js_error)?;
                 number += 1;
                 fill_part(&mut body, &mut rest, &mut part).await?;
@@ -282,16 +288,30 @@ impl BlobStore for R2BlobStore {
     }
 
     async fn list(&self, space_id: &str, options: ListOptions) -> Result<StoredFileListing> {
+        if !is_safe_space_id(space_id) {
+            return Ok(StoredFileListing::default());
+        }
+        if let Some(prefix) = options.prefix.as_deref() {
+            if prefix.starts_with('/')
+                || prefix.contains('\\')
+                || prefix.split('/').any(|part| part == "..")
+            {
+                return Ok(StoredFileListing::default());
+            }
+        }
         let root = format!("{space_id}/");
         let uploads_only = options.prefix.is_none();
         let prefix = format!("{root}{}", options.prefix.unwrap_or_default());
         AssertSend(async {
             let page = self.0.list(&prefix, options.cursor, options.limit.map(|l| l as f64)).await.map_err(js_error)?;
             let objects: Array = Reflect::get(&page, &"objects".into()).map_err(js_error)?.into();
-            let files = objects.iter().map(|o| StoredFileInfo {
-                key: text(&o, "key").expect("key")[root.len()..].to_owned(),
-                size: number(&o, "size") as u64,
-                updated_at: time(&o),
+            let files = objects.iter().filter_map(|o| {
+                let key = text(&o, "key")?.strip_prefix(&root)?.to_owned();
+                Some(StoredFileInfo {
+                    key,
+                    size: number(&o, "size") as u64,
+                    updated_at: time(&o),
+                })
             });
             Ok(StoredFileListing { files: files.filter(|f| !uploads_only || content_addressed_key().is_match(&f.key)).collect(), cursor: text(&page, "cursor") })
         })
