@@ -13,7 +13,7 @@ import {
   switchMobileHost,
 } from "#utils/nativeApp.ts";
 import { spaceSelectorSlots } from "#utils/pinnedSpaces.ts";
-import { siteUrl, spacePath, spaceUrl } from "#utils/spaceAddress.ts";
+import { siteUrl, spacePath, spacesDomain, spaceUrl } from "#utils/spaceAddress.ts";
 import { CreateSpaceDialog } from "./CreateSpaceDialog.tsx";
 import { SpaceSelector } from "./SpaceSelector.tsx";
 
@@ -131,7 +131,11 @@ export function SpaceSwitcher(props: Props) {
           const full = spaces()?.find((s: ApiSpace) => s.id === space.id);
           if (full) window.location.href = spaceUrl(full.slug, "/");
         }}
-        onCreate={() => setShowCreateDialog(true)}
+        onCreate={() => {
+          // The host of a space answers for no other space, so only the site can create one.
+          if (spacesDomain()) window.location.href = siteUrl("/spaces?create");
+          else setShowCreateDialog(true);
+        }}
         onLeave={() => void handleLeaveSpace()}
         hosts={selectorHosts()}
         onSelectHost={switchMobileHost}

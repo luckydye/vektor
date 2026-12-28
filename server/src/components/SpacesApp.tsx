@@ -41,6 +41,8 @@ interface Props {
   cacheScope?: string;
   lang: string;
   initialTab?: SpacesTab;
+  /** Whether the page opens with the dialog for a new space. */
+  creating?: boolean;
   /** Set on an instance without the overview, which only gets people into a space. */
   start?: { spaceSlug: string | null };
 }
@@ -104,7 +106,7 @@ function SpacesRail(props: {
   );
 }
 
-function SpacesOverviewContainer() {
+function SpacesOverviewContainer(props: { creating?: boolean }) {
   const t = useTranslation();
 
   const {
@@ -118,7 +120,7 @@ function SpacesOverviewContainer() {
   } = useSpace();
   const toast = useToast();
   const { pinnedSpaceIds, togglePin } = usePinnedSpaces();
-  const [showCreateDialog, setShowCreateDialog] = createSignal(false);
+  const [showCreateDialog, setShowCreateDialog] = createSignal(props.creating === true);
   const [pendingDelete, setPendingDelete] = createSignal<OverviewSpace | null>(null);
 
   const overviewSpaces = createMemo(() => {
@@ -205,9 +207,9 @@ function SpacesOverviewContainer() {
   );
 }
 
-function SpacesStartContainer(props: { spaceSlug: string | null }) {
+function SpacesStartContainer(props: { spaceSlug: string | null; creating?: boolean }) {
   const { createSpace, canCreateSpace } = useSpace();
-  const [showCreateDialog, setShowCreateDialog] = createSignal(false);
+  const [showCreateDialog, setShowCreateDialog] = createSignal(props.creating === true);
   usePopoverSheets();
 
   return (
@@ -261,7 +263,7 @@ function UsersOverviewContainer(props: {
   );
 
   return (
-    <main class="min-w-0 flex-1 md:my-2 md:mr-2 md:ml-2 md:rounded-card md:border md:border-line md:bg-surface-elevated md:shadow-e1 md:overflow-clip">
+    <main class="min-w-0 flex-1 md:my-2 md:mr-2 md:ml-2 md:overflow-clip md:rounded-card md:border md:border-line md:bg-surface-elevated md:shadow-e1">
       <UsersOverview
         users={overviewUsers()}
         loading={props.loading}
@@ -276,7 +278,7 @@ function UsersOverviewContainer(props: {
   );
 }
 
-function SpacesShell(props: { initialTab?: SpacesTab }) {
+function SpacesShell(props: { initialTab?: SpacesTab; creating?: boolean }) {
   const t = useTranslation();
 
   const [activeTab, setActiveTab] = createSignal<SpacesTab>(props.initialTab ?? "spaces");
@@ -313,9 +315,12 @@ function SpacesShell(props: { initialTab?: SpacesTab }) {
   );
 
   return (
-    <div class="flex min-h-screen md:h-dvh max-md:flex-col">
+    <div class="flex min-h-screen max-md:flex-col md:h-dvh">
       <SpacesRail tabs={tabs()} activeTab={resolvedTab()} onSelect={selectTab} />
-      <Show when={resolvedTab() === "users"} fallback={<SpacesOverviewContainer />}>
+      <Show
+        when={resolvedTab() === "users"}
+        fallback={<SpacesOverviewContainer creating={props.creating} />}
+      >
         <UsersOverviewContainer
           users={users()}
           loading={isLoading()}
@@ -342,8 +347,18 @@ export function SpacesApp(props: Props) {
   return (
     <LocaleContext.Provider value={props.lang}>
       <QueryClientContext.Provider value={islandQueryClient()}>
-        <Show when={props.start} fallback={<SpacesShell initialTab={props.initialTab} />}>
-          {(start) => <SpacesStartContainer spaceSlug={start().spaceSlug} />}
+        <Show
+          when={props.start}
+          fallback={
+            <SpacesShell initialTab={props.initialTab} creating={props.creating} />
+          }
+        >
+          {(start) => (
+            <SpacesStartContainer
+              spaceSlug={start().spaceSlug}
+              creating={props.creating}
+            />
+          )}
         </Show>
       </QueryClientContext.Provider>
     </LocaleContext.Provider>

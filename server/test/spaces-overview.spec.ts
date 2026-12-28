@@ -47,13 +47,14 @@ beforeAll(async () => {
 afterAll(() => serverProcess?.kill());
 
 describe("an instance without the spaces overview", () => {
-  it("shows /spaces only to somebody without a space or with an invitation", async () => {
+  it("shows /spaces only to somebody without a space, with an invitation or creating one", async () => {
     expect(await redirectOf(newcomer, "/")).toBe("/spaces");
     expect(await redirectOf(newcomer, "/spaces")).toBe(200);
 
     const spaceId = await createSpace(owner, "overview-shared");
     await createSpace(newcomer, "overview-own");
     expect(await redirectOf(newcomer, "/spaces?tab=users")).toBe("/overview-own");
+    expect(await redirectOf(newcomer, "/spaces?create")).toBe(200);
 
     const invite = await apiRequest(
       `/api/v1/spaces/${spaceId}/invitations`,

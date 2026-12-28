@@ -262,6 +262,7 @@ export function registerWebRoutes(app: Hono<ApiBindings>, web: WebRuntime): void
       return c.redirect(`/login?next=${encodeURIComponent(url.pathname + url.search)}`);
     }
 
+    const creating = url.searchParams.has("create");
     let start: { spaceSlug: string | null } | undefined;
     if (!hasSpacesOverview()) {
       const spaceSlug = await resolveActiveSpaceSlug(
@@ -271,7 +272,7 @@ export function registerWebRoutes(app: Hono<ApiBindings>, web: WebRuntime): void
       );
       const invited =
         url.searchParams.has("invitation") || (await isInvited(services, user));
-      if (spaceSlug && !invited) return c.redirect(spaceUrl(spaceSlug, ""));
+      if (spaceSlug && !invited && !creating) return c.redirect(spaceUrl(spaceSlug, ""));
       start = { spaceSlug };
     }
 
@@ -282,6 +283,7 @@ export function registerWebRoutes(app: Hono<ApiBindings>, web: WebRuntime): void
         cacheScope: `user:${user.id}`,
         lang,
         initialTab,
+        creating,
         start,
       },
       { lang, title: "Spaces", publicEnv },
