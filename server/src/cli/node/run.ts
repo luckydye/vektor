@@ -338,6 +338,10 @@ export async function commandNode(options: NodeOptions): Promise<void> {
       if (request.kind === "job") void runJob(request);
       else if (request.kind === "agent") void runAgentTurn(request);
       else if (request.kind === "agent.close") closeSession(request.sessionId);
+    } else if (frame.type === "sessions") {
+      for (const sessionId of sessions.keys()) {
+        if (!frame.open.includes(sessionId)) closeSession(sessionId);
+      }
     } else if (frame.type === "cancel") runs.get(frame.runId)?.();
     else if (frame.type === "screen.open")
       void openScreen(frame.sessionId, frame.screenId);

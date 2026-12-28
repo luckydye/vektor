@@ -80,7 +80,7 @@ The job keeps running after the answer, so the process must outlive the request.
 
 A runner that names agents when asked to `describe` runs them. The owner clicks Check on the runner after giving it its secret, and the server keeps the answer.
 
-A chat bot always runs on Vektor's built-in agent. While the space has a runner with an agent, it also has the tool `run_runner_agent`, which hands an agent a task and waits for its answer. Nobody picks the runner: the server takes the one with the fewest open agent sessions, and its first agent, from the bot's pool. A chat stays on that runner until the session ends or the runner goes away. The runner agent gets the task alone, not the conversation. Each task is one `agent` request:
+A chat bot always runs on Vektor's built-in agent. While the space has a runner with an agent, the bot can start a subagent there (`start_subagent` with `onRunner`). It works in the background in its own thread, and every message in that thread goes to the agent. Nobody picks the runner: the server takes the one with the fewest open agent sessions, and its first agent, from the bot's pool. A thread stays on that runner until the session ends or the runner goes away; a new session is given the thread so far. The agent gets the task alone, not the conversation the bot has. Each turn is one `agent` request:
 
 ```json
 {
@@ -98,11 +98,11 @@ A chat bot always runs on Vektor's built-in agent. While the space has a runner 
 }
 ```
 
-- **`sessionId`** stays the same across a chat's tasks. A runner that keeps its agent session between tasks remembers them; one that starts fresh each time simply has no memory of earlier ones. `agent.close` says the session is over.
+- **`sessionId`** stays the same across a thread's messages. A runner that keeps its agent session between tasks remembers them; one that starts fresh each time simply has no memory of earlier ones. `agent.close` says the session is over.
 - **`environmentId`** names the bot across sessions, shared by its channel and threads, so a managed environment can keep one stable name for it even after the agent session is replaced.
 - **`agent`** is one of the names `describe` returned.
 - **`mcp`** is the Vektor tool surface as an MCP server over HTTP. Hand `url` and `headers` to the agent's MCP client. It acts as the session's user, with a short-lived token. It also gets `list_bots` and `send_bot_message` to talk to other bots, `spawn_bot`, `archive_bot`, `restore_bot` and `remove_bot` to manage the ones it owns, and `direct_message` to send its owner a Discord DM. Sub-agents are the runner agent's own; Vektor does not start them or relay messages between devices.
-- **Updates** stream the agent's ACP `session/update` updates: `{ "name": "updates", "args": [[update, …]] }`. Send as many per call as have queued up. The message chunks become the answer. The task, messages and tool calls show, as they happen, in a thread on the message the bot is answering.
+- **Updates** stream the agent's ACP `session/update` updates: `{ "name": "updates", "args": [[update, …]] }`. Send as many per call as have queued up. The messages and tool calls show in the thread as they happen, and the last message goes back to the bot.
 - **The result** ends the turn: `{ "name": "result", "args": [{ "stopReason": "end_turn" }] }`, with `"cancelled"`, or `"error"` and an `error` message.
 
 A bot's pool is the space's HTTP runners and its shared nodes. A private bot, which only its owner can write to, also gets that owner's own nodes.
@@ -140,4 +140,4 @@ A runner brings those itself. The JS prelude uses the runtime's `fetch`. A node 
 
 ## Nodes
 
-A node gets requests as `{ "type": "run", "request": … }` frames, and makes its runs' calls over HTTP like any runner, so a run carries on while the socket reconnects; like any runner's, a run whose node goes quiet fails on its deadline. Its `hello` names its agents, OS, working directory, session limit and whether it shares jobs with the space; `cancel` frames stop a run early. Screens, an agent session's live display, are a node's own extension: the node says `screen` when a session has one, and streams it on `screen.open`.
+A node gets requests as `{ "type": "run", "request": … }` frames, and makes its runs' calls over HTTP like any runner, so a run carries on while the socket reconnects; like any runner's, a run whose node goes quiet fails on its deadline. The first frame it gets, `sessions`, names the agent sessions to keep; it closes any others, which a restarted server has forgotten. Its `hello` names its agents, OS, working directory, session limit and whether it shares jobs with the space; `cancel` frames stop a run early. Screens, an agent session's live display, are a node's own extension: the node says `screen` when a session has one, and streams it on `screen.open`.

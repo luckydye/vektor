@@ -12,6 +12,7 @@ A bot is a session with a persona. A thread is a session with a parent. No `bot`
 | --- | --- | --- |
 | Bot channel | `visibility: space`, no parent | the UI |
 | Thread | `visibility: space`, `parentSessionId` + `threadRootSeq` | the UI |
+| Subagent thread | `parentSessionId` + `managedBy`, no `threadRootSeq` | the bot; people can open it and write in it |
 | Private session | `visibility: private` | jobs and schedules; never listed |
 
 - One bot = one channel. `title` is the bot's name.
@@ -39,10 +40,10 @@ memoryThroughSeq  integer               default 0
 repliedThroughSeq integer               default 0; last user row answered
 parentSessionId   text | null
 threadRootSeq     integer | null
-nodeAgent         text | null           deprecated, like `node`: runners are picked per agent session
+runner            text | null           key of the runner a subagent works on
 ```
 
-`shellSnapshot`, `source`, `node`, `createdBy` (the bot owner), and timestamps stay. `messages`, `conversationHistory`, and `lastMessageRole` are dropped.
+`shellSnapshot`, `source`, `createdBy` (the bot owner), and timestamps stay. `node`, `messages`, `conversationHistory`, and `lastMessageRole` are dropped.
 
 ### `chat_message`
 
@@ -89,6 +90,19 @@ All sessions go through one loop per `spaceId:sessionId`, registered without an 
 - On startup, sessions with user rows past `repliedThroughSeq` get an "interrupted by a restart" row, and the watermark advances.
 - A channel and its threads are separate sessions, so their turns run in parallel.
 
+## Subagents
+
+There are two ways to branch off a chat: people open threads on messages, and the bot starts subagents.
+
+- `start_subagent` creates a standalone thread, posts the task into it and returns at once. The chat is free for the next task meanwhile. `message_subagent` and `stop_subagent` manage it.
+- `managedBy` names the chat that started it: the channel, or a thread people opened. When a round of the subagent ends, its last message is appended there as an event from `subagent`, in the same transaction as the answer, and wakes that chat.
+- The report is quiet, so read with the next round, when the subagent was stopped, or when the round answered only people who wrote in its thread.
+- The chat shows each task with its state and a link to its thread. People can write in the thread to refine the work.
+- A subagent works for the person whose request it was given, including their connected accounts. It cannot start subagents or ask for approvals; it ends with the question instead.
+- At most 5 run per chat, and at most 20 report in a row without anybody else writing.
+- With `wait`, `start_subagent` and `message_subagent` return the result instead, and no report is sent. Stopping the turn stops the subagent it waits for. If the server restarts meanwhile, the result is reported as usual.
+- A job's session ends with its turn, so its subagents must be waited for, one after the other. Canvas comment replies and the Discord bot have no chat for threads; their subagents work within the turn.
+
 ## Memory
 
 Fully automatic; no UI.
@@ -113,12 +127,12 @@ Built fresh every turn. In channels, attached documents are visible to the model
 
 ## Nodes
 
-- The bot itself always runs on the built-in agent. An agent on a runner is its sub-agent, reached through the tool `run_runner_agent`.
-- Nobody picks a runner. The server takes the one with the fewest open agent sessions from the bot's pool (`agentRunners`: the space's HTTP runners and shared nodes, plus the owner's own nodes for a private bot). The prompt lists the pool.
-- A runner agent's work shows live in a thread on the message the bot is answering. One that a bot starts from within a thread is rooted at that thread's message, but belongs to the channel.
+- The bot itself always runs on the built-in agent. A subagent started with `onRunner` (`runner` on its thread names it) is an agent on a runner: it answers the thread's messages in place of the built-in agent, and is otherwise like any subagent.
+- Nobody picks a runner. When a subagent starts, the server takes the one with the fewest agent sessions at work from the bot's pool (`agentRunners`: the space's HTTP runners and shared nodes, plus the owner's own nodes for a private bot). The prompt lists the pool.
 - Runner sessions are keyed by session (drop `userId` from `chatKey`) and opened with the owner's scope and the bot's token. Identity never changes between turns, so the screen checks still hold, and only the owner sees the screen.
-- The runner agent gets only the task the bot writes, never the conversation. Its session keeps earlier tasks until it fails or sits idle.
-- Offline, at-capacity, and timeout fail the tool call.
+- The agent gets only its thread, never the bot's conversation. Its session remembers the thread until it fails, sits idle, or has to make room on a full runner; the next one is given the thread so far.
+- The thread keeps its runner for good. If that is offline, removed or no longer usable, a message fails with an error that names it, and the work never moves to another one.
+- Offline, at-capacity, and timeout fail the subagent, which is reported to the bot. Without any runner, `start_subagent` fails at once.
 
 ## API
 

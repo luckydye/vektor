@@ -9,7 +9,7 @@ import {
 import type { AgentSpace } from "#agent/toolkit/config.ts";
 import type { ConnectOffer } from "#agent/tools/connectIntegration.ts";
 import type { ScreenContext } from "#agent/tools/readScreen.ts";
-import type { RunnerAgent } from "#agent/tools/runRunnerAgent.ts";
+import type { SubagentThreads } from "#agent/tools/subagents.ts";
 import { reserveAITokens } from "#ai/usage.ts";
 import {
   type ApprovalDecision,
@@ -34,7 +34,6 @@ import type {
 export type AgentEvent =
   | AgentTurnEvent
   | ScreenEvent
-  | ThreadEvent
   | ApprovalRequest
   | ApprovalDecision;
 
@@ -44,9 +43,6 @@ export type ScreenEvent = {
   runner: string;
   task: string;
 };
-
-/** The bot handed a task to its runner agent, whose work shows in this thread. */
-export type ThreadEvent = { type: "thread"; sessionId: string; title: string };
 
 export async function runAgentTurn(
   services: Services,
@@ -74,14 +70,14 @@ export async function runAgentTurn(
     screen?: ScreenContext;
     voiceTurn?: boolean;
     voiceContext?: string;
-    /** Set where a runner has an agent that the bot can hand tasks to. */
-    runnerAgent?: RunnerAgent;
+    /** Null for no subagents; left out, they work within the turn and end with it. */
+    subagents?: SubagentThreads | null;
     signal?: AbortSignal;
     onEvent?: (event: AgentEvent) => void | Promise<void>;
     onStep?: (step: AgentStep) => void;
   },
 ): Promise<AgentTurnResult> {
-  const { signal, onEvent, onStep, provider, runnerAgent, ...request } = options;
+  const { signal, onEvent, onStep, provider, subagents, ...request } = options;
   const caller = {
     spaceId: options.spaceId,
     userId: options.userId ?? null,
@@ -111,7 +107,7 @@ export async function runAgentTurn(
         signal,
         chatId: options.chatId,
         caller,
-        runnerAgent,
+        subagents,
       });
       const message: AgentWorkerRequest = {
         type: "run",
@@ -122,7 +118,7 @@ export async function runAgentTurn(
           mcp,
           spaceSystemPrompt,
           provider: toWorkerProvider(provider),
-          hasRunnerAgent: !!runnerAgent,
+          subagents: subagents === undefined ? "turn" : subagents ? "threads" : "none",
         },
       };
       target.post(message);
@@ -145,7 +141,7 @@ type PendingTurn = {
   signal?: AbortSignal;
   chatId: string;
   caller: { spaceId: string; userId: string | null; connected: string[] };
-  runnerAgent?: RunnerAgent;
+  subagents?: SubagentThreads | null;
 };
 
 const processes = new WeakMap<Services, AgentProcess>();
@@ -270,11 +266,11 @@ async function callHost(host: AgentHost, call: AgentHostCall): Promise<unknown> 
       );
       return describeDecision(decision);
     }
-    case "runRunnerAgent": {
-      const [turnId, task] = call.args;
-      const { runnerAgent } = runningTurn(turnId);
-      if (!runnerAgent) throw new Error(`Turn ${turnId} has no runner agent`);
-      return runnerAgent(task);
+    case "manageSubagents": {
+      const [turnId, request] = call.args;
+      const { subagents } = runningTurn(turnId);
+      if (!subagents) throw new Error(`Turn ${turnId} has no subagent threads`);
+      return subagents(request);
     }
     case "integrationAccessToken": {
       const provider = turns.get(call.args[0])?.provider;

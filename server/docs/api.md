@@ -126,6 +126,12 @@ and is renewed with its refresh token, which is also when the user's groups are 
 Behind a load balancer with several replicas, use sticky sessions if the issuer rotates
 refresh tokens.
 
+For Cloudflare Access, add a SaaS application of type OIDC with PKCE and refresh tokens
+turned on. The issuer is `https://<team>.cloudflareaccess.com/cdn-cgi/access/sso/oidc/<client-id>`,
+and `VEKTOR_AUTH_SCOPES` has to be `openid email profile groups`, since Access does not list
+`offline_access`. The server must be able to reach the issuer; it needs no Access gate in
+front of it.
+
 The desktop and mobile apps sign in through the system browser, with a session of their own
 at the issuer.
 
@@ -351,9 +357,9 @@ A session is one of:
     `attachments?` (array of `{ key, name, type, size }` for non-image files). Appends
     the message and streams the round that answers it. A round answers every message
     posted before it started; messages posted while one runs wait for the next round.
-    Rounds survive client disconnects. When the bot hands its runner agent a task, the
-    stream carries a `vektor/thread` notification `{ sessionId, title }`: a thread on the
-    message being answered, whose rows with `metadata.agent` are that agent's work.
+    Rounds survive client disconnects. A subagent the bot starts works in a thread of its
+    own, with `managedBy` set to the session that started it, and reports back to that
+    session as an event from `subagent` with `{ threadId, title, outcome }`.
   - `session/load` — params: `sessionId`. Attaches to the session's latest round, running
     or finished in the last five minutes (`404` if there is none).
   - `session/cancel` — params: `sessionId`. Stops the running round; every message it

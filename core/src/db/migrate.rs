@@ -2,7 +2,7 @@ use super::conn::Db;
 use crate::{params, schema, Error, Result};
 use crate::time;
 
-pub const LATEST_SPACE_MIGRATION: i64 = 36;
+pub const LATEST_SPACE_MIGRATION: i64 = 37;
 
 pub const SPACE_MIGRATIONS: &[(i64, &str)] = &[
     (23, "baseline"),
@@ -19,6 +19,7 @@ pub const SPACE_MIGRATIONS: &[(i64, &str)] = &[
     (34, "background text extraction"),
     (35, "extension versions and drafts"),
     (36, "file reference id"),
+    (37, "subagents on runners"),
 ];
 
 struct Pending {
@@ -138,6 +139,12 @@ const AFTER_CHAT_SESSIONS: &[Pending] = &[
             "CREATE INDEX IF NOT EXISTS file_reference_id_idx ON file (reference_id)",
         ],
     },
+    Pending {
+        id: 37,
+        name: "subagents on runners",
+        columns: &[("chat_session", "runner TEXT")],
+        statements: &[],
+    },
 ];
 
 const CHAT_SESSION_DROPPED_COLUMNS: &[&str] =
@@ -145,7 +152,6 @@ const CHAT_SESSION_DROPPED_COLUMNS: &[&str] =
 
 const CHAT_SESSION_V24_COLUMNS: &[&str] = &[
     "source TEXT NOT NULL DEFAULT 'chat'",
-    "node TEXT",
     "visibility TEXT NOT NULL DEFAULT 'private'",
     "access TEXT NOT NULL DEFAULT 'editor'",
     "role_prompt TEXT",
@@ -155,7 +161,6 @@ const CHAT_SESSION_V24_COLUMNS: &[&str] = &[
     "replied_through_seq INTEGER NOT NULL DEFAULT 0",
     "parent_session_id TEXT",
     "thread_root_seq INTEGER",
-    "node_agent TEXT",
 ];
 
 const CHAT_MESSAGE_TABLE: &str = r#"CREATE TABLE IF NOT EXISTS chat_message (
@@ -301,6 +306,10 @@ async fn apply_pending(db: &Db, from: i64) -> Result<()> {
         }
         if migration.id == 36 {
             migrate_file_reference_id(db).await?;
+        }
+        if migration.id == 37 {
+            drop_column(db, "chat_session", "node").await?;
+            drop_column(db, "chat_session", "node_agent").await?;
         }
         for (table, definition) in migration.columns {
             add_column(db, table, definition).await?;

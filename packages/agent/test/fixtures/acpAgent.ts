@@ -16,7 +16,7 @@ let answerPermission = (_result: unknown) => {};
 async function prompt(text: string): Promise<string> {
   const [command, argument] = text
     .slice(text.lastIndexOf("\n") + 1)
-    .replace(/^\w+: /, "")
+    .replace(/^.*?: /, "")
     .split(" ");
   if (command === "exit") process.exit(1);
   if (command === "refuse") return "refusal";

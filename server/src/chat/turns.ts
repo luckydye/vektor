@@ -1,6 +1,6 @@
 import { AgentTurnError } from "@vektorapp/agent";
 import { createJobToken } from "#acl/jobToken.ts";
-import { eventAuthor } from "#acl/permissions.ts";
+import { botPrincipal, eventAuthor } from "#acl/permissions.ts";
 import type { AgentEvent } from "#agent/agent.ts";
 import { runAgentTurn } from "#agent/agent.ts";
 import type { ScreenContext } from "#agent/tools/readScreen.ts";
@@ -13,16 +13,18 @@ import {
   authorNames,
   compactMemory,
   hydrateMessageImages,
-  isAgentStep,
   isAnsweredRow,
+  type RoundContext,
   recentVoiceHistory,
   roundContext,
   rowsFromMessages,
+  runnerPrompt,
   sessionSections,
   speakerOf,
   toModelMessage,
 } from "#chat/history.ts";
 import { scheduleProfileUpdate } from "#chat/profileUpdater.ts";
+import { chatSubagents, isAwaited, isSubagent, subagentReport } from "#chat/subagents.ts";
 import { getLocalOrigin } from "#config";
 import { coreTx, invoke } from "#core/client.ts";
 import type {
@@ -36,8 +38,8 @@ import { listConnectOffers } from "#integrations/oauthFlow.ts";
 import { appLogger } from "#observability/logger.ts";
 import { sendSyncEvent } from "#realtime/events.ts";
 import { realtimeTopics } from "#realtime/protocol.ts";
-import { closeChat } from "#runners/agents.ts";
-import { chatRunnerAgent } from "#runners/chat.ts";
+import { closeChat, openChatAgent } from "#runners/agents.ts";
+import { agentScope, runRunnerTurn } from "#runners/chat.ts";
 import type { Services } from "#services/services.ts";
 
 export type ChatRound = {
@@ -48,6 +50,8 @@ export type ChatRound = {
   done: boolean;
   error: string | null;
   stopped: boolean;
+  /** What a subagent's round tells the chat that started it, once it is over. */
+  report: NewChatMessage | null;
   abort: () => void;
 };
 
@@ -157,6 +161,7 @@ type ChatPost = {
   timeZone?: string;
   idAliases?: Record<string, string>;
   fromBot?: string;
+  onBehalfOf?: string;
   screen?: ScreenContext;
   voiceTurn?: boolean;
   voiceContext?: string;
@@ -268,6 +273,7 @@ async function appendPostRows(
             ...(post.timeZone ? { timeZone: post.timeZone } : {}),
             ...(post.idAliases ? { idAliases: post.idAliases } : {}),
             ...(post.fromBot ? { fromBot: post.fromBot } : {}),
+            ...(post.onBehalfOf ? { onBehalfOf: post.onBehalfOf } : {}),
           },
         },
       ],
@@ -437,7 +443,11 @@ function announce(
   session: StoredChatSession,
   state: "started" | "ended" | "posted" | "queued" | "reverted",
 ) {
-  if (session.visibility !== "space") return;
+  if (session.visibility !== "space") {
+    // Everyone in the space gets it, so it does not say which private chat it is.
+    if (session.source === "chat") sendSyncEvent(session.spaceId, realtimeTopics.chat);
+    return;
+  }
   sendSyncEvent(session.spaceId, {
     topic: realtimeTopics.chat,
     data: { sessionId: session.id, parentSessionId: session.parentSessionId, state },
@@ -488,6 +498,7 @@ async function runLoop(
         done: false,
         error: null,
         stopped: false,
+        report: null,
         abort: () => controller.abort(),
       };
       loop.round = round;
@@ -529,8 +540,17 @@ async function runLoop(
 
 export const RESUME_NOTE =
   "(From Vektor: a server restart interrupted your answer to the messages above. The work you had " +
-  "done before it is above; continue from where it stopped rather than starting over. Sub-agents you " +
-  "had started were stopped, and shell files from the last minute may be gone; redo what you still need.)";
+  "done before it is above; continue from where it stopped rather than starting over. Sub-agents " +
+  "without a thread of their own were stopped, and shell files from the last minute may be gone; redo what you still need.)";
+
+/** Has a chat answer a row that nobody waits for. */
+function wakeChat(services: Services, session: StoredChatSession, seq: number): void {
+  const { spaceId, id: sessionId } = session;
+  const jobToken = createJobToken(spaceId, session.createdBy, { app: "agent" });
+  waitForRound(services, session, seq, jobToken).catch((error) => {
+    appLogger.error("Waking a chat failed", { spaceId, sessionId, error });
+  });
+}
 
 export async function resumeChatTurns(
   services: Services,
@@ -540,17 +560,7 @@ export async function resumeChatTurns(
   for (const sessionId of sessionIds) {
     const session = await invoke(spaceId, "chat.get", { sessionId });
     if (!session) continue;
-    const jobToken = createJobToken(spaceId, session.createdBy, {
-      app: "agent",
-    });
-    waitForRound(
-      services,
-      session,
-      await invoke(spaceId, "chat.lastUserSeq", { sessionId }),
-      jobToken,
-    ).catch((error) => {
-      appLogger.error("Resuming a chat round failed", { spaceId, sessionId, error });
-    });
+    wakeChat(services, session, await invoke(spaceId, "chat.lastUserSeq", { sessionId }));
   }
 }
 
@@ -618,25 +628,8 @@ async function runRound(
     saving.catch(() => {});
   };
 
-  let closing: NewChatMessage[];
-  let finalShellSnapshot: Uint8Array | null = null;
-  const turnOver = new AbortController();
-  try {
-    const context = await roundContext(services, spaceId, session, loop.jobToken);
+  const answer = async (context: RoundContext) => {
     const isPrivate = session.visibility === "private";
-    const runnerAgent = context.runners.length
-      ? chatRunnerAgent(services, {
-          spaceId,
-          userId: context.ownerId,
-          privateTo: isPrivate ? context.ownerId : null,
-          session,
-          channel: context.channel,
-          rootSeq: latest.seq,
-          jobToken: context.jobToken,
-          signal: AbortSignal.any([signal, turnOver.signal]),
-          onEvent: (event) => emitRoundEvent(round, event),
-        })
-      : undefined;
     const canvasComment = isPrivate && session.title === CANVAS_COMMENT_SESSION_TITLE;
     const accountsOf = isPrivate ? context.ownerId : speakerOf(batch);
     const [userProfile, integrations, provider, sections] = await Promise.all([
@@ -653,6 +646,42 @@ async function runRound(
     const connectable = canvasComment
       ? []
       : await listConnectOffers(spaceId, connectedProviders);
+    const subagents = isSubagent(session)
+      ? null
+      : context.bot
+        ? chatSubagents({
+            session,
+            channel: context.channel,
+            ownerId: context.ownerId,
+            openOnRunner: (create) =>
+              openChatAgent(services.fetch, agentScope(context), create),
+            post: (thread, text) =>
+              postChatMessage(
+                services,
+                thread,
+                {
+                  authorId: botPrincipal(context.channel.id),
+                  fromBot: context.channel.id,
+                  onBehalfOf: accountsOf ?? undefined,
+                  text,
+                  attachments: [],
+                  imageAttachments: [],
+                  documentId: latest.metadata.documentId,
+                  timeZone: latest.metadata.timeZone,
+                },
+                context.jobToken,
+              ),
+            isRunning: (threadId) => isChatRunning(spaceId, threadId),
+            stop: (threadId) => cancelChatRound(spaceId, threadId),
+            onError: (error, threadId) =>
+              appLogger.error("A message to a subagent failed", {
+                spaceId,
+                sessionId: threadId,
+                error,
+              }),
+            signal,
+          })
+        : undefined;
     const speaker = accountsOf && (names.get(accountsOf) ?? accountsOf);
     const sectionText = [
       sections,
@@ -669,9 +698,9 @@ async function runRound(
       .join("\n\n");
     const messages = await hydrateMessageImages(
       spaceId,
-      history
-        .filter((row) => !isAgentStep(row))
-        .map((row) => toModelMessage(row, names, row.seq > session.repliedThroughSeq)),
+      history.map((row) =>
+        toModelMessage(row, names, row.seq > session.repliedThroughSeq),
+      ),
     );
     const shellSnapshot = await invoke(spaceId, "chat.shellSnapshot", {
       sessionId: session.id,
@@ -688,7 +717,7 @@ async function runRound(
             isPrivate ? offer : { ...offer, userId: accountsOf },
           )
         : [],
-      canApprove: !isPrivate,
+      canApprove: !isPrivate && !isSubagent(session),
       provider,
       userId: isPrivate || connectedProviders.length ? accountsOf : null,
       apiUrl: getLocalOrigin(),
@@ -704,7 +733,7 @@ async function runRound(
       screen,
       voiceTurn,
       voiceContext,
-      runnerAgent,
+      subagents,
       signal,
       onEvent: (event) => emitRoundEvent(round, event),
       onStep: (step) =>
@@ -714,8 +743,34 @@ async function runRound(
           step.shellSnapshot,
         ),
     });
-    closing = rowsFromMessages(result.messages.slice(written.messages), round.events);
-    finalShellSnapshot = result.shellSnapshot;
+    return {
+      rows: rowsFromMessages(result.messages.slice(written.messages), round.events),
+      shellSnapshot: result.shellSnapshot,
+    };
+  };
+
+  const answerOnRunner = (context: RoundContext, runner: string) =>
+    runRunnerTurn(services, {
+      session,
+      runner,
+      scope: agentScope(context),
+      prompt: runnerPrompt(session, context.channel.title, { history, batch }, names),
+      signal,
+      onEvent: (event) => emitRoundEvent(round, event),
+      onRows: (rowsOfStep) => saveStep(rowsOfStep, { messages: 0 }, null),
+    });
+
+  let closing: NewChatMessage[];
+  let finalShellSnapshot: Uint8Array | null = null;
+  try {
+    const context = await roundContext(services, spaceId, session, loop.jobToken);
+    if (session.runner) {
+      closing = await answerOnRunner(context, session.runner);
+    } else {
+      const answered = await answer(context);
+      closing = answered.rows;
+      finalShellSnapshot = answered.shellSnapshot;
+    }
   } catch (error) {
     if (signal.aborted) {
       const text = partialText(round.events.slice(written.events));
@@ -737,24 +792,38 @@ async function runRound(
         },
       ];
     }
-  } finally {
-    // A sub-agent of the bot may have left the runner agent working.
-    turnOver.abort();
   }
 
   await saving;
   if (finalShellSnapshot)
     await saveShellSnapshot(spaceId, session.id, finalShellSnapshot);
-  await coreTx(spaceId, { userId: session.createdBy }, async (tx) => {
+  const chat = isSubagent(session)
+    ? await invoke(spaceId, "chat.get", { sessionId: session.managedBy as string })
+    : null;
+  const report = subagentReport(
+    session,
+    batch,
+    [...steps, ...closing],
+    round.error ? "failed" : round.stopped ? "stopped" : "finished",
+  );
+  round.report = report;
+  // Together with the answer, so that a restart in between cannot lose the report.
+  const reportSeq = await coreTx(spaceId, { userId: session.createdBy }, async (tx) => {
     await tx("chat.settlePending", { sessionId: session.id });
     await tx("chat.append", { sessionId: session.id, messages: closing });
     await tx("chat.updateState", {
       sessionId: session.id,
       repliedThroughSeq: round.target,
     });
+    if (!chat || isAwaited(session.id)) return;
+    return (await tx("chat.append", { sessionId: chat.id, messages: [report] })).at(-1);
   });
+  if (chat && reportSeq !== undefined) {
+    if (report.metadata?.quiet) announce(chat, "posted");
+    else wakeChat(services, chat, reportSeq);
+  }
 
-  if (session.visibility === "private" && !round.error) {
+  if (session.visibility === "private" && !isSubagent(session) && !round.error) {
     scheduleProfileUpdate(services.fetch, {
       spaceId,
       userId: session.createdBy,
