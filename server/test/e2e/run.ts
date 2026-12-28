@@ -1,5 +1,6 @@
-import { generateClientAssetsModule } from "#build";
 import { startTestServer, testBaseUrl, waitForServer } from "#test/helpers/server.ts";
+import { generateClientAssetsModule } from "../../scripts/client-assets.ts";
+import { generateClientManifestModule } from "../../scripts/client-manifest.ts";
 import { startFakeModel } from "./model.ts";
 import { seed } from "./seed.ts";
 
@@ -11,7 +12,7 @@ async function buildClient(): Promise<void> {
     stderr: "inherit",
   });
   if ((await build.exited) !== 0) throw new Error("web build failed");
-  await generateClientAssetsModule();
+  await Promise.all([generateClientAssetsModule(), generateClientManifestModule()]);
 }
 
 const PORT = Number(process.env.VEKTOR_E2E_PORT ?? 4398);
@@ -22,7 +23,6 @@ if (process.env.VEKTOR_E2E_SKIP_BUILD !== "1") await buildClient();
 const model = startFakeModel();
 const server = startTestServer(PORT, {
   VEKTOR_NO_AUTH: "1",
-  VEKTOR_IN_MEMORY_DB: "1",
   VEKTOR_SITE_URL: baseUrl,
   VEKTOR_API_URL: baseUrl,
   AUTH_SECRET: "e2e-test-secret",
