@@ -5,6 +5,7 @@ import { usePinnedSpaces } from "#composeables/usePinnedSpaces.ts";
 import { type Space as ApiSpace, useSpace } from "#composeables/useSpace.ts";
 import { useToast } from "#composeables/useToast.ts";
 import { useTranslation } from "#composeables/useTranslation.ts";
+import { hasSpacesOverview } from "#config";
 import {
   type MobileHosts,
   mobileHosts,
@@ -45,7 +46,12 @@ export function SpaceSwitcher(props: Props) {
   );
 
   const selectorSpaces = createMemo(() =>
-    spaceSelectorSlots(uiSpaces(), pinnedSpaceIds()),
+    spaceSelectorSlots(
+      uiSpaces(),
+      pinnedSpaceIds(),
+      // Without the overview this list is the only way to the others.
+      hasSpacesOverview() ? undefined : Number.POSITIVE_INFINITY,
+    ),
   );
 
   const currentUiSpace = createMemo(
@@ -116,7 +122,7 @@ export function SpaceSwitcher(props: Props) {
         variant={props.variant ?? "sidebar"}
         spaces={selectorSpaces()}
         current={currentUiSpace()}
-        allSpacesHref="/spaces"
+        allSpacesHref={hasSpacesOverview() ? "/spaces" : undefined}
         settingsHref={settingsHref()}
         canCreateSpaces={canCreateSpace() === true}
         canLeave={userCanLeaveSpace()}

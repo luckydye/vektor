@@ -1,6 +1,6 @@
 import { createMemo, createSignal, For, Show } from "solid-js";
 import { isServer } from "solid-js/web";
-import { api, type InstanceUser, type ReceivedInvitation } from "#api/client.ts";
+import { api, type InstanceUser } from "#api/client.ts";
 import { islandQueryClient } from "#composeables/islandQueryClient.ts";
 import { QueryClientContext } from "#composeables/query.ts";
 import { confirmDialog } from "#composeables/useDialogs.ts";
@@ -8,7 +8,6 @@ import { useInstanceUsers } from "#composeables/useInstanceUsers.ts";
 import { usePinnedSpaces } from "#composeables/usePinnedSpaces.ts";
 import { usePopoverSheets } from "#composeables/usePopoverSheets.ts";
 import { type Space as ApiSpace, useSpace } from "#composeables/useSpace.ts";
-import { useSpaceInvitations } from "#composeables/useSpaceInvitations.ts";
 import { useToast } from "#composeables/useToast.ts";
 import {
   LocaleContext,
@@ -22,8 +21,9 @@ import { CreateSpaceDialog } from "./CreateSpaceDialog.tsx";
 import { DeleteSpaceDialog } from "./DeleteSpaceDialog.tsx";
 import { DialogHost } from "./DialogHost.tsx";
 import { Icon, type IconName } from "./Icon.tsx";
-import { SpaceInvitations } from "./SpaceInvitations.tsx";
+import { ReceivedInvitations } from "./ReceivedInvitations.tsx";
 import { type OverviewSpace, SpacesOverview } from "./SpacesOverview.tsx";
+import { SpacesStart } from "./SpacesStart.tsx";
 import { ToastContainer } from "./ToastContainer.tsx";
 import { UserProfile } from "./UserProfile.tsx";
 import { UsersOverview } from "./UsersOverview.tsx";
@@ -40,6 +40,8 @@ interface Props {
   cacheScope?: string;
   lang: string;
   initialTab?: SpacesTab;
+  /** Set on an instance without the overview, which only gets people into a space. */
+  start?: { spaceSlug: string | null };
 }
 
 function SpacesRail(props: {
@@ -115,28 +117,8 @@ function SpacesOverviewContainer() {
   } = useSpace();
   const toast = useToast();
   const { pinnedSpaceIds, togglePin } = usePinnedSpaces();
-  const { invitations, answering, linkIsDead, accept, decline } = useSpaceInvitations(
-    isServer ? null : new URLSearchParams(window.location.search).get("invitation"),
-  );
   const [showCreateDialog, setShowCreateDialog] = createSignal(false);
   const [pendingDelete, setPendingDelete] = createSignal<OverviewSpace | null>(null);
-
-  async function acceptInvitation(invitation: ReceivedInvitation) {
-    try {
-      await accept(invitation);
-      window.location.href = `/${invitation.space.slug}/`;
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : t("Failed to accept"));
-    }
-  }
-
-  async function declineInvitation(invitation: ReceivedInvitation) {
-    try {
-      await decline(invitation);
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : t("Failed to decline"));
-    }
-  }
 
   const overviewSpaces = createMemo(() => {
     const pinned = pinnedSpaceIds();
@@ -216,23 +198,42 @@ function SpacesOverviewContainer() {
         }}
         canCreate={canCreateSpace() === true}
       >
-        <Show when={linkIsDead()}>
-          <p class="rounded-card border border-line bg-surface-sunken p-3 text-ink-muted text-ui-sm">
-            {t(
-              "This invitation is no longer open, or it was sent to another email address than the one you are signed in with.",
-            )}
-          </p>
-        </Show>
-        <Show when={invitations().length > 0}>
-          <SpaceInvitations
-            invitations={invitations()}
-            answering={answering()}
-            onAccept={(invitation) => void acceptInvitation(invitation)}
-            onDecline={(invitation) => void declineInvitation(invitation)}
-          />
-        </Show>
+        <ReceivedInvitations />
       </SpacesOverview>
     </main>
+  );
+}
+
+function SpacesStartContainer(props: { spaceSlug: string | null }) {
+  const { createSpace, canCreateSpace } = useSpace();
+  const [showCreateDialog, setShowCreateDialog] = createSignal(false);
+  usePopoverSheets();
+
+  return (
+    <>
+      <CreateSpaceDialog
+        show={showCreateDialog()}
+        onUpdateShow={setShowCreateDialog}
+        onCreate={async (data) => {
+          const newSpace = await createSpace(data.name, data.slug, {
+            brandColor: data.brandColor,
+            logoSvg: data.logoSvg,
+          });
+          window.location.href = `/${newSpace.slug}/`;
+        }}
+      />
+      <SpacesStart
+        continueHref={props.spaceSlug && `/${props.spaceSlug}/`}
+        canCreate={canCreateSpace() === true}
+        onCreate={() => setShowCreateDialog(true)}
+        profile={<UserProfile />}
+      >
+        <ReceivedInvitations />
+      </SpacesStart>
+      <ToastContainer />
+      <DialogHost />
+      <AndroidAssistantLauncher />
+    </>
   );
 }
 
@@ -340,7 +341,9 @@ export function SpacesApp(props: Props) {
   return (
     <LocaleContext.Provider value={props.lang}>
       <QueryClientContext.Provider value={islandQueryClient()}>
-        <SpacesShell initialTab={props.initialTab} />
+        <Show when={props.start} fallback={<SpacesShell initialTab={props.initialTab} />}>
+          {(start) => <SpacesStartContainer spaceSlug={start().spaceSlug} />}
+        </Show>
       </QueryClientContext.Provider>
     </LocaleContext.Provider>
   );

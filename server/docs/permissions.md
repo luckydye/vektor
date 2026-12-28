@@ -155,6 +155,11 @@ handed to whoever can sign up. `VEKTOR_MAX_SPACES_PER_USER` caps the spaces one 
 created and still holds — 50 unless set, and uncapped at `0`. Deleting a space frees its
 slot; instance admins are exempt, since they already own every space that exists.
 
+`VEKTOR_SPACES_OVERVIEW=0` takes away the page at `/spaces` that lists and manages all
+spaces and users, for an instance hosted for the public. The route then only offers what
+gets somebody into a space: their invitations, and creating a first one. It is a matter of
+interface, not of access: the API answers as before.
+
 ## Administering the instance
 
 `ADMIN_GROUPS` names the groups whose members are owner on every space that exists.

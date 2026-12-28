@@ -30,6 +30,7 @@ export function config() {
       COLLABORATION_HOST: process.env.VEKTOR_COLLABORATION_HOST,
 
       NO_AUTH: process.env.VEKTOR_NO_AUTH,
+      SPACES_OVERVIEW: process.env.VEKTOR_SPACES_OVERVIEW,
       IN_MEMORY_DB: process.env.VEKTOR_IN_MEMORY_DB,
       DATABASE_URL: process.env.VEKTOR_DATABASE_URL,
       DATA_DIR: process.env.VEKTOR_DATA_DIR,
@@ -183,6 +184,7 @@ export function config() {
     API_URL: publicEnv.VEKTOR_API_URL,
     COLLABORATION_HOST: publicEnv.VEKTOR_COLLABORATION_HOST,
     NO_AUTH: publicEnv.VEKTOR_NO_AUTH,
+    SPACES_OVERVIEW: publicEnv.VEKTOR_SPACES_OVERVIEW,
     AUTH_LOGIN: publicEnv.AUTH_LOGIN,
     OAUTH_PROVIDER_ID: publicEnv.OAUTH_PROVIDER_ID,
     EXTENSION_ALLOWED_SOURCES: publicEnv.VEKTOR_EXTENSION_ALLOWED_SOURCES,
@@ -249,6 +251,7 @@ export function getPublicEnv(): App.PublicEnv {
         ? "1"
         : undefined,
     VEKTOR_NO_AUTH: appConfig.NO_AUTH,
+    VEKTOR_SPACES_OVERVIEW: appConfig.SPACES_OVERVIEW,
     VEKTOR_EXTENSION_ALLOWED_SOURCES: appConfig.EXTENSION_ALLOWED_SOURCES,
     VEKTOR_MARKETPLACE_ENABLED: marketplaceOrigin() ? "1" : undefined,
     VEKTOR_TRANSCRIBE_ENABLED:
@@ -299,6 +302,12 @@ export function getLocalOrigin(): string {
 
 export function isIntegratedRunnerEnabled(): boolean {
   const raw = config().INTEGRATED_RUNNER;
+  return raw !== "0" && raw !== "false";
+}
+
+/** Whether the instance has the page that lists and manages all spaces and users. */
+export function hasSpacesOverview(): boolean {
+  const raw = config().SPACES_OVERVIEW;
   return raw !== "0" && raw !== "false";
 }
 

@@ -12,6 +12,7 @@ declare namespace App {
     VEKTOR_AI_ENABLED?: string;
     GOOGLE_AUTH_ENABLED?: string;
     VEKTOR_NO_AUTH?: string;
+    VEKTOR_SPACES_OVERVIEW?: string;
     VEKTOR_EXTENSION_ALLOWED_SOURCES?: string;
     VEKTOR_MARKETPLACE_ENABLED?: string;
     VEKTOR_TRANSCRIBE_ENABLED?: string;

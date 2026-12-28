@@ -11,6 +11,7 @@ import {
   verifyAccess,
   withShareLink,
 } from "#acl/guards.ts";
+import { listInvitationsFor } from "#acl/invitations.ts";
 import { Permission, ResourceType } from "#acl/permissions.ts";
 import { getUserSpaceRole } from "#acl/spaceAccess.ts";
 import { readableDocumentIds } from "#acl/store.ts";
@@ -18,7 +19,7 @@ import { resolveClientIp } from "#api/clientIp.ts";
 import { withSetCookie } from "#api/http.ts";
 import { checkRateLimit, SHARE_LINK_ROUTE_PATTERN } from "#api/rateLimit.ts";
 import type { ApiBindings, ApiContext } from "#api/server/types.ts";
-import { getPublicEnv, isHttpsSite } from "#config";
+import { getPublicEnv, hasSpacesOverview, isHttpsSite } from "#config";
 import { invoke } from "#core/client.ts";
 import apiMd from "#docs/api.md" with { type: "text" };
 import extensionsMd from "#docs/extensions.md" with { type: "text" };
@@ -127,6 +128,8 @@ export function registerWebRoutes(app: Hono<ApiBindings>, web: WebRuntime): void
   app.get("/", async (c) => {
     const { session, user, services } = requestInfo(c);
     if (!session) return c.redirect("/login");
+    // Without the overview, that route knows whether an invitation comes first.
+    if (!hasSpacesOverview()) return c.redirect("/spaces");
 
     const activeSpaceSlug = await resolveActiveSpaceSlug(
       services,
@@ -202,18 +205,33 @@ export function registerWebRoutes(app: Hono<ApiBindings>, web: WebRuntime): void
   });
 
   app.get("/spaces", async (c) => {
-    const { url, lang, user, session, publicEnv } = requestInfo(c);
-    if (!session) {
+    const { url, lang, user, session, publicEnv, services } = requestInfo(c);
+    if (!session || !user) {
       return c.redirect(`/login?next=${encodeURIComponent(url.pathname + url.search)}`);
+    }
+
+    let start: { spaceSlug: string | null } | undefined;
+    if (!hasSpacesOverview()) {
+      const spaceSlug = await resolveActiveSpaceSlug(
+        services,
+        user.id,
+        getCookie(c, LAST_VISITED_SPACE_KEY),
+      );
+      const invited =
+        url.searchParams.has("invitation") ||
+        (await listInvitationsFor(services.authDb, user, null)).length > 0;
+      if (spaceSlug && !invited) return c.redirect(`/${spaceSlug}`);
+      start = { spaceSlug };
     }
 
     const initialTab = url.searchParams.get("tab") === "users" ? "users" : "spaces";
     return web.html(
       "spaces",
       {
-        cacheScope: user?.id ? `user:${user.id}` : "public",
+        cacheScope: `user:${user.id}`,
         lang,
         initialTab,
+        start,
       },
       { lang, title: "Spaces", publicEnv },
     );
