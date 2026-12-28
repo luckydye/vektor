@@ -1,10 +1,12 @@
+import { isServer } from "solid-js/web";
 import { QueryClient, setFallbackQueryClient } from "./query.ts";
 
 function createQueryClient() {
   return new QueryClient({
     defaultOptions: {
       queries: {
-        gcTime: 1000 * 30,
+        // A rendered page drops its client at once, and a timer would keep the server's process awake.
+        gcTime: isServer ? undefined : 1000 * 30,
         staleTime: 1000 * 30,
       },
     },
