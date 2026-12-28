@@ -7,11 +7,12 @@ export default defineConfig({
   testMatch: /.*\.e2e\.ts/,
   outputDir: "./test/e2e/.results",
 
-  fullyParallel: false,
-  workers: 1,
+  fullyParallel: true,
+  workers: 4,
   retries: 0,
   reporter: process.env.CI ? "line" : "list",
-  timeout: 60_000,
+  timeout: 15_000,
+  maxFailures: 5,
 
   use: {
     baseURL,
@@ -24,6 +25,10 @@ export default defineConfig({
           localStorage: [{ name: "onboarding-document-organization", value: "true" }],
         },
       ],
+    },
+    // Headless Chromium draws WebGL on the CPU unless told otherwise, several times slower.
+    launchOptions: {
+      args: process.platform === "darwin" ? ["--use-angle=metal", "--enable-gpu"] : [],
     },
     colorScheme: "light",
     locale: "en-US",

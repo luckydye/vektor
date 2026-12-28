@@ -103,7 +103,6 @@ beforeAll(async () => {
 
   serverProcess = startTestServer(PORT, {
     VEKTOR_NO_AUTH: "1",
-    VEKTOR_IN_MEMORY_DB: "1",
     VEKTOR_API_ONLY: "1",
   });
 

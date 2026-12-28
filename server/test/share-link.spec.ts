@@ -9,7 +9,7 @@ import {
   waitForServer,
 } from "./helpers/server.ts";
 
-const PORT = 7524;
+const PORT = 7616;
 const BASE_URL = testBaseUrl(PORT);
 const apiRequest = createSessionApiRequest(BASE_URL);
 
@@ -75,7 +75,6 @@ function basic(password: string): Record<string, string> {
 
 beforeAll(async () => {
   serverProcess = startTestServer(PORT, {
-    VEKTOR_IN_MEMORY_DB: "1",
     VEKTOR_EMAIL_AUTH: "1",
     AUTH_SECRET: process.env.AUTH_SECRET ?? "share-link-test-secret",
   });

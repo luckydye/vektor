@@ -67,6 +67,7 @@ let outsider: { id: string; name: string };
 
 beforeAll(async () => {
   serverProcess = startTestServer(PORT, {
+    VEKTOR_DATA_DIR: process.env.VEKTOR_DATA_DIR,
     VEKTOR_EMAIL_AUTH: "1",
     AUTH_SECRET: process.env.AUTH_SECRET ?? "space-members-groups-test-secret",
   });

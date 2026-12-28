@@ -8,7 +8,7 @@ import {
   waitForServer,
 } from "./helpers/server.ts";
 
-const PORT = 7493;
+const PORT = 7615;
 const BASE_URL = testBaseUrl(PORT);
 const apiRequest = createSessionApiRequest(BASE_URL);
 
@@ -131,7 +131,6 @@ async function expectRefused(response: Response): Promise<void> {
 beforeAll(async () => {
   process.env.AUTH_SECRET ??= "revision-access-test-secret-do-not-use-in-production";
   serverProcess = startTestServer(PORT, {
-    VEKTOR_IN_MEMORY_DB: "1",
     VEKTOR_EMAIL_AUTH: "1",
     VEKTOR_API_ONLY: "1",
     AUTH_SECRET: process.env.AUTH_SECRET,

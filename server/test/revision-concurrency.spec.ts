@@ -1,6 +1,5 @@
 import { createHash } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { deleteSpace } from "#spaces/spaces.ts";
 import {
   createApiRequest,
   startTestServer,
@@ -8,7 +7,6 @@ import {
   testBaseUrl,
   waitForServer,
 } from "./helpers/server.ts";
-import { services } from "./helpers/services.ts";
 
 const PORT = 7525;
 const BASE_URL = testBaseUrl(PORT);
@@ -35,9 +33,8 @@ beforeAll(async () => {
   spaceId = (await response.json()).space.id;
 });
 
-afterAll(async () => {
+afterAll(() => {
   serverProcess?.kill();
-  if (spaceId) await deleteSpace(services, spaceId);
 });
 
 function documentPath(id: string, suffix = ""): string {

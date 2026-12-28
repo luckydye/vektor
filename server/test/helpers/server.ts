@@ -89,6 +89,7 @@ function childEnv(): Record<string, string | undefined> {
   );
 }
 
+/** Keeps its databases in memory, unless the spec names a data folder to restart from or look into. */
 export function startTestServer(
   port: number,
   env: Record<string, string | undefined>,
@@ -116,6 +117,7 @@ export function startTestServer(
       HOST: "127.0.0.1",
       NODE_ENV: "test",
       VEKTOR_RATE_LIMIT: "0",
+      VEKTOR_IN_MEMORY_DB: env.VEKTOR_DATA_DIR ? "0" : "1",
       WRANGLER_SEND_METRICS: "false",
       ...env,
     },

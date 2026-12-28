@@ -26,7 +26,6 @@ let serverProcess: TestServerProcess;
 beforeAll(async () => {
   serverProcess = startTestServer(PORT, {
     VEKTOR_NO_AUTH: "1",
-    VEKTOR_IN_MEMORY_DB: "1",
     VEKTOR_API_ONLY: "1",
     VEKTOR_RATE_LIMIT: "1",
     VEKTOR_RATE_LIMIT_MAX: String(MAX),

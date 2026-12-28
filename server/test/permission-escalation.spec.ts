@@ -8,7 +8,7 @@ import {
   waitForServer,
 } from "./helpers/server.ts";
 
-const PORT = 7493;
+const PORT = 7614;
 const BASE_URL = testBaseUrl(PORT);
 const apiRequest = createSessionApiRequest(BASE_URL);
 const makeUser = (name: string) => createTestUser(BASE_URL, name, "test-escalation");
@@ -77,7 +77,6 @@ async function expectEditorStillNotOwner(): Promise<void> {
 
 beforeAll(async () => {
   serverProcess = startTestServer(PORT, {
-    VEKTOR_IN_MEMORY_DB: "1",
     VEKTOR_EMAIL_AUTH: "1",
     AUTH_SECRET: process.env.AUTH_SECRET ?? "escalation-test-secret-do-not-use",
   });

@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import {
   createSessionApiRequest,
   createTestUser,
@@ -47,7 +47,6 @@ async function triggeredDocumentIds(): Promise<string[]> {
 
 beforeAll(async () => {
   serverProcess = startTestServer(PORT, {
-    VEKTOR_IN_MEMORY_DB: "1",
     VEKTOR_EMAIL_AUTH: "1",
     AUTH_SECRET: process.env.AUTH_SECRET ?? "property-triggers-test-secret-do-not-use",
   });
@@ -236,33 +235,24 @@ describe("Trigger properties - firing", () => {
   });
 
   it("fires at, follows its from date, and never fires one armed in the past", async () => {
-    const soon = () => new Date(Date.now() + 2_000).toISOString();
+    const due = Date.now() + 2_000;
+    const createReminder = (at: number) =>
+      createDocument({
+        properties: {
+          reminder: {
+            value: { at: new Date(at).toISOString(), workflow: workflowId },
+            type: "trigger",
+          },
+        },
+      });
 
-    const fixed = await createDocument({
-      properties: {
-        reminder: { value: { at: soon(), workflow: workflowId }, type: "trigger" },
-      },
-    });
+    const fixed = await createReminder(due);
     const fixedId = (await fixed.json()).document.id;
 
-    const past = await createDocument({
-      properties: {
-        reminder: {
-          value: {
-            at: new Date(Date.now() - 60_000).toISOString(),
-            workflow: workflowId,
-          },
-          type: "trigger",
-        },
-      },
-    });
+    const past = await createReminder(due - 60_000);
     const pastId = (await past.json()).document.id;
 
-    const archived = await createDocument({
-      properties: {
-        reminder: { value: { at: soon(), workflow: workflowId }, type: "trigger" },
-      },
-    });
+    const archived = await createReminder(due);
     const archivedId = (await archived.json()).document.id;
     expect(
       (
@@ -284,30 +274,32 @@ describe("Trigger properties - firing", () => {
       },
     });
     const eventId = (await event.json()).document.id;
-    const anchor = new Date(Math.floor(Date.now() / 1000) * 1000 + 602_123).toISOString();
+    const anchor = new Date(due + 600_000).toISOString();
     expect(
       (await patchProperties(eventId, { eventStart: { value: anchor, type: "date" } }))
         .status,
     ).toBe(200);
 
-    const deadline = Date.now() + 45_000;
-    let fired: string[] = [];
-    while (Date.now() < deadline) {
-      fired = await triggeredDocumentIds();
-      if (fired.includes(fixedId) && fired.includes(eventId)) break;
-      await new Promise((resolve) => setTimeout(resolve, 1_000));
-    }
+    const waitUntilFired = (documentId: string) =>
+      vi.waitFor(async () => expect(await triggeredDocumentIds()).toContain(documentId), {
+        timeout: 15_000,
+        interval: 100,
+      });
+    await waitUntilFired(fixedId);
+    await waitUntilFired(eventId);
+    expect(
+      (await patchProperties(eventId, { eventStart: { value: anchor, type: "date" } }))
+        .status,
+    ).toBe(200);
 
-    expect(fired).toContain(fixedId);
-    expect(fired).toContain(eventId);
+    // Once a later reminder has fired, any other due one would have fired with it.
+    const later = await createReminder(Date.now() + 1_000);
+    await waitUntilFired((await later.json()).document.id);
+
+    const fired = await triggeredDocumentIds();
     expect(fired).not.toContain(pastId);
     expect(fired).not.toContain(archivedId);
     expect(fired.filter((id) => id === fixedId)).toHaveLength(1);
-    expect(
-      (await patchProperties(eventId, { eventStart: { value: anchor, type: "date" } }))
-        .status,
-    ).toBe(200);
-    await new Promise((resolve) => setTimeout(resolve, 35_000));
-    expect((await triggeredDocumentIds()).filter((id) => id === eventId)).toHaveLength(1);
-  }, 100_000);
+    expect(fired.filter((id) => id === eventId)).toHaveLength(1);
+  }, 40_000);
 });

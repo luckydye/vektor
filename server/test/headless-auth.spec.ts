@@ -12,7 +12,7 @@ import {
   waitForServer,
 } from "./helpers/server.ts";
 
-const PORT = 7593;
+const PORT = 7613;
 const BASE_URL = testBaseUrl(PORT);
 const CLIENT_ID = "vektor-headless";
 const SUBJECT = "issuer-subject-1";
@@ -158,7 +158,6 @@ function getSession(cookie: string): Promise<Response> {
 beforeAll(async () => {
   issuer = startStubIssuer();
   serverProcess = startTestServer(PORT, {
-    VEKTOR_IN_MEMORY_DB: "1",
     VEKTOR_API_ONLY: "1",
     VEKTOR_SITE_URL: BASE_URL,
     AUTH_SECRET: "headless-auth-test-secret-do-not-use-in-production",
@@ -387,7 +386,7 @@ describe("headless auth", () => {
 describe.skipIf(
   process.env.VEKTOR_TEST_WORKER === "1" || process.env.VEKTOR_TEST_BASE_URL,
 )("moving an instance with accounts to an issuer", () => {
-  const port = 7594;
+  const port = 7620;
   const baseUrl = testBaseUrl(port);
   const dataDir = mkdtempSync(join(tmpdir(), "vektor-link-"));
   const settings = {

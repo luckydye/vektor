@@ -125,7 +125,6 @@ async function seed(token: string): Promise<void> {
 beforeAll(async () => {
   work = mkdtempSync(join(tmpdir(), "vektor-git-access-"));
   serverProcess = startTestServer(PORT, {
-    VEKTOR_IN_MEMORY_DB: "1",
     VEKTOR_EMAIL_AUTH: "1",
     AUTH_SECRET: process.env.AUTH_SECRET,
   });

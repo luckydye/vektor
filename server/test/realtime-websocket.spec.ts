@@ -1,4 +1,4 @@
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import * as Y from "yjs";
 import { subscribeToAuthorizationChanges } from "#acl/events.ts";
 import { documentLockChangedKind } from "#realtime/changes.ts";
@@ -32,7 +32,7 @@ import {
 import "./helpers/services.ts";
 
 const PORT = 7486;
-const AUTH_PORT = 7487;
+const AUTH_PORT = 7618;
 const BASE_URL = testBaseUrl(PORT);
 const AUTH_BASE_URL = testBaseUrl(AUTH_PORT);
 const apiRequest = createApiRequest(BASE_URL);
@@ -249,13 +249,11 @@ async function createCategory(name: string, slug: string): Promise<void> {
 beforeAll(async () => {
   serverProcess = startTestServer(PORT, {
     VEKTOR_NO_AUTH: "1",
-    VEKTOR_IN_MEMORY_DB: "1",
     VEKTOR_API_ONLY: "1",
   });
   authServerProcess = startTestServer(AUTH_PORT, {
     AUTH_SECRET: "realtime-websocket-test-secret-do-not-use-in-production",
     VEKTOR_EMAIL_AUTH: "1",
-    VEKTOR_IN_MEMORY_DB: "1",
     VEKTOR_NO_AUTH: "0",
     VEKTOR_API_ONLY: "1",
   });
@@ -1284,7 +1282,7 @@ describe("Realtime WebSocket access revocation", () => {
   );
 });
 
-describe("Realtime WebSocket readonly documents", () => {
+describe.concurrent("Realtime WebSocket readonly documents", () => {
   const REVALIDATION_MS = 1_500;
 
   async function createDocument(
@@ -1475,9 +1473,7 @@ describe("Realtime WebSocket readonly documents", () => {
   );
 });
 
-describe("Realtime WebSocket writes against an open room", () => {
-  const PERSIST_MS = 6_500;
-
+describe.concurrent("Realtime WebSocket writes against an open room", () => {
   async function createDocument(title: string, content: string): Promise<string> {
     const response = await apiRequest(`/api/v1/spaces/${testSpaceId}/documents`, {
       method: "POST",
@@ -1487,12 +1483,17 @@ describe("Realtime WebSocket writes against an open room", () => {
     return (await response.json()).document.id;
   }
 
-  async function readStoredContent(documentId: string): Promise<string> {
-    const response = await apiRequest(
-      `/api/v1/spaces/${testSpaceId}/documents/${documentId}`,
+  async function waitForStoredContent(documentId: string, texts: string[]) {
+    await vi.waitFor(
+      async () => {
+        const response = await apiRequest(
+          `/api/v1/spaces/${testSpaceId}/documents/${documentId}`,
+        );
+        const { document } = await response.json();
+        for (const text of texts) expect(document.content).toContain(text);
+      },
+      { timeout: 15_000, interval: 100 },
     );
-    expect(response.status).toBe(200);
-    return (await response.json()).document.content;
   }
 
   it(
@@ -1521,11 +1522,7 @@ describe("Realtime WebSocket writes against an open room", () => {
         editor.socket.send(
           wsEncodeYjsUpdate(documentId, appendParagraph(editorDoc, "typed after save")),
         );
-        await Bun.sleep(PERSIST_MS);
-
-        const stored = await readStoredContent(documentId);
-        expect(stored).toContain("saved over http");
-        expect(stored).toContain("typed after save");
+        await waitForStoredContent(documentId, ["saved over http", "typed after save"]);
       } finally {
         editor.socket.close();
       }
@@ -1543,7 +1540,7 @@ describe("Realtime WebSocket writes against an open room", () => {
       first.socket.send(
         wsEncodeYjsUpdate(documentId, appendParagraph(clientDoc, "before the drop")),
       );
-      await Bun.sleep(PERSIST_MS);
+      await waitForStoredContent(documentId, ["before the drop"]);
       first.socket.close();
       await waitForClose(first.socket);
 
@@ -1582,11 +1579,11 @@ describe("Realtime WebSocket writes against an open room", () => {
             appendParagraph(clientDoc, "after the reconnect"),
           ),
         );
-        await Bun.sleep(PERSIST_MS);
-
-        const stored = await readStoredContent(documentId);
-        expect(stored).toContain("before the drop");
-        expect(stored).toContain("after the reconnect");
+        second.socket.close();
+        await waitForStoredContent(documentId, [
+          "before the drop",
+          "after the reconnect",
+        ]);
       } finally {
         second.socket.close();
       }

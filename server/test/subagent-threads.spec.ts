@@ -84,7 +84,6 @@ let spaceId: string;
 beforeAll(async () => {
   server = startTestServer(PORT, {
     VEKTOR_NO_AUTH: "1",
-    VEKTOR_IN_MEMORY_DB: "1",
     VEKTOR_API_ONLY: "1",
     VEKTOR_AI_PROVIDER: "ollama",
     VEKTOR_AI_MODEL: "fake",
@@ -112,12 +111,12 @@ async function acp(
 ): Promise<Response> {
   const response = await apiRequest("/api/v1/chat/acp", {
     method: "POST",
-    headers,
+    headers: { "X-Space-Id": spaceId, ...headers },
     body: JSON.stringify({
       jsonrpc: "2.0",
       id: 1,
       method,
-      params: { spaceId, ...params },
+      params,
     }),
   });
   expect(response.status).toBe(200);

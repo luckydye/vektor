@@ -52,6 +52,7 @@ const USER_SCOPED_ROUTES: Record<string, string> = {
   "/api/v1/transcribe/on-device": "describes the instance's speech model; no space data",
   "/api/v1/transcribe/on-device/[asset]": "the speech model's files; no space data",
   "/api/v1/users/me": "the caller's own profile",
+  "/api/v1/users/me/invitations": "invitations addressed to the caller",
   "/api/v1/users/suggestions": "invite suggestions from the caller's own groups",
 };
 
@@ -278,7 +279,6 @@ async function createFixture(ownerToken: string, label: string): Promise<Fixture
 
 beforeAll(async () => {
   serverProcess = startTestServer(PORT, {
-    VEKTOR_IN_MEMORY_DB: "1",
     VEKTOR_EMAIL_AUTH: "1",
     AUTH_SECRET: process.env.AUTH_SECRET ?? "matrix-test-secret-do-not-use",
     VEKTOR_MARKETPLACE_URL: "",

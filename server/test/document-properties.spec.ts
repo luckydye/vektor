@@ -194,7 +194,7 @@ describe("normalizeDocumentPropertyPatch", () => {
   });
 });
 
-const PORT = 7493;
+const PORT = 7612;
 const BASE_URL = testBaseUrl(PORT);
 const apiRequest = createApiRequest(BASE_URL);
 
@@ -204,7 +204,6 @@ let spaceId: string;
 beforeAll(async () => {
   serverProcess = startTestServer(PORT, {
     VEKTOR_NO_AUTH: "1",
-    VEKTOR_IN_MEMORY_DB: "1",
     VEKTOR_API_ONLY: "1",
   });
   await waitForServer(BASE_URL);

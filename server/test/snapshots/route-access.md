@@ -108,6 +108,10 @@
 | `/api/v1/spaces/[spaceId]/integrations/[provider]/connect` | POST | 401 | 403 | 400 | 400 | 400 |  |
 | `/api/v1/spaces/[spaceId]/integrations/[provider]/proxy` | POST | 401 | 403 | 400 | 400 | 400 |  |
 | `/api/v1/spaces/[spaceId]/integrations/[provider]/start` | GET | 302 | 403 | 400 | 400 | 400 |  |
+| `/api/v1/spaces/[spaceId]/invitations` | GET | 401 | 403 | 403 | 403 | 200 |  |
+| `/api/v1/spaces/[spaceId]/invitations` | POST | 401 | 403 | 403 | 403 | 400 |  |
+| `/api/v1/spaces/[spaceId]/invitations/[invitationId]` | DELETE | 401 | 404 | 404 | 404 | 404 |  |
+| `/api/v1/spaces/[spaceId]/invitations/[invitationId]` | POST | 401 | 404 | 404 | 404 | 404 |  |
 | `/api/v1/spaces/[spaceId]/jobs/blobs/[blobId]` | GET | 401 | 403 | 404 | 404 | 404 | no fixture for blobId |
 | `/api/v1/spaces/[spaceId]/jobs/run` | POST | 401 | 403 | 403 | 400 | 400 |  |
 | `/api/v1/spaces/[spaceId]/leave` | POST | 401 | 403 | 200 | 200 | 404 |  |
@@ -165,4 +169,5 @@
 | `/api/v1/url-metadata` | GET | 401 | 400 | 400 | 400 | 400 |  |
 | `/api/v1/users` | GET | 401 | 403 | 200 | 200 | 200 |  |
 | `/api/v1/users/me` | GET | 401 | 200 | 200 | 200 | 200 | caller-scoped — the caller's own profile |
+| `/api/v1/users/me/invitations` | GET | 401 | 200 | 200 | 200 | 200 | caller-scoped — invitations addressed to the caller |
 | `/api/v1/users/suggestions` | GET | 401 | 200 | 200 | 200 | 200 | caller-scoped — invite suggestions from the caller's own groups |

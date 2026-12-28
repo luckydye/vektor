@@ -49,7 +49,7 @@ export default defineConfig({
           setupFiles: ["./test/setup.ts"],
           restoreMocks: true,
           unstubGlobals: true,
-          fileParallelism: false,
+          maxWorkers: 4,
           isolate: false,
           globalSetup: ["./test/helpers/dataDir.ts"],
         },

@@ -9,7 +9,7 @@ import {
 
 process.env.AUTH_SECRET ??= "chat-revert-test-secret-do-not-use-in-production";
 
-const PORT = 7593;
+const PORT = 7610;
 const BASE_URL = testBaseUrl(PORT);
 const apiRequest = createApiRequest(BASE_URL);
 
@@ -61,7 +61,6 @@ let spaceId: string;
 beforeAll(async () => {
   server = startTestServer(PORT, {
     VEKTOR_NO_AUTH: "1",
-    VEKTOR_IN_MEMORY_DB: "1",
     VEKTOR_API_ONLY: "1",
     VEKTOR_AI_PROVIDER: "ollama",
     VEKTOR_AI_MODEL: "fake",

@@ -1,3 +1,6 @@
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import type { Subprocess } from "bun";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import {
@@ -68,7 +71,10 @@ const model = Bun.serve({
   },
 });
 
+const dataDir = mkdtempSync(join(tmpdir(), "vektor-restart-"));
+
 const serverEnv = {
+  VEKTOR_DATA_DIR: dataDir,
   VEKTOR_NO_AUTH: "1",
   VEKTOR_API_ONLY: "1",
   VEKTOR_AI_PROVIDER: "ollama",
@@ -87,6 +93,7 @@ beforeAll(async () => {
 afterAll(() => {
   server?.kill("SIGKILL");
   model.stop(true);
+  rmSync(dataDir, { recursive: true, force: true });
 });
 
 async function acp(

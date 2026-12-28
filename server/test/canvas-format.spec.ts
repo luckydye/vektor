@@ -356,7 +356,6 @@ describe("canvas object store", () => {
   beforeAll(async () => {
     process = startTestServer(PORT, {
       VEKTOR_NO_AUTH: "1",
-      VEKTOR_IN_MEMORY_DB: "1",
       VEKTOR_API_ONLY: "1",
     });
     await waitForServer(server.baseUrl);
@@ -744,7 +743,7 @@ describe("canvas object store", () => {
 });
 
 describe("canvas durability across a server crash", () => {
-  const PORT = 7494;
+  const PORT = 7619;
   const dataDir = mkdtempSync(path.join(tmpdir(), "vektor-canvas-"));
   const server: Server = {
     baseUrl: testBaseUrl(PORT),

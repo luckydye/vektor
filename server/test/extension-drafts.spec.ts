@@ -68,7 +68,6 @@ async function installedVersion(): Promise<string | undefined> {
 
 beforeAll(async () => {
   serverProcess = startTestServer(PORT, {
-    VEKTOR_IN_MEMORY_DB: "1",
     VEKTOR_API_ONLY: "1",
     VEKTOR_EMAIL_AUTH: "1",
     AUTH_SECRET: "extension-drafts-test-secret",

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createJobEngine } from "#services/bun/jobEngine.ts";
+import { createNativeJobEngine } from "#services/bun/jobEngine.ts";
 import { getNativeExec } from "#services/bun/native.ts";
 
 describe("native JavaScript runtime", () => {
@@ -150,7 +150,7 @@ describe("native JavaScript runtime", () => {
       "process",
     ];
 
-    const { missing } = await createJobEngine({ maxConcurrentJobs: 1 }).run({
+    const { missing } = await createNativeJobEngine(1).run({
       script: `const names = ${JSON.stringify(expected)};
         return { missing: names.filter((name) => typeof globalThis[name] === "undefined") };`,
       inputs: {},

@@ -70,7 +70,6 @@ function bearerRequest(path: string, token: string, options: RequestInit = {}) {
 
 beforeAll(async () => {
   server = startTestServer(PORT, {
-    VEKTOR_IN_MEMORY_DB: "1",
     VEKTOR_EMAIL_AUTH: "1",
     VEKTOR_API_ONLY: "1",
     AUTH_SECRET: "wiki-roles-acceptance-secret-do-not-use-in-production",

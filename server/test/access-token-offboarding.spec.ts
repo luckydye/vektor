@@ -170,7 +170,6 @@ async function expectRevoked(token: { id: string; token: string }): Promise<void
 
 beforeAll(async () => {
   serverProcess = startTestServer(PORT, {
-    VEKTOR_IN_MEMORY_DB: "1",
     VEKTOR_EMAIL_AUTH: "1",
     AUTH_SECRET: process.env.AUTH_SECRET ?? "token-offboarding-test-secret",
   });

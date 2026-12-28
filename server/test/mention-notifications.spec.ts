@@ -1,7 +1,8 @@
 import { Database } from "bun:sqlite";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { deleteSpace } from "#spaces/spaces.ts";
 import {
   createSessionApiRequest,
   createTestUser,
@@ -11,9 +12,9 @@ import {
   testBaseUrl,
   waitForServer,
 } from "./helpers/server.ts";
-import { services } from "./helpers/services.ts";
 
 const PORT = 7498;
+const dataDir = mkdtempSync(path.join(tmpdir(), "vektor-mentions-"));
 const BASE_URL = testBaseUrl(PORT);
 const apiRequest = createSessionApiRequest(BASE_URL);
 
@@ -32,7 +33,7 @@ interface OutboxRow {
 
 /** Read from the file, as the server's own email worker claims the rows at any moment. */
 function outbox(): OutboxRow[] {
-  const file = path.join(process.env.VEKTOR_DATA_DIR ?? "", "spaces", `${spaceId}.db`);
+  const file = path.join(dataDir, "spaces", `${spaceId}.db`);
   using database = new Database(file, { readonly: true });
   return database
     .query<OutboxRow, []>(
@@ -101,6 +102,7 @@ async function publish(html: string): Promise<void> {
 
 beforeAll(async () => {
   serverProcess = startTestServer(PORT, {
+    VEKTOR_DATA_DIR: dataDir,
     VEKTOR_EMAIL_AUTH: "1",
     VEKTOR_API_ONLY: "1",
     AUTH_SECRET: process.env.AUTH_SECRET ?? "mention-notifications-test-secret",
@@ -139,9 +141,9 @@ beforeAll(async () => {
   documentId = (await documentResponse.json()).document.id;
 }, 60_000);
 
-afterAll(async () => {
+afterAll(() => {
   serverProcess?.kill();
-  if (spaceId) await deleteSpace(services, spaceId);
+  rmSync(dataDir, { recursive: true, force: true });
 });
 
 describe("Mention notifications", () => {

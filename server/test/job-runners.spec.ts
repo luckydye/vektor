@@ -158,7 +158,6 @@ const WORKFLOW = `
 beforeAll(async () => {
   server = startTestServer(PORT, {
     VEKTOR_NO_AUTH: "1",
-    VEKTOR_IN_MEMORY_DB: "1",
     VEKTOR_API_ONLY: "1",
     VEKTOR_JOB_FETCH_ALLOW_PRIVATE: "1",
     VEKTOR_SITE_URL: BASE_URL,

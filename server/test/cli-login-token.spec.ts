@@ -8,7 +8,7 @@ import {
   waitForServer,
 } from "./helpers/server.ts";
 
-const PORT = 7493;
+const PORT = 7611;
 const BASE_URL = testBaseUrl(PORT);
 const apiRequest = createSessionApiRequest(BASE_URL);
 const REDIRECT_URI = "http://127.0.0.1:9999/callback";
@@ -162,7 +162,6 @@ function createDocumentWithToken(token: string, title: string): Promise<Response
 
 beforeAll(async () => {
   serverProcess = startTestServer(PORT, {
-    VEKTOR_IN_MEMORY_DB: "1",
     VEKTOR_EMAIL_AUTH: "1",
     AUTH_SECRET:
       process.env.AUTH_SECRET ?? "cli-token-test-secret-do-not-use-in-production",

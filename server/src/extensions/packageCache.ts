@@ -7,7 +7,7 @@ export const MAX_PACKAGE_ENTRY_BYTES = 64 * 1024 * 1024;
 
 export const MAX_PACKAGE_BYTES = 128 * 1024 * 1024;
 
-export const CACHE_MAX_BYTES = 256 * 1024 * 1024;
+const CACHE_MAX_BYTES = 256 * 1024 * 1024;
 
 interface CachedPackage {
   files: Unzipped;

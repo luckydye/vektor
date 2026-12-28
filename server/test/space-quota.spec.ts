@@ -34,7 +34,6 @@ async function createdSpaceId(session: TestUserSession, slug: string): Promise<s
 
 beforeAll(async () => {
   serverProcess = startTestServer(PORT, {
-    VEKTOR_IN_MEMORY_DB: "1",
     VEKTOR_API_ONLY: "1",
     VEKTOR_EMAIL_AUTH: "1",
     VEKTOR_MAX_SPACES_PER_USER: String(LIMIT),

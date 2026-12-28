@@ -64,6 +64,7 @@ async function assignUserToGroup(userId: string, groups: string[]): Promise<void
 
 beforeAll(async () => {
   serverProcess = startTestServer(PORT, {
+    VEKTOR_DATA_DIR: process.env.VEKTOR_DATA_DIR,
     VEKTOR_EMAIL_AUTH: "1",
     AUTH_LOGIN: "false",
     GOOGLE_CLIENT_ID: "test-client",

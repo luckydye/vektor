@@ -18,7 +18,7 @@ const ALLOWED: Record<string, { calls: number; why: string }> = {
     calls: 2,
     why: "the guarded fetch's connection on Bun: the plain and the pinned call, after validation",
   },
-  "src/services/cloudflare/index.ts": {
+  "src/services/cloudflare/fetch.ts": {
     calls: 1,
     why: "the guarded fetch's connection on Cloudflare, after validation",
   },
@@ -65,14 +65,6 @@ const ALLOWED: Record<string, { calls: number; why: string }> = {
   },
 
   "src/agent/toolkit/api.ts": { calls: 1, why: "own API by configured apiUrl" },
-  "src/jobs/runtime/capabilities.ts": {
-    calls: 2,
-    why: "own API for the space and job-token capabilities; the job `fetch` capability uses services.fetch",
-  },
-  "../packages/agent/src/acp/httpClient.ts": {
-    calls: 1,
-    why: "own API, /api/v1/chat/acp, by the url the caller passes in",
-  },
 
   "src/api/ApiClient.ts": { calls: 7, why: "browser-side client for our own API" },
 };
@@ -135,7 +127,9 @@ describe("server-side fetch call sites", () => {
   });
 
   it.each(MUST_USE_SAFE_FETCH)("%s fetches only through the guarded fetch", (file) => {
-    expect(readFileSync(file, "utf8")).toMatch(/services\.fetch\(|[fF]etch: SafeFetch/);
+    expect(readFileSync(file, "utf8")).toMatch(
+      /services\.fetch\(|[fF]etch: SafeFetch|: ModelAccess/,
+    );
     expect(countBareFetches(file)).toBe(ALLOWED[file]?.calls ?? 0);
   });
 });

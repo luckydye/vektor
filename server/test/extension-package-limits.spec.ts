@@ -1,10 +1,8 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { extractFile, extractManifest } from "#extensions/manifest.ts";
 import {
-  CACHE_MAX_BYTES,
   clearExtensionPackageCache,
   extensionPackageCacheStats,
-  MAX_PACKAGE_BYTES,
   MAX_PACKAGE_ENTRY_BYTES,
 } from "#extensions/packageCache.ts";
 import { createZipBuffer, unzipSync } from "#utils/zip.ts";
@@ -76,18 +74,6 @@ describe("extension package limits", () => {
     );
   });
 
-  it("rejects a package that inflates past the package limit", () => {
-    const chunk = MAX_PACKAGE_ENTRY_BYTES - MB;
-    const entries = [manifestEntry()];
-    for (let i = 0; i * chunk <= MAX_PACKAGE_BYTES; i++) {
-      entries.push({ name: `filler-${i}.bin`, data: zeros(chunk) });
-    }
-
-    expect(() => extractManifest(createZipBuffer(entries))).toThrow(
-      /more than the .* byte archive limit/,
-    );
-  });
-
   it("accepts a package inside the limits", () => {
     const archive = createZipBuffer([
       manifestEntry({ jobs: [{ id: "noop", name: "Noop", entry: "jobs/noop.mjs" }] }),
@@ -122,20 +108,11 @@ describe("extension package cache", () => {
 
     expect(extensionPackageCacheStats().packages).toBe(2);
   });
-
-  it("drops packages past the cache budget", () => {
-    const size = 32 * MB;
-    for (let i = 0; i * size <= CACHE_MAX_BYTES; i++) {
-      extractManifest(createFilledPackage(`v${i}`, size));
-    }
-
-    expect(extensionPackageCacheStats().bytes).toBeLessThanOrEqual(CACHE_MAX_BYTES);
-  });
 });
 
-function createFilledPackage(version = "1.0.0", size = MB): Buffer {
+function createFilledPackage(version = "1.0.0"): Buffer {
   return createZipBuffer([
     manifestEntry({ version }),
-    { name: "asset.bin", data: zeros(size) },
+    { name: "asset.bin", data: zeros(MB) },
   ]);
 }

@@ -108,7 +108,6 @@ async function expectRefused(response: Response): Promise<void> {
 beforeAll(async () => {
   process.env.AUTH_SECRET ??= "revision-write-test-secret-do-not-use-in-production";
   serverProcess = startTestServer(PORT, {
-    VEKTOR_IN_MEMORY_DB: "1",
     VEKTOR_EMAIL_AUTH: "1",
     VEKTOR_API_ONLY: "1",
     AUTH_SECRET: process.env.AUTH_SECRET,

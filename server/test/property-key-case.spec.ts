@@ -139,6 +139,7 @@ let spaceId: string;
 
 beforeAll(async () => {
   serverProcess = startTestServer(PORT, {
+    VEKTOR_DATA_DIR: process.env.VEKTOR_DATA_DIR,
     VEKTOR_NO_AUTH: "1",
     VEKTOR_API_ONLY: "1",
   });
