@@ -262,7 +262,7 @@ async fn reads_and_writes_the_rest_of_a_ts_written_space() {
             managed_by: None,
             parent_session_id: None,
             thread_root_seq: None,
-            runs_on_machine: false,
+            runs_on_runner: false,
         },
     )
     .await;

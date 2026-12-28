@@ -229,7 +229,7 @@ export async function withChatAgent<T>(
 ): Promise<T> {
   const key = chatKey(request);
   if (prompting.has(key)) {
-    throw new Error("The agent on the machine is still answering this chat.");
+    throw new Error("The agent on the runner is still answering this chat.");
   }
   prompting.add(key);
   try {
@@ -245,7 +245,7 @@ export async function withChatAgent<T>(
       agent: session.agent,
       isNew: session !== current,
       async prompt(text, turn) {
-        if (!isOpen(session)) throw new Error("The session of the agent on the machine was closed.");
+        if (!isOpen(session)) throw new Error("The session of the agent on the runner was closed.");
         session.turn = turn;
         if (session.screen) turn.onScreen(session.id);
         const result = await prompt(services.jobs, session, text, request.signal);

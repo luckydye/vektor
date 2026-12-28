@@ -19,7 +19,7 @@ pub const SPACE_MIGRATIONS: &[(i64, &str)] = &[
     (34, "background text extraction"),
     (35, "extension versions and drafts"),
     (36, "file reference id"),
-    (37, "subagents on machines"),
+    (37, "subagents on runners"),
 ];
 
 struct Pending {
@@ -141,8 +141,8 @@ const AFTER_CHAT_SESSIONS: &[Pending] = &[
     },
     Pending {
         id: 37,
-        name: "subagents on machines",
-        columns: &[("chat_session", "runs_on_machine INTEGER NOT NULL DEFAULT 0")],
+        name: "subagents on runners",
+        columns: &[("chat_session", "runs_on_runner INTEGER NOT NULL DEFAULT 0")],
         statements: &[],
     },
 ];

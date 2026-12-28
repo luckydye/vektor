@@ -5,7 +5,7 @@ import type { Services } from "#services/services.ts";
 import { withChatAgent } from "./agents.ts";
 
 /** Has an agent on a runner answer a chat; resolves with the rows that `onRows` did not get. */
-export function runMachineTurn(
+export function runRunnerTurn(
   services: Pick<Services, "fetch" | "jobs">,
   options: {
     session: StoredChatSession;
@@ -83,7 +83,7 @@ export function runMachineTurn(
     const rest = takeText();
     if (stopReason === "error") {
       onRows(rest);
-      throw new Error(error ?? "The agent on the machine failed.");
+      throw new Error(error ?? "The agent on the runner failed.");
     }
     return rest.length ? rest : [{ role: "assistant", content: "(no output)" }];
   });

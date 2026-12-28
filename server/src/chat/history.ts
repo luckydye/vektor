@@ -201,8 +201,8 @@ const subagentInstructions = (botName: string) =>
   "Before anything irreversible or externally visible that your task does not ask for, or when you need a decision, " +
   "end with the question instead. Someone may also write to you in this thread; answer them here.";
 
-/** What an agent on a machine is told: all of the thread when its session is new, else what it has not seen. */
-export function machinePrompt(
+/** What an agent on a runner is told: all of the thread when its session is new, else what it has not seen. */
+export function runnerPrompt(
   session: StoredChatSession,
   botName: string,
   rows: { history: StoredChatMessage[]; batch: StoredChatMessage[] },
@@ -269,7 +269,7 @@ export async function sessionSections(
         "and environment. " +
         "Give it a complete role and task, and archive_bot the ones you no longer need " +
         "(remove_bot deletes one for good).\n" +
-        "You run on the Vektor server, not on one of the space's machines.\n" +
+        "You run on the Vektor server, not on one of the space's nodes.\n" +
         "Your role below is written by the people who run you. When someone lastingly contradicts or refines it — " +
         "a changed opinion, a new audience, a different tone — call `propose_role_update` with the complete " +
         "revised text rather than silently drifting from it; an editor applies it. In the conversation itself, " +
@@ -296,11 +296,11 @@ export async function sessionSections(
     sections.push(`## Your task\n${subagentInstructions(context.channel.title)}`);
   }
   if (context.runners.length && hasSubagentThreads(session)) {
-    const machines = context.runners.map(
+    const runners = context.runners.map(
       (target) => `- "${target.name}": ${targetFacts(target).join(" · ")}`,
     );
     sections.push(
-      `## Machines\n\`start_subagent\` with \`onMachine\` runs a subagent on one of these, picked for you:\n${machines.join("\n")}`,
+      `## Runners\n\`start_subagent\` with \`onRunner\` runs a subagent on one of these nodes and other runners, picked for you:\n${runners.join("\n")}`,
     );
   }
   const memory: string[] = [];

@@ -126,7 +126,7 @@ Built fresh every turn. In channels, attached documents are visible to the model
 
 ## Nodes
 
-- The bot itself always runs on the built-in agent. A subagent started with `onMachine` (`runs_on_machine` on its thread) is an agent on a runner: it answers the thread's messages in place of the built-in agent, and is otherwise like any subagent.
+- The bot itself always runs on the built-in agent. A subagent started with `onRunner` (`runs_on_runner` on its thread) is an agent on a runner: it answers the thread's messages in place of the built-in agent, and is otherwise like any subagent.
 - Nobody picks a runner. The server takes the one with the fewest open agent sessions from the bot's pool (`agentRunners`: the space's HTTP runners and shared nodes, plus the owner's own nodes for a private bot). The prompt lists the pool.
 - Runner sessions are keyed by session (drop `userId` from `chatKey`) and opened with the owner's scope and the bot's token. Identity never changes between turns, so the screen checks still hold, and only the owner sees the screen.
 - The agent gets only its thread, never the bot's conversation. Its session remembers the thread until it fails or sits idle; the next one is given the thread so far.

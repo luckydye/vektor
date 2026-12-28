@@ -14,7 +14,7 @@ import {
   compactMemory,
   hydrateMessageImages,
   isAnsweredRow,
-  machinePrompt,
+  runnerPrompt,
   type RoundContext,
   recentVoiceHistory,
   roundContext,
@@ -44,7 +44,7 @@ import { appLogger } from "#observability/logger.ts";
 import { sendSyncEvent } from "#realtime/events.ts";
 import { realtimeTopics } from "#realtime/protocol.ts";
 import { closeChat } from "#runners/agents.ts";
-import { runMachineTurn } from "#runners/chat.ts";
+import { runRunnerTurn } from "#runners/chat.ts";
 import type { Services } from "#services/services.ts";
 
 export type ChatRound = {
@@ -647,7 +647,7 @@ async function runRound(
             session,
             channel: context.channel,
             ownerId: context.ownerId,
-            hasMachines: context.runners.length > 0,
+            hasRunners: context.runners.length > 0,
             post: (thread, text) =>
               postChatMessage(
                 services,
@@ -743,13 +743,13 @@ async function runRound(
     };
   };
 
-  const answerOnMachine = (context: RoundContext) =>
-    runMachineTurn(services, {
+  const answerOnRunner = (context: RoundContext) =>
+    runRunnerTurn(services, {
       session,
       channel: context.channel,
       ownerId: context.ownerId,
       jobToken: context.jobToken,
-      prompt: machinePrompt(session, context.channel.title, { history, batch }, names),
+      prompt: runnerPrompt(session, context.channel.title, { history, batch }, names),
       signal,
       onEvent: (event) => emitRoundEvent(round, event),
       onRows: (rowsOfStep) => saveStep(rowsOfStep, { messages: 0 }, null),
@@ -759,8 +759,8 @@ async function runRound(
   let finalShellSnapshot: Uint8Array | null = null;
   try {
     const context = await roundContext(services, spaceId, session, loop.jobToken);
-    if (session.runsOnMachine) {
-      closing = await answerOnMachine(context);
+    if (session.runsOnRunner) {
+      closing = await answerOnRunner(context);
     } else {
       const answered = await answer(context);
       closing = answered.rows;

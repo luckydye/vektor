@@ -80,7 +80,7 @@ The job keeps running after the answer, so the process must outlive the request.
 
 A runner that names agents when asked to `describe` runs them. The owner clicks Check on the runner after giving it its secret, and the server keeps the answer.
 
-A chat bot always runs on Vektor's built-in agent. While the space has a runner with an agent, the bot can start a subagent there (`start_subagent` with `onMachine`). It works in the background in its own thread, and every message in that thread goes to the agent. Nobody picks the runner: the server takes the one with the fewest open agent sessions, and its first agent, from the bot's pool. A thread stays on that runner until the session ends or the runner goes away; a new session is given the thread so far. The agent gets the task alone, not the conversation the bot has. Each turn is one `agent` request:
+A chat bot always runs on Vektor's built-in agent. While the space has a runner with an agent, the bot can start a subagent there (`start_subagent` with `onRunner`). It works in the background in its own thread, and every message in that thread goes to the agent. Nobody picks the runner: the server takes the one with the fewest open agent sessions, and its first agent, from the bot's pool. A thread stays on that runner until the session ends or the runner goes away; a new session is given the thread so far. The agent gets the task alone, not the conversation the bot has. Each turn is one `agent` request:
 
 ```json
 {

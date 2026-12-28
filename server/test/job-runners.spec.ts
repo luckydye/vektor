@@ -32,7 +32,7 @@ type OllamaRequest = {
 
 const REPORT = "subagent (event): ";
 
-/** Hands each message's text to a subagent on a machine, and passes on what it reports. */
+/** Hands each message's text to a subagent on a node, and passes on what it reports. */
 const model = Bun.serve({
   port: 0,
   hostname: "127.0.0.1",
@@ -43,7 +43,7 @@ const model = Bun.serve({
       ({ role, content }) => role === "user" && !content.startsWith("Context for this"),
     );
     const line = posted?.content.split("\n")[0] ?? "";
-    const args = { title: "Do it", task: line.split(": ").at(-1), onMachine: true };
+    const args = { title: "Do it", task: line.split(": ").at(-1), onRunner: true };
     const message = !tools?.length
       ? { content: "ok" }
       : last?.role === "tool"
@@ -372,7 +372,7 @@ describe("a bot with an ACP agent on a node", () => {
       `/api/v1/spaces/${spaceId}/chat/sessions?parent=${sessionId}`,
     );
     expect(sessions).toMatchObject([
-      { title: "Do it", managedBy: sessionId, runsOnMachine: true, running: false },
+      { title: "Do it", managedBy: sessionId, runsOnRunner: true, running: false },
     ]);
     const threadId = sessions[0].id;
     expect(await answered(threadId, "echo hello")).toMatchObject([
