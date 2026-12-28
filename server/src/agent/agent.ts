@@ -6,6 +6,7 @@ import {
   type ChatMessage,
   type SettleTokens,
 } from "@vektorapp/agent";
+import { parseJobToken } from "#acl/jobToken.ts";
 import type { AgentSpace } from "#agent/toolkit/config.ts";
 import type { ConnectOffer } from "#agent/tools/connectIntegration.ts";
 import type { ScreenContext } from "#agent/tools/readScreen.ts";
@@ -300,6 +301,7 @@ export interface AgentHost {
     command: IntegrationAgentCommand;
     spaceId: string;
     userId: string | null;
+    jobToken?: string;
     args: string[];
   }): Promise<{ stdout: string; stderr: string; exitCode: number }>;
 }
@@ -325,7 +327,7 @@ export function createAgentHost(
       return reserveAITokens(spaceId, inputTokens);
     },
 
-    async runIntegrationCommand({ command, spaceId, userId, args }) {
+    async runIntegrationCommand({ command, spaceId, userId, jobToken, args }) {
       const zipBuffer = await getExtensionPackage(spaceId, command.extensionId);
       if (!zipBuffer) {
         return {
@@ -334,6 +336,10 @@ export function createAgentHost(
           exitCode: 127,
         };
       }
+
+      const parsedToken = jobToken ? parseJobToken(jobToken, spaceId) : null;
+      const principalId = parsedToken ? parsedToken.userId : userId;
+      const accountsOf = parsedToken?.accountsOf ?? userId ?? undefined;
 
       try {
         const outputs = await runJob(
@@ -346,7 +352,8 @@ export function createAgentHost(
           },
           {
             spaceId,
-            initiatedByUserId: userId,
+            initiatedByUserId: principalId,
+            accountsOf,
             attribution: { app: "agent" },
             onLog: () => {},
           },

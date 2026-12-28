@@ -40,7 +40,13 @@ export function bashCommands(
     ),
     ...integrationCommands.map((command) =>
       defineCommand(command.name, (args) =>
-        host.runIntegrationCommand({ command, spaceId, userId, args }),
+        host.runIntegrationCommand({
+          command,
+          spaceId,
+          userId,
+          jobToken: configRef.current.jobToken,
+          args,
+        }),
       ),
     ),
   ];
@@ -70,9 +76,13 @@ type Subcommand = (
   config: ToolConfig,
 ) => Promise<ExecResult>;
 
-const SUBCOMMANDS: Record<string, { usage: string; run: Subcommand }> = {
+const SUBCOMMANDS: Record<
+  string,
+  { usage: string; requiredTool: string; run: Subcommand }
+> = {
   upload: {
     usage: "usage: vektor upload <file> [-t content-type] [-d document-id]\n",
+    requiredTool: "upload_artifact",
     run: upload,
   },
   commit: {
@@ -80,11 +90,13 @@ const SUBCOMMANDS: Record<string, { usage: string; run: Subcommand }> = {
       "usage: vektor commit <repository-id> <path...> -m <message> [-b branch] [--replace]\n" +
       "  A directory commits its contents at the repository root; a file commits under its name.\n" +
       "  --replace makes these paths the whole tree, deleting every other file.\n",
+    requiredTool: "commit_files",
     run: commit,
   },
   extension: {
     usage:
       "usage: vektor extension init <id> | pull <id> [--draft] | draft <directory> | install <zip-file>\n",
+    requiredTool: "extension",
     run: extension,
   },
 };
@@ -108,6 +120,12 @@ async function vektor(
   const tool = tools.find((candidate) => candidate.name === name);
   try {
     if (subcommand) {
+      if (
+        config.allowedTools &&
+        !config.allowedTools.includes(subcommand.requiredTool)
+      ) {
+        return failed(`vektor: "${name}" is not allowed in this turn\n`, 2);
+      }
       if (rest[0] === "--help") return printed(subcommand.usage);
       return await subcommand.run(rest, ctx, config);
     }

@@ -9,6 +9,7 @@ import { createCapabilities } from "./runtime/capabilities.ts";
 export interface JobContext {
   spaceId: string;
   initiatedByUserId: string | null;
+  accountsOf?: string | null;
   attribution: Attribution;
   /** The runner or node to use, by name. */
   runner?: string;

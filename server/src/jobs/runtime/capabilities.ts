@@ -80,11 +80,17 @@ export function createCapabilities(
   services: Pick<Services, "fetch" | "fetchApi" | "imageTransformer" | "mailer">,
   context: CapabilityContext,
 ): CapabilityTable {
-  const { spaceId, jobId, initiatedByUserId, attribution, onLog, signal } = context;
+  const { spaceId, jobId, initiatedByUserId, accountsOf, attribution, onLog, signal } =
+    context;
   const cache = new JobCache({ kind: "job", spaceId, jobId });
 
   const origin = getLocalOrigin();
-  const token = createJobToken(spaceId, initiatedByUserId ?? null, attribution);
+  const token = createJobToken(
+    spaceId,
+    initiatedByUserId ?? null,
+    attribution,
+    accountsOf ? { accountsOf } : undefined,
+  );
   const spaceUrl = (path: string) => new URL(`/api/v1/spaces/${spaceId}${path}`, origin);
 
   async function api(
