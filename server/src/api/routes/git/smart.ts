@@ -53,8 +53,24 @@ function notFound(): Response {
   });
 }
 
-function isWrite(path: string, query: string): boolean {
-  return path === "git-receive-pack" || query.includes("service=git-receive-pack");
+function isAllowedGitPath(path: string): boolean {
+  if (
+    path === "info/refs" ||
+    path === "git-upload-pack" ||
+    path === "git-receive-pack" ||
+    path === "HEAD"
+  ) {
+    return true;
+  }
+  return /^objects\/(?:info\/(?:packs|alternates|http-alternates)|pack\/pack-[0-9a-f]{40,64}\.(?:idx|pack)|[0-9a-f]{2}\/[0-9a-f]{38,62})$/.test(
+    path,
+  );
+}
+
+function isWrite(path: string, url: URL): boolean {
+  return (
+    path === "git-receive-pack" || url.searchParams.get("service") === "git-receive-pack"
+  );
 }
 
 async function mayReach(
@@ -203,8 +219,11 @@ export const ALL: ApiRouteHandler = async (context) => {
     return handleLfs(context, caller, space.id, repository, path.slice(LFS_PATH.length));
   }
 
-  const query = new URL(context.req.raw.url).search.slice(1);
-  const write = isWrite(path, query);
+  if (!isAllowedGitPath(path)) return notFound();
+
+  const requestUrl = new URL(context.req.raw.url);
+  const query = requestUrl.search.slice(1);
+  const write = isWrite(path, requestUrl);
   const refused = await authorize(
     context.var.services,
     caller,

@@ -82,6 +82,14 @@ impl GitRepos {
         request: ServiceRequest,
         body: Option<ByteStream>,
     ) -> Result<ServiceResponse> {
+        if request.path.is_empty()
+            || request.path.starts_with('/')
+            || request.path.contains('\\')
+            || request.path.contains("//")
+            || request.path.split('/').any(|part| part.is_empty() || part == "." || part == "..")
+        {
+            return Err(Error::invalid("Invalid git HTTP path"));
+        }
         let (Some(root), Some(name)) = (dir.parent(), dir.file_name()) else {
             return Err(Error::other("a repository lives inside its space directory"));
         };
