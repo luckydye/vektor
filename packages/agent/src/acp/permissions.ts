@@ -1,4 +1,5 @@
-import { isAbsolute, relative, resolve } from "node:path";
+import { realpathSync } from "node:fs";
+import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 
 /** What an agent on this machine may do without asking. */
 export type PermissionPolicy = {
@@ -20,10 +21,28 @@ type PermissionRequest = {
 };
 
 const HARMLESS = new Set(["read", "search", "think"]);
-const MUTATING = new Set(["edit", "delete", "move", "execute"]);
+
+function canonicalPath(target: string): string {
+  const abs = resolve(target);
+  const missing: string[] = [];
+  let current = abs;
+  while (true) {
+    try {
+      const real = realpathSync(current);
+      return missing.length > 0 ? join(real, ...missing.reverse()) : real;
+    } catch {
+      const parent = dirname(current);
+      if (parent === current) return abs;
+      missing.push(relative(parent, current));
+      current = parent;
+    }
+  }
+}
 
 function within(workdir: string, path: string): boolean {
-  const from = relative(resolve(workdir), resolve(workdir, path));
+  const root = canonicalPath(workdir);
+  const target = canonicalPath(resolve(workdir, path));
+  const from = relative(root, target);
   return from === "" || (!from.startsWith("..") && !isAbsolute(from));
 }
 
@@ -35,9 +54,11 @@ function decide(
   const kind = call.kind ?? "other";
   const paths = (call.locations ?? []).flatMap((l) => (l.path ? [l.path] : []));
   if (paths.some((path) => !within(policy.workdir, path))) return "reject";
-  if (policy.readonly && MUTATING.has(kind)) return "reject";
-  if (policy.autoApprove || HARMLESS.has(kind)) return "allow";
+  if (policy.readonly && !HARMLESS.has(kind)) return "reject";
+  if (HARMLESS.has(kind)) return "allow";
   if (kind === "execute" && policy.allowShell) return "allow";
+  if (paths.length === 0) return "ask";
+  if (policy.autoApprove) return "allow";
   return "ask";
 }
 
