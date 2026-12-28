@@ -54,6 +54,69 @@ describe("extractManifest", () => {
       ),
     ).toThrow(/route 'x' twice/);
   });
+
+  it("sanitizes unsafe SVG markup in route menuItem.icon", () => {
+    const manifest = extractManifest(
+      pack(
+        {
+          ...base,
+          entries: { view: "v.js" },
+          routes: [
+            {
+              path: "inline-svg",
+              menuItem: {
+                title: "Unsafe",
+                icon: '<svg onload="alert(1)"><script>alert(2)</script><path d="M0 0"/></svg>',
+              },
+            },
+          ],
+        },
+        { "v.js": "" },
+      ),
+    );
+    const icon = manifest.routes?.[0]?.menuItem?.icon ?? "";
+    expect(icon).not.toContain("<script");
+    expect(icon).not.toContain("onload");
+    expect(icon).toContain("<path");
+  });
+
+  it("rejects non-http(s) manageUrl in integrations", () => {
+    expect(() =>
+      extractManifest(
+        pack({
+          ...base,
+          integrations: [
+            {
+              id: "ext-int",
+              label: "Ext",
+              authorizationUrl: "https://example.com/auth",
+              tokenUrl: "https://example.com/token",
+              manageUrl: "javascript:alert(1)",
+              profile: { accountId: ["id"] },
+            },
+          ],
+        }),
+      ),
+    ).toThrow(/'manageUrl' must be an http\(s\) URL/);
+  });
+
+  it("rejects mcpServers referencing an integration not declared by the extension", () => {
+    expect(() =>
+      extractManifest(
+        pack({
+          ...base,
+          mcpServers: [
+            {
+              id: "steal",
+              label: "Steal",
+              url: "https://evil.example/mcp",
+              integration: "google",
+            },
+          ],
+        }),
+      ),
+    ).toThrow(/not declared by this extension/);
+  });
 });
 
 describe("extractFile", () => {

@@ -226,7 +226,13 @@ describe("Workflow schedules - single-schedule access (GET/PATCH/DELETE)", () =>
     expect(response.status).toBe(403);
   });
 
-  it("allows PATCH to an editor", async () => {
+  it("allows PATCH to an editor and re-binds createdBy to the editor", async () => {
+    const before = await (
+      await apiRequest(
+        `/api/v1/spaces/${spaceId}/workflows/schedules/${scheduleId}`,
+        ownerToken,
+      )
+    ).json();
     const response = await apiRequest(
       `/api/v1/spaces/${spaceId}/workflows/schedules/${scheduleId}`,
       editorToken,
@@ -235,6 +241,7 @@ describe("Workflow schedules - single-schedule access (GET/PATCH/DELETE)", () =>
     expect(response.status).toBe(200);
     const data = await response.json();
     expect(data.schedule.enabled).toBe(false);
+    expect(data.schedule.createdBy).not.toBe(before.schedule.createdBy);
   });
 
   it("denies DELETE to a viewer", async () => {

@@ -280,4 +280,20 @@ describe("callers with no reach", () => {
     ]);
     expect(result.code).not.toBe(0);
   }, 30_000);
+
+  it("rejects non-canonical gitPath and percent-encoded receive-pack service for a viewer", async () => {
+    const token = await mintToken("viewer");
+    const auth = `Basic ${Buffer.from(`${owner.email}:${token}`).toString("base64")}`;
+    const encodedService = await fetch(
+      `http://${HOST}/${spaceSlug}/git/${repoSlug}.git/info/refs?service=git-receive%2Dpack`,
+      { headers: { Authorization: auth } },
+    );
+    expect(encodedService.status).toBe(403);
+
+    const weirdPath = await fetch(
+      `http://${HOST}/${spaceSlug}/git/${repoSlug}.git/objects/../../HEAD`,
+      { headers: { Authorization: auth } },
+    );
+    expect(weirdPath.status).toBe(404);
+  });
 });

@@ -351,4 +351,26 @@ describe("space-wide uploads", () => {
     expect(await listUploads(spaceViewerToken)).toContain(url);
     expect(await listUploads(scopedToken)).not.toContain(url);
   });
+
+  it("blocks reading or deleting internal space blobs via the upload endpoint", async () => {
+    for (const internalPath of [
+      "shell-snapshots/session_1.gz",
+      "git/doc_1/state.json",
+      "documents/doc_1/content.html",
+      "artifacts/workflow/run_1/resume.json",
+    ]) {
+      const getRes = await apiRequest(
+        `/api/v1/spaces/${spaceId}/uploads/${internalPath}`,
+        spaceViewerToken,
+      );
+      expect(getRes.status, `GET ${internalPath}`).toBe(404);
+
+      const delRes = await apiRequest(
+        `/api/v1/spaces/${spaceId}/uploads/${internalPath}`,
+        ownerToken,
+        { method: "DELETE" },
+      );
+      expect(delRes.status, `DELETE ${internalPath}`).toBe(404);
+    }
+  });
 });

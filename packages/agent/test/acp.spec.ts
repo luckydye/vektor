@@ -1,3 +1,6 @@
+import { mkdtempSync, rmSync, symlinkSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import type { AgentEvent } from "@vektorapp/agent";
 import {
   type AcpConnection,
@@ -12,7 +15,11 @@ import {
   type PermissionPolicy,
   spawnTransport,
 } from "@vektorapp/agent/acp/process";
+import { zipSync } from "fflate";
+import { InMemoryFs } from "just-bash";
 import { afterAll, afterEach, describe, expect, it } from "vitest";
+import { answerPermission } from "../src/acp/permissions.ts";
+import { unzipCommand } from "../src/workspace/zip.ts";
 
 const AGENT = new URL("./fixtures/acpAgent.ts", import.meta.url).pathname;
 
@@ -182,5 +189,71 @@ describe("with an agent process", () => {
     expect(ended).toBe("cancelled");
     await expect(ask("refuse")).rejects.toThrow("refused the task");
     await expect(ask("exit")).rejects.toThrow("process exited");
+  });
+});
+
+describe("ACP permission policy & workspace ZIP hardening", () => {
+  const options = [
+    { optionId: "allow", kind: "allow_once" },
+    { optionId: "reject", kind: "reject_once" },
+  ];
+
+  it("rejects symlinks escaping workdir, rejects 'other'/'fetch' in readonly mode, and asks when locations are omitted", async () => {
+    const workdir = mkdtempSync(join(tmpdir(), "acp-perm-"));
+    const outside = mkdtempSync(join(tmpdir(), "acp-outside-"));
+    try {
+      symlinkSync(outside, join(workdir, "escape"));
+      const asked: string[] = [];
+      const basePolicy = {
+        workdir,
+        readonly: false,
+        autoApprove: true,
+        allowShell: false,
+        confirm: async (q: string) => {
+          asked.push(q);
+          return false;
+        },
+      };
+
+      const symlinkRes = await answerPermission(basePolicy, {
+        toolCall: { kind: "read", locations: [{ path: "escape/secret.txt" }] },
+        options,
+      });
+      expect(symlinkRes.outcome).toEqual({ outcome: "selected", optionId: "reject" });
+
+      for (const kind of ["other", "fetch"]) {
+        const roRes = await answerPermission(
+          { ...basePolicy, readonly: true },
+          { toolCall: { kind, locations: [{ path: "inside.txt" }] }, options },
+        );
+        expect(roRes.outcome).toEqual({ outcome: "selected", optionId: "reject" });
+      }
+
+      const noLocRes = await answerPermission(basePolicy, {
+        toolCall: { kind: "edit", title: "Edit without location" },
+        options,
+      });
+      expect(asked).toContain("Allow Edit without location?");
+      expect(noLocRes.outcome).toEqual({ outcome: "selected", optionId: "reject" });
+    } finally {
+      rmSync(workdir, { recursive: true, force: true });
+      rmSync(outside, { recursive: true, force: true });
+    }
+  });
+
+  it("blocks zip-slip entries escaping destination in unzipCommand", async () => {
+    const fs = new InMemoryFs();
+    await fs.mkdir("/work/sub", { recursive: true });
+    const archive = zipSync({ "../escaped.txt": new TextEncoder().encode("pwn") });
+    await fs.writeFile("/work/sub/evil.zip", archive, "binary");
+    const result = await unzipCommand.execute(["evil.zip", "-d", "/work/sub/out"], {
+      fs,
+      cwd: "/work/sub",
+      env: new Map(),
+      stdin: "",
+    });
+    expect(result.exitCode).toBe(1);
+    expect(result.stderr).toContain("escapes destination");
+    expect(await fs.exists("/work/sub/escaped.txt")).toBe(false);
   });
 });

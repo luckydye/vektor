@@ -55,6 +55,57 @@ describe("unzipSync limits", () => {
     const files = unzipSync(archive, { maxTotalBytes: MB });
     expect(Buffer.from(files["a.txt"]).toString("utf-8")).toBe("hello");
   });
+
+  it("rejects a STORED entry with spoofed originalSize = 0 exceeding the limit", () => {
+    const raw = Buffer.alloc(1024, 0x41);
+    const archive = Buffer.from(
+      // Build a valid STORED (level 0) zip, then zero out uncompressed size in central directory
+      createZipBuffer([{ name: "stored.bin", data: raw }]),
+    );
+    // Use fflate zipSync level 0 directly via a minimal STORED zip header
+    const name = Buffer.from("stored.bin");
+    const localHeader = Buffer.alloc(30 + name.length + raw.length);
+    localHeader.writeUInt32LE(0x04034b50, 0);
+    localHeader.writeUInt16LE(20, 4);
+    localHeader.writeUInt16LE(0, 8); // method 0 = STORED
+    localHeader.writeUInt32LE(raw.length, 18); // compressed size
+    localHeader.writeUInt32LE(0, 22); // spoofed uncompressed size = 0
+    localHeader.writeUInt16LE(name.length, 26);
+    name.copy(localHeader, 30);
+    raw.copy(localHeader, 30 + name.length);
+
+    const centralDir = Buffer.alloc(46 + name.length);
+    centralDir.writeUInt32LE(0x02014b50, 0);
+    centralDir.writeUInt16LE(20, 4);
+    centralDir.writeUInt16LE(20, 6);
+    centralDir.writeUInt16LE(0, 10); // method 0 = STORED
+    centralDir.writeUInt32LE(raw.length, 20); // compressed size
+    centralDir.writeUInt32LE(0, 24); // spoofed originalSize = 0
+    centralDir.writeUInt16LE(name.length, 28);
+    name.copy(centralDir, 46);
+
+    const eocd = Buffer.alloc(22);
+    eocd.writeUInt32LE(0x06054b50, 0);
+    eocd.writeUInt16LE(1, 8);
+    eocd.writeUInt16LE(1, 10);
+    eocd.writeUInt32LE(centralDir.length, 12);
+    eocd.writeUInt32LE(localHeader.length, 16);
+
+    const spoofed = Buffer.concat([localHeader, centralDir, eocd]);
+    expect(archive.length).toBeGreaterThan(0);
+    expect(() => unzipSync(spoofed, { maxEntryBytes: 512, maxTotalBytes: 512 })).toThrow(
+      /over the 512 byte entry limit/,
+    );
+  });
+
+  it("rejects an archive exceeding maxEntries", () => {
+    const archive = createZipBuffer([
+      { name: "1.txt", data: Buffer.from("a") },
+      { name: "2.txt", data: Buffer.from("b") },
+      { name: "3.txt", data: Buffer.from("c") },
+    ]);
+    expect(() => unzipSync(archive, { maxEntries: 2 })).toThrow(/2 entry limit/);
+  });
 });
 
 describe("extension package limits", () => {
