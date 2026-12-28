@@ -87,6 +87,7 @@ Share links and public spaces work without an Access login, so the Worker is rea
 | `VEKTOR_AUTH_ISSUER` | `https://<team>.cloudflareaccess.com/cdn-cgi/access/sso/oidc/<client-id>` |
 | `VEKTOR_AUTH_CLIENT_ID`, `VEKTOR_AUTH_CLIENT_SECRET` | from the Access application |
 | `VEKTOR_AUTH_SCOPES` | `openid email profile groups`; the default asks for `offline_access`, which Access does not list |
+| `VEKTOR_AUTH_LINK_BY_EMAIL` | `1` when moving an instance with accounts, so people keep theirs |
 
 In Access, turn on PKCE and refresh tokens, and set `<VEKTOR_SITE_URL>/api/auth/oidc/callback` as the redirect URL. Sign-in has been tried against a stub issuer only.
 

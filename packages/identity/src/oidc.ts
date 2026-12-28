@@ -71,6 +71,7 @@ function readSettings(config: OidcConfig) {
     audience: config.AUTH_AUDIENCE?.trim() || clientId,
     scopes: config.AUTH_SCOPES?.trim() || DEFAULT_SCOPES,
     groupsClaim: config.AUTH_GROUPS_CLAIM?.trim() || DEFAULT_GROUPS_CLAIM,
+    linkByEmail: config.AUTH_LINK_BY_EMAIL === "1",
     secret,
     siteUrl,
     secureCookies: siteUrl.startsWith("https://"),
@@ -207,7 +208,7 @@ function createOidcProvider(
     const claims = await verifyIssuerToken(tokens.id_token, settings.clientId);
     if (!claims) return null;
     if (base.nonce !== undefined && claims.nonce !== base.nonce) return null;
-    const cached = await accountFromClaims(deps, claims, settings.groupsClaim);
+    const cached = await accountFromClaims(deps, claims, settings);
     if (!cached) return null;
     return {
       sealed: {
@@ -278,7 +279,7 @@ function createOidcProvider(
     if (authorization?.startsWith("Bearer ") && !authorization.startsWith("Bearer at_")) {
       const claims = await verifyIssuerToken(authorization.slice(7), settings.audience);
       if (!claims) return ANONYMOUS;
-      const identity = await identityFromClaims(deps, claims, settings.groupsClaim);
+      const identity = await identityFromClaims(deps, claims, settings);
       return { ...identity, bearer: identity.user !== null };
     }
 
