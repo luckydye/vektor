@@ -924,7 +924,7 @@ a-lightbox-blur[enabled] {
   }
   /* A chat's idle composer sits in the dock row, between the profile and search pills
      (16px edge inset + 54px pill + 8px gap on either side). */
-  .chat-composer-slot:has(hearth-composer[data-idle]) > div {
+  .chat-composer-slot:not([data-launcher]):has(hearth-composer[data-idle]) > div {
     position: fixed;
     left: 4.875rem;
     right: 4.875rem;
@@ -941,14 +941,14 @@ a-lightbox-blur[enabled] {
   body:has(input:focus, textarea:focus, [contenteditable="true"]:focus) .mobile-dock,
   body:has(hearth-composer:focus-within) .mobile-dock,
   /* A chat's full composer takes the dock's place, except under the open sidebar. */
-  body:has(.chat-composer-slot hearth-composer:not([data-idle])):not(
+  body:has(.chat-composer-slot:not([data-launcher]) hearth-composer:not([data-idle])):not(
     :has(.sidebar[data-mobile-open])
   ) .mobile-dock,
   body:has(.search-filter-sheet[enabled]) .mobile-dock {
     display: none;
   }
   /* The dock is gone beside the full composer, which does not keep its height below it. */
-  .chat-composer-slot:has(hearth-composer:not([data-idle])) {
+  .chat-composer-slot:not([data-launcher]):has(hearth-composer:not([data-idle])) {
     padding-bottom: calc(0.5rem + var(--safe-area-bottom));
   }
   /* The filter sheet pins its header and "Show results" footer; only the middle scrolls. */

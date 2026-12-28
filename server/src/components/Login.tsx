@@ -5,15 +5,23 @@ import {
   resolveLoginTarget,
   signInWithPeer,
 } from "#composeables/peer-login.ts";
-import { config } from "#config";
 import { type TranslationKey, t } from "#utils/lang.ts";
 import { nativeApp, postToNativeApp } from "#utils/nativeApp.ts";
 import { Button } from "./Button.tsx";
 import { FormField } from "./FormField.tsx";
 import { Input } from "./Input.tsx";
 
+export interface LoginMethods {
+  password: boolean;
+  google: boolean;
+  /** The id of the OAuth provider, where one is set up. */
+  sso?: string;
+  peers: boolean;
+}
+
 interface Props {
   lang: string;
+  methods: LoginMethods;
   callbackURL?: string;
   loginHint?: string;
 }
@@ -23,11 +31,13 @@ type PeerChoice = Extract<LoginTarget, { kind: "peers" }>["peers"][number];
 export function Login(props: Props) {
   const translate = (key: TranslationKey) => t(key, props.lang);
 
-  const conf = config();
-  const showPasswordLogin = conf.AUTH_LOGIN !== "false";
-  const showSsoLogin = !!conf.OAUTH_PROVIDER_ID;
-  const showGoogleLogin = conf.GOOGLE_AUTH_ENABLED === "1";
-  const peersEnabled = conf.PEERS_ENABLED === "1";
+  const {
+    password: showPasswordLogin,
+    google: showGoogleLogin,
+    sso: ssoProviderId,
+    peers: peersEnabled,
+  } = props.methods;
+  const showSsoLogin = !!ssoProviderId;
 
   const [email, setEmail] = createSignal(props.loginHint ?? "");
   const [emailResolved, setEmailResolved] = createSignal(!peersEnabled);
@@ -49,12 +59,12 @@ export function Login(props: Props) {
 
   async function onOAuthLogin() {
     if (signInWithBrowser()) return;
-    if (!conf.OAUTH_PROVIDER_ID) {
+    if (!ssoProviderId) {
       throw new Error("OAUTH_PROVIDER_ID is not configured");
     }
 
     await authClient.signIn.oauth2({
-      providerId: conf.OAUTH_PROVIDER_ID,
+      providerId: ssoProviderId,
       callbackURL,
       errorCallbackURL: "/error",
       newUserCallbackURL: callbackURL,
