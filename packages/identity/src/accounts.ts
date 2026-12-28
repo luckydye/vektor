@@ -83,7 +83,7 @@ export async function accountFromClaims(
   if (!existing && email) {
     const [holder] = await db().select().from(user).where(eq(user.email, email));
     if (holder && holder.id !== sub) {
-      const mayLink = linkByEmail && claims.email_verified !== false;
+      const mayLink = linkByEmail && claims.email_verified === true;
       if (!mayLink || !(await linkSubject(deps, holder, issuer, sub))) {
         logger.warn("Sign-in refused: another account has this email", {
           userId: holder.id,

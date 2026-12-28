@@ -126,7 +126,7 @@ export function createAuth(config: BuiltInConfig, authDb: Database) {
             accountLinking: {
               enabled: true,
               trustedProviders: ["google" as const],
-              requireLocalEmailVerified: false,
+              requireLocalEmailVerified: true,
               updateUserInfoOnLink: true,
             },
           },
