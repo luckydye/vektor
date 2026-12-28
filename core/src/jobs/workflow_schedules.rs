@@ -525,6 +525,10 @@ pub(crate) async fn update_workflow_schedule(
         values.push(value);
     };
 
+    if let Ok(creator) = s.actor().creator() {
+        push("created_by = ?", crate::db::IntoValue::into_value(creator.to_owned()));
+    }
+
     if let Some(cron) = &update.cron_expression {
         push("cron_expression = ?", crate::db::IntoValue::into_value(cron.clone()));
     }

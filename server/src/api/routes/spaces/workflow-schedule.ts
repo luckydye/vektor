@@ -1,8 +1,7 @@
-import { canAccess, verifyAccess } from "#acl/guards.ts";
+import { verifyAccess } from "#acl/guards.ts";
 import { Permission, ResourceType } from "#acl/permissions.ts";
 import {
   badRequestResponse,
-  forbiddenResponse,
   jsonResponse,
   notFoundResponse,
   parseJsonBody,
@@ -92,10 +91,6 @@ export const PATCH: ApiRouteHandler = (context) =>
       );
     }
 
-    if (existing.createdBy !== user.id) {
-      throw forbiddenResponse("Only the schedule creator can modify this schedule");
-    }
-
     const body = await parseJsonBody(context.req.raw);
     const { cronExpression, timezone, inputs, enabled } = body;
 
@@ -129,13 +124,18 @@ export const PATCH: ApiRouteHandler = (context) =>
       }
     }
 
-    const schedule = await invoke(spaceId, "schedules.update", {
-      id: scheduleId,
-      cronExpression,
-      timezone,
-      inputs: inputs as Record<string, unknown> | null | undefined,
-      enabled,
-    });
+    const schedule = await invoke(
+      spaceId,
+      "schedules.update",
+      {
+        id: scheduleId,
+        cronExpression,
+        timezone,
+        inputs: inputs as Record<string, unknown> | null | undefined,
+        enabled,
+      },
+      { userId: user.id },
+    );
 
     if (!schedule) throw notFoundResponse("Workflow schedule");
 
@@ -175,21 +175,6 @@ export const DELETE: ApiRouteHandler = (context) =>
         user.id,
         Permission.EDITOR,
       );
-    }
-
-    if (schedule.createdBy !== user.id) {
-      const isOwner = await canAccess(
-        context.var.services,
-        spaceId,
-        { type: ResourceType.SPACE, id: spaceId },
-        user.id,
-        Permission.OWNER,
-      );
-      if (!isOwner) {
-        throw forbiddenResponse(
-          "Only the schedule creator or a space owner can delete this schedule",
-        );
-      }
     }
 
     await invoke(spaceId, "schedules.delete", { id: scheduleId });
