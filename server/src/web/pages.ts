@@ -4,6 +4,11 @@ export const PAGE_META = {
     hydrate: true,
     module: "src/web/pages/LoginPage.tsx",
   },
+  issuerLogin: {
+    variant: "landing",
+    hydrate: true,
+    module: "src/web/pages/IssuerLoginPage.tsx",
+  },
   desktopLogin: {
     variant: "landing",
     hydrate: true,

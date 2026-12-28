@@ -10,6 +10,7 @@ import {
   DocsMarkdownPage,
   type DocsMarkdownPageProps,
 } from "./pages/DocsPages.tsx";
+import { IssuerLoginPage, type IssuerLoginPageProps } from "./pages/IssuerLoginPage.tsx";
 import { LoginPage, type LoginPageProps } from "./pages/LoginPage.tsx";
 import { NotFoundPage, type NotFoundPageProps } from "./pages/NotFoundPage.tsx";
 import { SharePage, type SharePageProps } from "./pages/SharePage.tsx";
@@ -19,6 +20,7 @@ import { PAGE_META, type PageName } from "./pages.ts";
 
 export interface PageProps {
   login: LoginPageProps;
+  issuerLogin: IssuerLoginPageProps;
   desktopLogin: DesktopLoginPageProps;
   spaces: SpacesPageProps;
   space: SpacePageProps;
@@ -30,6 +32,7 @@ export interface PageProps {
 
 const PAGES: { [N in PageName]: Component<PageProps[N]> } = {
   login: LoginPage,
+  issuerLogin: IssuerLoginPage,
   desktopLogin: DesktopLoginPage,
   spaces: SpacesPage,
   space: SpacePage,

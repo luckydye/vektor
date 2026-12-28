@@ -126,6 +126,9 @@ and is renewed with its refresh token, which is also when the user's groups are 
 Behind a load balancer with several replicas, use sticky sessions if the issuer rotates
 refresh tokens.
 
+The desktop and mobile apps sign in through the system browser, with a session of their own
+at the issuer.
+
 To move an instance with existing accounts, set `VEKTOR_AUTH_LINK_BY_EMAIL=1`. A person's
 first sign-in at the issuer is then linked to the account with the same email, which keeps
 its id, permissions and content. Without it that sign-in is refused. Set it only for an

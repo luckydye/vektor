@@ -1,4 +1,4 @@
-import { createPublicKey, generateKeyPairSync, sign } from "node:crypto";
+import { createHash, createPublicKey, generateKeyPairSync, sign } from "node:crypto";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -297,6 +297,49 @@ describe("headless auth", () => {
     expect(await response.json()).toBeNull();
     expect(cookiesFrom(response)).toContain("vektor.oidc_session=");
     issuer.refreshAllowed = true;
+  });
+
+  it("signs an app in through the browser, with a session of its own", async () => {
+    const browser = await signIn();
+    const verifier = "ab".repeat(32);
+    const challenge = createHash("sha256").update(verifier).digest("hex");
+    const start = (cookie: string) =>
+      fetch(`${BASE_URL}/api/auth/desktop-handoff/start`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Cookie: cookie },
+        body: JSON.stringify({ challenge }),
+      });
+    expect((await start("")).status).toBe(401);
+
+    async function handoffCode(): Promise<string> {
+      const started = await start(browser);
+      expect(started.status).toBe(200);
+      const atIssuer = await fetch((await started.json()).url, { redirect: "manual" });
+      const callback = await fetch(atIssuer.headers.get("location") as string, {
+        redirect: "manual",
+        headers: { Cookie: [browser, ...cookiesFrom(started)].join("; ") },
+      });
+      expect(callback.status).toBe(302);
+      expect(cookiesFrom(callback)).toEqual(["vektor.oidc_flow="]);
+      const link = new URL(callback.headers.get("location") as string);
+      expect(link.protocol).toBe("vektor-desktop:");
+      return link.searchParams.get("code") as string;
+    }
+    const complete = (code: string, by: string) =>
+      fetch(
+        `${BASE_URL}/api/auth/desktop-handoff/complete?code=${code}&verifier=${by}`,
+        { redirect: "manual" },
+      );
+
+    expect((await complete(await handoffCode(), "cd".repeat(32))).status).toBe(401);
+
+    const code = await handoffCode();
+    const completed = await complete(code, verifier);
+    expect(completed.status).toBe(302);
+    expect(completed.headers.get("location")).toBe("/");
+    const [app] = cookiesFrom(completed);
+    expect((await (await getSession(app as string)).json()).user.id).toBe(SUBJECT);
+    expect((await complete(code, verifier)).status).toBe(401);
   });
 
   it("signs out here and hands the browser to the issuer's logout", async () => {

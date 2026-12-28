@@ -17,7 +17,7 @@ export function DesktopLogin(props: Props) {
 
   async function openApp() {
     setError(null);
-    const { data, error } = await authClient.$fetch<{ code: string }>(
+    const { data, error } = await authClient.$fetch<{ url: string }>(
       "/desktop-handoff/start",
       { method: "POST", body: { challenge: props.challenge } },
     );
@@ -25,7 +25,7 @@ export function DesktopLogin(props: Props) {
       setError(error?.message ?? translate("Authentication failed, mate!"));
       return;
     }
-    window.location.href = `vektor-desktop://auth?code=${encodeURIComponent(data.code)}`;
+    window.location.href = data.url;
     setSent(true);
   }
 
