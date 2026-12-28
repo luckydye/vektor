@@ -3,12 +3,18 @@ import { unzipSync, type Zippable, zipSync } from "fflate";
 import { defineCommand, type IFileSystem } from "just-bash";
 
 const MAX_UNZIPPED_BYTES = 64 * 1024 * 1024;
+const MAX_ZIP_ENTRIES = 2_000;
 
 function unzip(archive: Uint8Array) {
   let total = 0;
-  return unzipSync(archive, {
+  let count = 0;
+  const entries = unzipSync(archive, {
     filter: (file) => {
-      total += file.originalSize;
+      count += 1;
+      if (count > MAX_ZIP_ENTRIES) {
+        throw new Error(`Zip contains more than the ${MAX_ZIP_ENTRIES} entry limit`);
+      }
+      total += Math.max(file.originalSize, file.size);
       if (total > MAX_UNZIPPED_BYTES) {
         throw new Error(
           `Zip decompresses to more than the ${MAX_UNZIPPED_BYTES} byte archive limit`,
@@ -17,6 +23,16 @@ function unzip(archive: Uint8Array) {
       return true;
     },
   });
+  let actualTotal = 0;
+  for (const data of Object.values(entries)) {
+    actualTotal += data.byteLength;
+    if (actualTotal > MAX_UNZIPPED_BYTES) {
+      throw new Error(
+        `Zip decompresses to more than the ${MAX_UNZIPPED_BYTES} byte archive limit`,
+      );
+    }
+  }
+  return entries;
 }
 
 async function addPathToZip(
@@ -148,10 +164,20 @@ export const unzipCommand = defineCommand("unzip", async (args, ctx) => {
   }
 
   const destinationPath = ctx.fs.resolvePath(ctx.cwd, destinationArg);
+  const destinationPrefix = destinationPath.endsWith("/")
+    ? destinationPath
+    : `${destinationPath}/`;
   await ctx.fs.mkdir(destinationPath, { recursive: true });
 
   for (const [name, data] of Object.entries(entries)) {
     const outputPath = ctx.fs.resolvePath(destinationPath, name);
+    if (outputPath !== destinationPath && !outputPath.startsWith(destinationPrefix)) {
+      return {
+        stdout: "",
+        stderr: `unzip: entry '${name}' escapes destination directory\n`,
+        exitCode: 1,
+      };
+    }
     if (name.endsWith("/")) {
       await ctx.fs.mkdir(outputPath, { recursive: true });
       continue;

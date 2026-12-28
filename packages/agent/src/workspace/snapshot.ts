@@ -74,8 +74,12 @@ export async function captureSnapshot(bash: Bash): Promise<Uint8Array> {
   return await gzip(JSON.stringify(state));
 }
 
+const MAX_SNAPSHOT_BYTES = 64 * 1024 * 1024;
+
 export function parseSnapshot(snapshot: Uint8Array): SnapshotState {
-  const state = JSON.parse(gunzipSync(snapshot).toString("utf-8")) as SnapshotState;
+  const state = JSON.parse(
+    gunzipSync(snapshot, { maxOutputLength: MAX_SNAPSHOT_BYTES }).toString("utf-8"),
+  ) as SnapshotState;
   if (state.version !== 1) {
     throw new Error(`Unknown workspace snapshot version ${state.version}`);
   }
