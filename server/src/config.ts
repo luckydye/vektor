@@ -352,12 +352,21 @@ export function isNoAuthUser(userId: string): boolean {
 
 /** Origins a browser may send authenticated requests from. */
 export function trustedOrigins(): string[] {
-  const { SITE_URL } = config();
+  const { SITE_URL, NODE_ENV } = config();
+  const includeLocalhost =
+    !SITE_URL ||
+    import.meta.env.DEV ||
+    NODE_ENV === "development" ||
+    NODE_ENV === "test";
   return [
-    "http://127.0.0.1:8080",
-    "http://localhost:8080",
-    "http://127.0.0.1:4321",
-    "http://localhost:4321",
+    ...(includeLocalhost
+      ? [
+          "http://127.0.0.1:8080",
+          "http://localhost:8080",
+          "http://127.0.0.1:4321",
+          "http://localhost:4321",
+        ]
+      : []),
     ...(SITE_URL ? [SITE_URL] : []),
   ];
 }

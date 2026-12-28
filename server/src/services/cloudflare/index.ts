@@ -3,6 +3,7 @@ import { createIdentity } from "@vektorapp/identity";
 import { drizzle } from "drizzle-orm/d1";
 import { publishAuthorizationChange } from "#acl/events.ts";
 import type { FetchApi } from "#agent/toolkit/config.ts";
+import { isNoAuthMode } from "#config";
 import { connectCore } from "#core/client.ts";
 import { appLogger } from "#observability/logger.ts";
 import { setAuthorizationChangeHandler } from "#realtime/events.ts";
@@ -25,6 +26,9 @@ import { createObjectSpaceDatabase } from "./spaceDatabase.ts";
 import { fetchWorkersAI } from "./workersAI.ts";
 
 export function createCloudflareServices(fetchApi: FetchApi): Services {
+  if (isNoAuthMode()) {
+    throw new Error("VEKTOR_NO_AUTH=1 cannot be used on Cloudflare Workers");
+  }
   const authDb = drizzle(env.DB, { cache: new QueryCache() });
 
   const services: Services = {
