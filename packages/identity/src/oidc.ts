@@ -125,8 +125,18 @@ function refuse(status: number, error: string): Response {
 
 function callbackOnSite(raw: string | null, base: URL, domain?: string): string {
   if (!raw) return "/";
-  const target = new URL(raw, base);
-  if (target.origin === base.origin) return target.pathname + target.search;
+  let target: URL;
+  try {
+    target = new URL(raw, base);
+  } catch {
+    return "/";
+  }
+  if (target.origin === base.origin) {
+    if (target.pathname.startsWith("//") || target.pathname.startsWith("/\\")) {
+      return "/";
+    }
+    return target.pathname + target.search;
+  }
   const isSubdomain =
     !!domain &&
     target.hostname.endsWith(`.${domain}`) &&

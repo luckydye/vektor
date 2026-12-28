@@ -199,8 +199,19 @@ export function registerWebRoutes(app: Hono<ApiBindings>, web: WebRuntime): void
       nextUrl = next ? new URL(next, url) : null;
     } catch {}
     let callbackURL = "/";
-    if (nextUrl?.origin === url.origin) callbackURL = nextUrl.pathname + nextUrl.search;
-    else if (nextUrl && spaceSlugOfHost(nextUrl.host)) callbackURL = nextUrl.href;
+    if (
+      nextUrl?.origin === url.origin &&
+      !nextUrl.pathname.startsWith("//") &&
+      !nextUrl.pathname.startsWith("/\\")
+    ) {
+      callbackURL = nextUrl.pathname + nextUrl.search;
+    } else if (
+      nextUrl &&
+      nextUrl.protocol === url.protocol &&
+      spaceSlugOfHost(nextUrl.host)
+    ) {
+      callbackURL = nextUrl.href;
+    }
     const signInPath = services.identity.signInPath(callbackURL);
     if (signInPath) {
       return web.html(
