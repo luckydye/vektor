@@ -203,7 +203,9 @@ export function registerWebRoutes(app: Hono<ApiBindings>, web: WebRuntime): void
 
   app.get("/spaces", async (c) => {
     const { url, lang, user, session, publicEnv } = requestInfo(c);
-    if (!session) return c.redirect("/login");
+    if (!session) {
+      return c.redirect(`/login?next=${encodeURIComponent(url.pathname + url.search)}`);
+    }
 
     const initialTab = url.searchParams.get("tab") === "users" ? "users" : "spaces";
     return web.html(

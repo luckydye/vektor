@@ -443,6 +443,22 @@ export interface PermissionEntry {
   };
 }
 
+/** An open offer of a role on a space, as its owners see it. */
+export interface SpaceInvitation {
+  id: string;
+  email: string;
+  permission: string;
+  createdAt: string;
+}
+
+/** The same offer, as the person invited sees it. */
+export interface ReceivedInvitation {
+  id: string;
+  role: string;
+  invitedBy: string | null;
+  space: { id: string; name: string; slug: string; color?: string; logoSvg?: string };
+}
+
 export interface DocumentAccessGrant {
   resourceType: PermissionResourceType;
   resourceId: string;
@@ -1387,6 +1403,41 @@ export class ApiClient {
         this.baseUrl,
         `/api/v1/spaces/${spaceId}/members`,
       );
+    },
+  };
+
+  invitations = {
+    list: async (spaceId: string) => {
+      const { invitations } = await this.apiGet<{ invitations: SpaceInvitation[] }>(
+        this.baseUrl,
+        `/api/v1/spaces/${spaceId}/invitations`,
+      );
+      return invitations;
+    },
+
+    create: async (spaceId: string, body: { email: string; role: string }) => {
+      return await this.apiPost<{
+        invitation: SpaceInvitation;
+        emailStatus: "sent" | "failed" | "unavailable";
+      }>(this.baseUrl, `/api/v1/spaces/${spaceId}/invitations`, body);
+    },
+
+    received: async (id: string | null) => {
+      const suffix = id ? `?id=${encodeURIComponent(id)}` : "";
+      const { invitations } = await this.apiGet<{ invitations: ReceivedInvitation[] }>(
+        this.baseUrl,
+        `/api/v1/users/me/invitations${suffix}`,
+      );
+      return invitations;
+    },
+
+    accept: async (spaceId: string, id: string) => {
+      await this.apiPost(this.baseUrl, `/api/v1/spaces/${spaceId}/invitations/${id}`);
+    },
+
+    /** Declines or withdraws it, depending on who asks. */
+    remove: async (spaceId: string, id: string) => {
+      await this.apiDelete(this.baseUrl, `/api/v1/spaces/${spaceId}/invitations/${id}`);
     },
   };
 

@@ -125,6 +125,7 @@ function buildPath(
     documentId: fixture.documentId,
     id: fixture.categoryId,
     tokenId: fixture.tokenId,
+    invitationId: "matrix-missing-invitation",
     resourceId: fixture.documentId,
     resourceType: "document",
     userId: "self",

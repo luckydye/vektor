@@ -835,5 +835,20 @@
   "Open extensions": "Abrir extensiones",
   "Failed to start the bot": "No se pudo iniciar el bot",
   "Assistant": "Asistente",
-  "How do you want to start?": "¿Cómo quieres empezar?"
+  "How do you want to start?": "¿Cómo quieres empezar?",
+  "Invitations": "Invitaciones",
+  "Invited by {name}": "Te invitó {name}",
+  "Someone": "Alguien",
+  "Accept": "Aceptar",
+  "Decline": "Rechazar",
+  "Failed to accept": "No se pudo aceptar",
+  "Failed to decline": "No se pudo rechazar",
+  "This invitation is no longer open, or it was sent to another email address than the one you are signed in with.": "Esta invitación ya no está abierta o se envió a una dirección de correo distinta de la que usas ahora.",
+  "Invitation sent to {email}": "Invitación enviada a {email}",
+  "{email} is invited, but the mail could not be sent. They see the invitation when they sign in.": "{email} tiene una invitación, pero no se pudo enviar el correo. La verá al iniciar sesión.",
+  "{email} is invited, but this server sends no mail. They see the invitation when they sign in.": "{email} tiene una invitación, pero este servidor no envía correos. La verá al iniciar sesión.",
+  "Invited {date}": "Invitación: {date}",
+  "Pending": "Pendiente",
+  "Resend": "Reenviar",
+  "Withdraw": "Retirar"
 }

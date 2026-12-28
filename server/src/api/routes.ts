@@ -59,6 +59,8 @@ import * as integrationStart from "./routes/spaces/integration-start.ts";
 import * as integrations from "./routes/spaces/integrations.ts";
 import * as jobBlob from "./routes/spaces/job-blob.ts";
 import * as jobsRun from "./routes/spaces/jobs-run.ts";
+import * as invitation from "./routes/spaces/invitation.ts";
+import * as invitations from "./routes/spaces/invitations.ts";
 import * as leave from "./routes/spaces/leave.ts";
 import * as members from "./routes/spaces/members.ts";
 import * as spaceNotificationPreference from "./routes/spaces/notification-preference.ts";
@@ -93,6 +95,7 @@ import * as transcribeOnDevice from "./routes/transcribe/on-device.ts";
 import * as transcribeOnDeviceAsset from "./routes/transcribe/on-device-asset.ts";
 import * as transcribe from "./routes/transcribe.ts";
 import * as urlMetadata from "./routes/url-metadata.ts";
+import * as usersInvitations from "./routes/users/invitations.ts";
 import * as usersMe from "./routes/users/me.ts";
 import * as usersSuggestions from "./routes/users/suggestions.ts";
 import * as users from "./routes/users/users.ts";
@@ -119,6 +122,11 @@ export const apiRoutes: ApiRoute[] = [
   { pattern: "/api/v1/spaces", module: spaces },
   { pattern: "/api/v1/spaces/[spaceId]", module: space },
   { pattern: "/api/v1/spaces/[spaceId]/audit-logs", module: spaceAuditLogs },
+  { pattern: "/api/v1/spaces/[spaceId]/invitations", module: invitations },
+  {
+    pattern: "/api/v1/spaces/[spaceId]/invitations/[invitationId]",
+    module: invitation,
+  },
   { pattern: "/api/v1/spaces/[spaceId]/leave", module: leave },
   { pattern: "/api/v1/spaces/[spaceId]/members", module: members },
   {
@@ -334,5 +342,6 @@ export const apiRoutes: ApiRoute[] = [
   { pattern: "/api/v1/url-metadata", module: urlMetadata },
   { pattern: "/api/v1/users", module: users },
   { pattern: "/api/v1/users/me", module: usersMe },
+  { pattern: "/api/v1/users/me/invitations", module: usersInvitations },
   { pattern: "/api/v1/users/suggestions", module: usersSuggestions },
 ];

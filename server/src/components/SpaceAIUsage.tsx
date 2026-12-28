@@ -125,8 +125,8 @@ export function SpaceAIUsage() {
           </div>
           <div class="mt-2 flex flex-wrap justify-between gap-x-4 text-ink-subtle text-ui-sm">
             <span>
-              <Pending value={aiUsageDisplay()?.remaining} class="w-20" /> free
-              tokens left
+              <Pending value={aiUsageDisplay()?.remaining} class="w-20" /> free tokens
+              left
             </span>
             <span>Resets Monday at 00:00 UTC</span>
           </div>

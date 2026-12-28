@@ -2,7 +2,7 @@ import * as authSchema from "@vektorapp/identity/schema";
 import { sql } from "drizzle-orm";
 import { getTableConfig } from "drizzle-orm/sqlite-core";
 import { cliLogin } from "#db/schema/cliLogin.ts";
-import { spaceGuest, spaceRole } from "#db/schema/spaceAccess.ts";
+import { spaceGuest, spaceInvitation, spaceRole } from "#db/schema/spaceAccess.ts";
 import { spaceIndex } from "#db/schema/spaceIndex.ts";
 import type { Database } from "./connection.ts";
 import { exec } from "./query.ts";
@@ -49,6 +49,7 @@ async function prepareSpaceIndex(authDb: Database) {
 }
 
 async function prepareSpaceAccess(authDb: Database) {
+  await exec(authDb, sql.raw(generateCreateTableSQL(spaceInvitation)));
   for (const table of [spaceRole, spaceGuest]) {
     await exec(authDb, sql.raw(generateCreateTableSQL(table)));
     const { name } = getTableConfig(table);

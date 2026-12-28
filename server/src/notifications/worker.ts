@@ -9,15 +9,13 @@ import { appLogger } from "#observability/logger.ts";
 import type { Services } from "#services/services.ts";
 import type { SpaceWork } from "#services/spaceWorkType.ts";
 import { getSpace } from "#spaces/spaces.ts";
-import { isEmailDeliveryAvailable, sendEmail } from "./email.ts";
+import { appUrl, isEmailDeliveryAvailable, sendEmail } from "./email.ts";
 import { renderNotificationEmail } from "./render.ts";
 
 function documentUrl(spaceSlug: string, documentSlug: string): string {
-  const origin = config().SITE_URL || config().API_URL || getLocalOrigin();
-  return new URL(
+  return appUrl(
     `/${encodeURIComponent(spaceSlug)}/doc/${encodeURIComponent(documentSlug)}`,
-    origin,
-  ).toString();
+  );
 }
 
 function emailImageUrl(value: string | null | undefined): string | null {

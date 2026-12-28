@@ -1,6 +1,6 @@
 import { createMemo, createSignal, For, Show } from "solid-js";
 import { isServer } from "solid-js/web";
-import { api, type InstanceUser } from "#api/client.ts";
+import { api, type InstanceUser, type ReceivedInvitation } from "#api/client.ts";
 import { islandQueryClient } from "#composeables/islandQueryClient.ts";
 import { QueryClientContext } from "#composeables/query.ts";
 import { confirmDialog } from "#composeables/useDialogs.ts";
@@ -8,6 +8,7 @@ import { useInstanceUsers } from "#composeables/useInstanceUsers.ts";
 import { usePinnedSpaces } from "#composeables/usePinnedSpaces.ts";
 import { usePopoverSheets } from "#composeables/usePopoverSheets.ts";
 import { type Space as ApiSpace, useSpace } from "#composeables/useSpace.ts";
+import { useSpaceInvitations } from "#composeables/useSpaceInvitations.ts";
 import { useToast } from "#composeables/useToast.ts";
 import {
   LocaleContext,
@@ -21,6 +22,7 @@ import { CreateSpaceDialog } from "./CreateSpaceDialog.tsx";
 import { DeleteSpaceDialog } from "./DeleteSpaceDialog.tsx";
 import { DialogHost } from "./DialogHost.tsx";
 import { Icon, type IconName } from "./Icon.tsx";
+import { SpaceInvitations } from "./SpaceInvitations.tsx";
 import { type OverviewSpace, SpacesOverview } from "./SpacesOverview.tsx";
 import { ToastContainer } from "./ToastContainer.tsx";
 import { UserProfile } from "./UserProfile.tsx";
@@ -113,8 +115,28 @@ function SpacesOverviewContainer() {
   } = useSpace();
   const toast = useToast();
   const { pinnedSpaceIds, togglePin } = usePinnedSpaces();
+  const { invitations, answering, linkIsDead, accept, decline } = useSpaceInvitations(
+    isServer ? null : new URLSearchParams(window.location.search).get("invitation"),
+  );
   const [showCreateDialog, setShowCreateDialog] = createSignal(false);
   const [pendingDelete, setPendingDelete] = createSignal<OverviewSpace | null>(null);
+
+  async function acceptInvitation(invitation: ReceivedInvitation) {
+    try {
+      await accept(invitation);
+      window.location.href = `/${invitation.space.slug}/`;
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : t("Failed to accept"));
+    }
+  }
+
+  async function declineInvitation(invitation: ReceivedInvitation) {
+    try {
+      await decline(invitation);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : t("Failed to decline"));
+    }
+  }
 
   const overviewSpaces = createMemo(() => {
     const pinned = pinnedSpaceIds();
@@ -193,7 +215,23 @@ function SpacesOverviewContainer() {
           }
         }}
         canCreate={canCreateSpace() === true}
-      />
+      >
+        <Show when={linkIsDead()}>
+          <p class="rounded-card border border-line bg-surface-sunken p-3 text-ink-muted text-ui-sm">
+            {t(
+              "This invitation is no longer open, or it was sent to another email address than the one you are signed in with.",
+            )}
+          </p>
+        </Show>
+        <Show when={invitations().length > 0}>
+          <SpaceInvitations
+            invitations={invitations()}
+            answering={answering()}
+            onAccept={(invitation) => void acceptInvitation(invitation)}
+            onDecline={(invitation) => void declineInvitation(invitation)}
+          />
+        </Show>
+      </SpacesOverview>
     </main>
   );
 }

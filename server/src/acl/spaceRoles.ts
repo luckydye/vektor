@@ -7,7 +7,7 @@ import { type CoreActor, invoke } from "#core/client.ts";
 import type { AclEntry, AclGrantee } from "#core/types.ts";
 import type { Database } from "#db/client/connection.ts";
 import { exec, inList, many, one } from "#db/client/query.ts";
-import { spaceGuest, spaceRole } from "#db/schema/spaceAccess.ts";
+import { spaceGuest, spaceInvitation, spaceRole } from "#db/schema/spaceAccess.ts";
 import { requestScope } from "#utils/requestScope.ts";
 
 type SpaceRoleRow = typeof spaceRole.$inferSelect;
@@ -277,6 +277,7 @@ export async function forgetSpaceAccess(
   spaceId: string,
 ): Promise<void> {
   await authDb.delete(spaceRole).where(eq(spaceRole.spaceId, spaceId));
+  await authDb.delete(spaceInvitation).where(eq(spaceInvitation.spaceId, spaceId));
   await authDb.delete(spaceGuest).where(eq(spaceGuest.spaceId, spaceId));
 }
 

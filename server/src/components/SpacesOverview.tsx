@@ -1,4 +1,4 @@
-import { createMemo, For, Show } from "solid-js";
+import { createMemo, For, type JSX, Show } from "solid-js";
 import { useLocale, useTranslation } from "#composeables/useTranslation.ts";
 import { memberCountLabel } from "#utils/utils.ts";
 import { Button } from "./Button.tsx";
@@ -29,6 +29,8 @@ interface Props {
   onGainAccess?: (space: OverviewSpace) => void;
   onLeave?: (space: OverviewSpace) => void;
   canCreate?: boolean;
+  /** Shown above the spaces. */
+  children?: JSX.Element;
 }
 
 function runMenuAction(event: Event, action: () => void) {
@@ -227,6 +229,8 @@ export function SpacesOverview(props: Props) {
           />
         </Show>
       </div>
+
+      {props.children}
 
       <Show when={props.loading}>
         <div class="grid grid-cols-1 gap-2xs sm:grid-cols-2 xl:grid-cols-3">

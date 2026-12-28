@@ -13,6 +13,7 @@ import type {
   Category,
   DocumentWithProperties,
   PermissionEntry,
+  SpaceInvitation,
   User,
 } from "#api/client.ts";
 import { api } from "#api/client.ts";
@@ -104,6 +105,7 @@ export function SpaceMembers() {
   const { currentSpace, currentSpaceId } = useSpace();
   const user = useUserProfile();
   const { extensions } = useExtensions();
+  const toast = useToast();
 
   const [permissions, setPermissions] = createSignal<PermissionEntry[]>([]);
   const [error, setError] = createSignal<string | null>(null);
@@ -126,6 +128,8 @@ export function SpaceMembers() {
   const [accessTokens, setAccessTokens] = createSignal<AccessToken[]>([]);
   const [createdToken, setCreatedToken] = createSignal<CreatedPersonalToken | null>(null);
   const [tokenCopied, setTokenCopied] = createSignal(false);
+  const [invitations, setInvitations] = createSignal<SpaceInvitation[]>([]);
+  const [busyInvitation, setBusyInvitation] = createSignal<string | null>(null);
   let nextInviteRowId = 0;
 
   async function fetchGrantedDocuments(
@@ -152,9 +156,10 @@ export function SpaceMembers() {
     setError(null);
 
     try {
-      const [spaceResponse, categoryList] = await Promise.all([
+      const [spaceResponse, categoryList, openInvitations] = await Promise.all([
         api.permissions.list(spaceId, "role", { allResources: true }),
         api.categories.get(spaceId),
+        api.invitations.list(spaceId),
       ]);
       const grantedDocuments = await fetchGrantedDocuments(
         spaceId,
@@ -164,11 +169,43 @@ export function SpaceMembers() {
       setCategories(categoryList?.categories || []);
       setDocuments(grantedDocuments);
       setPermissions(spaceResponse.permissions || []);
+      setInvitations(openInvitations);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to fetch permissions");
       console.error("Failed to fetch permissions:", err);
     } finally {
       setIsLoading(false);
+    }
+  }
+
+  /** They have no access before they accept, so it matters to know when no mail tells them. */
+  async function invite(spaceId: string, email: string, role: string) {
+    const { emailStatus } = await api.invitations.create(spaceId, { email, role });
+    if (emailStatus === "sent") {
+      toast.success(t("Invitation sent to {email}").replace("{email}", () => email));
+      return;
+    }
+    toast.error(
+      (emailStatus === "failed"
+        ? t(
+            "{email} is invited, but the mail could not be sent. They see the invitation when they sign in.",
+          )
+        : t(
+            "{email} is invited, but this server sends no mail. They see the invitation when they sign in.",
+          )
+      ).replace("{email}", () => email),
+    );
+  }
+
+  async function changeInvitation(id: string, change: () => Promise<void>) {
+    setBusyInvitation(id);
+    try {
+      await change();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : t("Failed to send invites"));
+    } finally {
+      await fetchPermissions();
+      setBusyInvitation(null);
     }
   }
 
@@ -523,16 +560,18 @@ export function SpaceMembers() {
           rows
             .filter((row) => row.type !== "token")
             .map((row) =>
-              api.permissions.grant(spaceId, {
-                type: "role",
-                roleOrFeature: row.role,
-                ...(row.type === "group"
-                  ? { groupId: row.value.trim() }
-                  : row.type === "app"
-                    ? { userId: appPrincipal(row.value) }
-                    : { email: row.value.trim() }),
-                ...grantTarget(row),
-              }),
+              row.type === "user" && row.scope === "space"
+                ? invite(spaceId, row.value.trim(), row.role)
+                : api.permissions.grant(spaceId, {
+                    type: "role",
+                    roleOrFeature: row.role,
+                    ...(row.type === "group"
+                      ? { groupId: row.value.trim() }
+                      : row.type === "app"
+                        ? { userId: appPrincipal(row.value) }
+                        : { email: row.value.trim() }),
+                    ...grantTarget(row),
+                  }),
             ),
         ),
         tokenRow
@@ -1335,6 +1374,77 @@ export function SpaceMembers() {
                     </>
                   )}
                 </For>
+                <For each={invitations()}>
+                  {(invitation) => (
+                    <tr class="hover:bg-surface-sunken">
+                      <td class="px-4 py-2.5">
+                        <div class="flex items-center gap-3">
+                          <div class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-line-strong border-dashed text-ink-subtle">
+                            <Icon class="h-4 w-4" name="people" />
+                          </div>
+                          <div class="min-w-0">
+                            <div
+                              class="truncate font-medium text-ink"
+                              title={invitation.email}
+                            >
+                              {invitation.email}
+                            </div>
+                            <div class="truncate text-ink-subtle text-ui-sm">
+                              {t("Invited {date}").replace("{date}", () =>
+                                formatDate(invitation.createdAt, lang),
+                              )}
+                            </div>
+                          </div>
+                        </div>
+                      </td>
+                      <td class="px-4 py-2.5 text-ink-muted">User</td>
+                      <td class="px-4 py-2.5">
+                        <span class="inline-flex items-center rounded-full bg-warning-soft px-2 py-0.5 font-medium text-ui-sm text-warning-text">
+                          {t("Pending")}
+                        </span>
+                      </td>
+                      <td class="whitespace-nowrap px-4 py-2.5">
+                        <span
+                          class={`inline-flex items-center rounded-full px-2 py-0.5 font-medium text-ui-sm ${roleBadgeClass(invitation.permission)}`}
+                        >
+                          {invitation.permission}
+                        </span>
+                      </td>
+                      <td class="px-4 py-2.5">
+                        <div class="flex flex-col items-end gap-1">
+                          <button
+                            type="button"
+                            disabled={busyInvitation() === invitation.id}
+                            onClick={() => {
+                              const spaceId = currentSpace()?.id;
+                              if (!spaceId) return;
+                              void changeInvitation(invitation.id, () =>
+                                invite(spaceId, invitation.email, invitation.permission),
+                              );
+                            }}
+                            class="button-link button-link-muted text-ui-sm"
+                          >
+                            {t("Resend")}
+                          </button>
+                          <button
+                            type="button"
+                            disabled={busyInvitation() === invitation.id}
+                            onClick={() => {
+                              const spaceId = currentSpace()?.id;
+                              if (!spaceId) return;
+                              void changeInvitation(invitation.id, () =>
+                                api.invitations.remove(spaceId, invitation.id),
+                              );
+                            }}
+                            class="button-link button-link-danger text-ui-sm"
+                          >
+                            {t("Withdraw")}
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  )}
+                </For>
                 <For each={accessTokens()}>
                   {(token) => (
                     <tr class="hover:bg-surface-sunken">
@@ -1427,6 +1537,7 @@ export function SpaceMembers() {
             !isLoading() &&
             !loadingUsers() &&
             memberAccess().length === 0 &&
+            invitations().length === 0 &&
             accessTokens().length === 0 &&
             inviteRows().length === 0
           }

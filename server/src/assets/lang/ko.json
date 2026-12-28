@@ -835,5 +835,20 @@
   "Open extensions": "확장 프로그램 열기",
   "Failed to start the bot": "봇을 시작하지 못했습니다",
   "Assistant": "어시스턴트",
-  "How do you want to start?": "무엇부터 시작할까요?"
+  "How do you want to start?": "무엇부터 시작할까요?",
+  "Invitations": "초대",
+  "Invited by {name}": "{name}님의 초대",
+  "Someone": "누군가",
+  "Accept": "수락",
+  "Decline": "거절",
+  "Failed to accept": "수락하지 못했습니다",
+  "Failed to decline": "거절하지 못했습니다",
+  "This invitation is no longer open, or it was sent to another email address than the one you are signed in with.": "이 초대는 더 이상 유효하지 않거나 현재 로그인한 주소와 다른 이메일로 전송되었습니다.",
+  "Invitation sent to {email}": "{email}(으)로 초대를 보냈습니다",
+  "{email} is invited, but the mail could not be sent. They see the invitation when they sign in.": "{email}을(를) 초대했지만 메일을 보내지 못했습니다. 로그인하면 초대가 표시됩니다.",
+  "{email} is invited, but this server sends no mail. They see the invitation when they sign in.": "{email}을(를) 초대했지만 이 서버는 메일을 보내지 않습니다. 로그인하면 초대가 표시됩니다.",
+  "Invited {date}": "초대: {date}",
+  "Pending": "대기 중",
+  "Resend": "다시 보내기",
+  "Withdraw": "철회"
 }

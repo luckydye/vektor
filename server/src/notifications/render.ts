@@ -189,6 +189,8 @@ function emailHtml(params: {
   content: string;
   footer: string;
   accent: Accent;
+  cardGlyph?: string;
+  cardSubtitle?: string;
 }): string {
   const {
     eyebrow,
@@ -200,6 +202,8 @@ function emailHtml(params: {
     content,
     footer,
     accent,
+    cardGlyph = "▤",
+    cardSubtitle = spaceName,
   } = params;
   return `<!doctype html>
 <html lang="en">
@@ -229,8 +233,8 @@ function emailHtml(params: {
               <td style="padding:0 32px 24px;">
                 <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="border:1px solid ${accent.softBorder};border-radius:8px;background:#ffffff;">
                   <tr>
-                    <td width="36" valign="middle" style="padding:12px 0 12px 14px;"><table role="presentation" width="28" cellspacing="0" cellpadding="0" border="0" style="width:28px;border-radius:6px;background:${accent.soft};"><tr><td align="center" valign="middle" style="height:28px;color:${accent.text};font:700 13px/13px ${EMAIL_FONT};text-align:center;">▤</td></tr></table></td>
-                    <td valign="middle" style="padding:12px 10px;"><a href="${escapeHtml(documentUrl)}" style="color:${accent.text};font:600 15px/20px ${EMAIL_FONT};text-decoration:underline;">${escapeHtml(documentTitle)}</a><p style="margin:1px 0 0;color:#6e6e6e;font:12px/18px ${EMAIL_FONT};">${escapeHtml(spaceName)}</p></td>
+                    <td width="36" valign="middle" style="padding:12px 0 12px 14px;"><table role="presentation" width="28" cellspacing="0" cellpadding="0" border="0" style="width:28px;border-radius:6px;background:${accent.soft};"><tr><td align="center" valign="middle" style="height:28px;color:${accent.text};font:700 13px/13px ${EMAIL_FONT};text-align:center;">${escapeHtml(cardGlyph)}</td></tr></table></td>
+                    <td valign="middle" style="padding:12px 10px;"><a href="${escapeHtml(documentUrl)}" style="color:${accent.text};font:600 15px/20px ${EMAIL_FONT};text-decoration:underline;">${escapeHtml(documentTitle)}</a><p style="margin:1px 0 0;color:#6e6e6e;font:12px/18px ${EMAIL_FONT};">${escapeHtml(cardSubtitle)}</p></td>
                     <td width="24" align="right" valign="middle" style="padding:12px 14px 12px 0;color:${accent.text};font:600 16px/20px ${EMAIL_FONT};">&rarr;</td>
                   </tr>
                 </table>
@@ -368,6 +372,42 @@ export function renderNotificationEmail(params: {
       content: previewHtml(preview),
       footer: ACCESS_FOOTER,
       accent,
+    }),
+  };
+}
+
+const ROLE_SUMMARY: Record<string, string> = {
+  viewer: "You will be able to read its documents.",
+  editor: "You will be able to read, write and publish its documents.",
+  owner: "You will be able to manage its documents, members and settings.",
+};
+
+export function renderSpaceInvitationEmail(params: {
+  actorName: string;
+  spaceName: string;
+  invitationUrl: string;
+  role: string;
+  brandColor?: string | null;
+}): { subject: string; text: string; html: string } {
+  const { actorName, spaceName, invitationUrl, role } = params;
+  const heading = `${actorName} invited you to ${spaceName}`;
+  const message = `${ROLE_SUMMARY[role]} You join once you accept.`;
+
+  return {
+    subject: headerText(heading),
+    text: `${heading}.\n${message}\n\nAccept or decline: ${invitationUrl}`,
+    html: emailHtml({
+      eyebrow: "Invitation",
+      heading,
+      message,
+      documentTitle: "View invitation",
+      spaceName,
+      documentUrl: invitationUrl,
+      content: "",
+      footer: `You received this because ${actorName} invited this address. Ignore it to stay out.`,
+      accent: accentFor(params.brandColor),
+      cardGlyph: initials(spaceName).toUpperCase(),
+      cardSubtitle: `${spaceName}, as ${role}`,
     }),
   };
 }

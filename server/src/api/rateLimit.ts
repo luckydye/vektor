@@ -53,6 +53,13 @@ const ROUTE_RULES: readonly RouteRule[] = [
     instance: true,
     boundsJobs: true,
   },
+  {
+    pattern: "/api/v1/spaces/[spaceId]/invitations",
+    methods: ["POST"],
+    max: 50,
+    windowMs: 60 * MINUTE,
+    boundsJobs: true,
+  },
   { pattern: "/api/v1/spaces/[spaceId]/jobs/run", max: 30, windowMs: MINUTE },
   {
     pattern: "/api/v1/spaces/[spaceId]/workflows/runs",

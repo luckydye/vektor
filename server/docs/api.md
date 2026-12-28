@@ -265,6 +265,7 @@ registered in `src/api/routes.ts`, exporting one function per HTTP method.
 | POST | `/auth/cli/token` | Exchange that code for a space access token |
 | GET | `/users` | Profile lookup (`?id=` / `?spaceId=`), or unscoped the paged register an admin may see |
 | GET | `/users/me` | Current user profile |
+| GET | `/users/me/invitations` | Spaces the caller is invited to |
 | GET | `/users/suggestions` | People the caller may invite (shared OAuth groups) |
 | GET/POST | `/spaces` | List spaces / create a space |
 | GET/PATCH/DELETE | `/spaces/:spaceId` | Read / update / delete a space (`?purge=1` skips the retention window) |
@@ -276,6 +277,8 @@ registered in `src/api/routes.ts`, exporting one function per HTTP method.
 | GET/POST/PUT | `/spaces/:spaceId/categories` | List / create / reorder categories |
 | GET/PUT/DELETE | `/spaces/:spaceId/categories/:id` | Read / update / delete a category |
 | GET/POST | `/spaces/:spaceId/permissions` | List / grant-revoke roles, grant-deny-revoke features |
+| GET/POST | `/spaces/:spaceId/invitations` | List open invitations / invite somebody by email |
+| POST/DELETE | `/spaces/:spaceId/invitations/:invitationId` | Accept / decline or withdraw an invitation |
 | GET | `/spaces/:spaceId/permissions/me` | Caller's role + feature flags in this space |
 | GET | `/spaces/:spaceId/search` | Full-text/semantic document search |
 | POST | `/spaces/:spaceId/search/rebuild` | Rebuild the space's search embeddings |
@@ -529,8 +532,8 @@ curl -sS -H "Content-Type: application/json" \
 - The scoped forms never include email (PII), which is what keeps them answerable to any
   signed-in account. `image` is the provider's picture, a derived Gravatar URL when one
   is configured, or `null` for a client-drawn avatar.
-- Inviting people is done by email through the permissions endpoint, so nobody needs the
-  register to add a member.
+- Inviting people is done by email through the [invitations](#get-spacesspaceidinvitations)
+  endpoint, so nobody needs the register to add a member.
 
 ```bash
 curl -sS -b "$COOKIE" "$VEKTOR/users?spaceId=$SPACE"
@@ -590,6 +593,19 @@ curl -sS -b "$COOKIE" "$VEKTOR/users/me"
   "adminGroups": [],
   "isAdmin": false
 }
+```
+
+### `GET /users/me/invitations`
+
+- **Auth**: session (`requireUser`).
+- **Query**: `id?` — the invitation a mail linked to. A caller whose address is not
+  verified has to name it to see an invitation sent before they had an account.
+- **Returns**: `200 { invitations: Array<{ id, role, invitedBy, space: { id, name, slug,
+  color, logoSvg } }> }` — `invitedBy` is a display name, or `null` once that account is
+  gone.
+
+```bash
+curl -sS -b "$COOKIE" "$VEKTOR/users/me/invitations"
 ```
 
 ### `GET /users/suggestions`
@@ -1108,6 +1124,43 @@ curl -sS -b "$COOKIE" -H "Content-Type: application/json" \
       }' \
   "$VEKTOR/spaces/$SPACE/permissions"
 ```
+
+### `GET /spaces/:spaceId/invitations`
+
+- **Auth**: session; `owner` on the space.
+- **Returns**: `200 { invitations: Array<{ id, spaceId, email, userId, permission,
+  invitedBy, createdAt }> }` — the open ones only: an answered or withdrawn invitation is
+  gone.
+
+### `POST /spaces/:spaceId/invitations`
+
+- **Auth**: session; `owner` on the space.
+- **Body**: `email` (string, required — needs no account yet), `role`
+  (`viewer`/`editor`/`owner`, required).
+- **Behavior**: offers the role on the whole space and mails a link to it. The person has
+  no access until they accept, unlike a `grant` through `/permissions`, which applies at
+  once. Inviting an address again updates its open invitation and sends the mail again.
+  `400` when that person already holds a role on the space.
+- **Returns**: `200 { invitation, emailStatus }` — `"sent"`, `"failed"`, or
+  `"unavailable"` on a server without mail. The invitation is open in all three cases.
+
+```bash
+curl -sS -b "$COOKIE" -H "Content-Type: application/json" \
+  -d '{ "email": "grace@acme.test", "role": "editor" }' \
+  "$VEKTOR/spaces/$SPACE/invitations"
+```
+
+### `POST /spaces/:spaceId/invitations/:invitationId`
+
+- **Auth**: session of the person invited; anyone else gets `404`.
+- **Behavior**: accepts. The caller gets the role offered, or keeps a stronger one they
+  hold already.
+- **Returns**: `200 { success: true }`.
+
+### `DELETE /spaces/:spaceId/invitations/:invitationId`
+
+- **Auth**: session of the person invited (declines), or `owner` on the space (withdraws).
+- **Returns**: `200 { success: true }`.
 
 ### `GET /spaces/:spaceId/permissions/me`
 
