@@ -126,6 +126,12 @@ and is renewed with its refresh token, which is also when the user's groups are 
 Behind a load balancer with several replicas, use sticky sessions if the issuer rotates
 refresh tokens.
 
+For Cloudflare Access, add a SaaS application of type OIDC with PKCE and refresh tokens
+turned on. The issuer is `https://<team>.cloudflareaccess.com/cdn-cgi/access/sso/oidc/<client-id>`,
+and `VEKTOR_AUTH_SCOPES` has to be `openid email profile groups`, since Access does not list
+`offline_access`. The server must be able to reach the issuer; it needs no Access gate in
+front of it.
+
 The desktop and mobile apps sign in through the system browser, with a session of their own
 at the issuer.
 
