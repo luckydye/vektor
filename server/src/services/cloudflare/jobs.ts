@@ -6,7 +6,7 @@ import { appLogger } from "#observability/logger.ts";
 import type { JobRequest } from "#runners/contract.ts";
 import { createJobEngine } from "#services/jobEngine.ts";
 import type { EngineJob, JobEngine, RunnerLink } from "#services/services.ts";
-import { attempt, valueOf } from "./answer.ts";
+import { attempt, unwrapAnswer } from "./answer.ts";
 import { currentCore, type RunningCore } from "./core.ts";
 import { stayAwake } from "./stayAwake.ts";
 import { initSync, JobEngine as WasmEngine } from "./wasm/jobs.js";
@@ -50,7 +50,10 @@ function objectRunner(engine: JobEngine): RunnerLink {
 function openEngine(core: RunningCore): JobEngine {
   const wasm = new WasmEngine({ maxConcurrentJobs: 5, globals: VEKTOR_JOB_GLOBALS });
   const engine = createJobEngine(async () => wasm);
-  const placed = (job: EngineJob) => ({ ...job, runner: job.runner ?? objectRunner(engine) });
+  const placed = (job: EngineJob) => ({
+    ...job,
+    runner: job.runner ?? objectRunner(engine),
+  });
 
   async function awake<T>(run: () => Promise<T>): Promise<T> {
     const rest = stayAwake(core);
@@ -103,7 +106,7 @@ export const runObjectScript: RunScript = async (script, host, signal) => {
       ),
       AsyncLocalStorage.bind((line: string) => host.log(line)),
     );
-    return valueOf(answer);
+    return unwrapAnswer(answer);
   } finally {
     ended();
   }

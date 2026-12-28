@@ -9,7 +9,7 @@ export async function attempt(run: () => unknown): Promise<Answer> {
   }
 }
 
-export function valueOf(answer: Answer): unknown {
+export function unwrapAnswer(answer: Answer): unknown {
   if ("error" in answer) throw new Error(answer.error);
   return answer.value;
 }

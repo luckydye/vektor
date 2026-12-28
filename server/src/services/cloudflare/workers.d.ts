@@ -1,7 +1,6 @@
 /** The part of the Workers runtime used here; its full types would replace the DOM's everywhere. */
 declare module "cloudflare:workers" {
   import type {
-    Ai,
     D1Database,
     DurableObjectNamespace,
     DurableObjectState,
@@ -13,7 +12,14 @@ declare module "cloudflare:workers" {
   import type { SpaceObject } from "#services/cloudflare/spaceObject.ts";
 
   interface Bindings {
-    AI: Ai;
+    /** Only as it is called here: the full type knows each model, but not the DOM's `AbortSignal`. */
+    AI: {
+      run(
+        model: string,
+        input: Record<string, unknown>,
+        options: { returnRawResponse: true; signal?: AbortSignal },
+      ): Promise<Response>;
+    };
     DB: D1Database;
     EMAIL: SendEmail;
     FILES: R2Bucket;

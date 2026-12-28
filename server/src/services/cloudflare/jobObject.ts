@@ -12,7 +12,7 @@ import {
   toBytes,
 } from "#jobs/runtime/portable.ts";
 import type { JobRequest } from "#runners/contract.ts";
-import { type Answer, attempt, valueOf } from "./answer.ts";
+import { type Answer, attempt, unwrapAnswer } from "./answer.ts";
 import { ExecEngine } from "./execEngine.ts";
 import { workerFetch } from "./fetch.ts";
 
@@ -79,7 +79,7 @@ export class JobObject extends DurableObject {
     const call = async (name: string, args: unknown[]) => {
       const answer = await ask(name, args);
       if (!answer) throw new Error("This run is over");
-      return valueOf(answer);
+      return unwrapAnswer(answer);
     };
     const engine = new ExecEngine();
     const local: Functions = {
@@ -97,7 +97,9 @@ export class JobObject extends DurableObject {
         { prelude: engine.jobPrelude(VEKTOR_JOB_GLOBALS), code: script, input: inputs },
         {
           call: async (name, args) =>
-            Object.hasOwn(local, name) ? await local[name](...args) : await call(name, args),
+            Object.hasOwn(local, name)
+              ? await local[name](...args)
+              : await call(name, args),
           log: (line) => logs.push(call("log", [line])),
         },
         signal,
@@ -116,10 +118,12 @@ export class JobObject extends DurableObject {
   ): Promise<Answer> {
     const host: ScriptHost = {
       async call(name, args) {
-        const value = valueOf(
+        const value = unwrapAnswer(
           await call(
             name,
-            args.map((arg) => (isBytesEnvelope(arg) ? new Uint8Array(asBuffer(arg)) : arg)),
+            args.map((arg) =>
+              isBytesEnvelope(arg) ? new Uint8Array(asBuffer(arg)) : arg,
+            ),
           ),
         );
         return value instanceof Uint8Array ? toBytes(value) : value;
