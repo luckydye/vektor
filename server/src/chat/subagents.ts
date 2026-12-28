@@ -27,13 +27,16 @@ export function chatSubagents(options: {
   session: StoredChatSession;
   channel: StoredChatSession;
   ownerId: string;
+  /** Whether the chat can use a runner with an agent. */
+  hasMachines: boolean;
   /** Resolves when the thread starts on the message. */
   post(thread: StoredChatSession, text: string): Promise<unknown>;
   isRunning(threadId: string): boolean;
   stop(threadId: string): void;
   onError(error: unknown, threadId: string): void;
 }): SubagentThreads {
-  const { session, channel, ownerId, post, isRunning, stop, onError } = options;
+  const { session, channel, ownerId, hasMachines, post, isRunning, stop, onError } =
+    options;
   const { spaceId } = session;
 
   async function find(threadId: string): Promise<StoredChatSession> {
@@ -70,6 +73,9 @@ export function chatSubagents(options: {
 
   return async (call) => {
     if (call.action === "start") {
+      if (call.onMachine && !hasMachines) {
+        throw new Error("No runner or shared node of this space can run an agent.");
+      }
       await assertMayStart();
       const thread = await createThread({
         channel,
@@ -78,6 +84,7 @@ export function chatSubagents(options: {
         source: session.source,
         userId: ownerId,
         managedBy: session.id,
+        runsOnMachine: call.onMachine,
       });
       await post(thread, call.task);
       return { threadId: thread.id, title: thread.title };

@@ -2,7 +2,7 @@ use super::conn::Db;
 use crate::{params, schema, Error, Result};
 use crate::time;
 
-pub const LATEST_SPACE_MIGRATION: i64 = 36;
+pub const LATEST_SPACE_MIGRATION: i64 = 37;
 
 pub const SPACE_MIGRATIONS: &[(i64, &str)] = &[
     (23, "baseline"),
@@ -19,6 +19,7 @@ pub const SPACE_MIGRATIONS: &[(i64, &str)] = &[
     (34, "background text extraction"),
     (35, "extension versions and drafts"),
     (36, "file reference id"),
+    (37, "subagents on machines"),
 ];
 
 struct Pending {
@@ -137,6 +138,12 @@ const AFTER_CHAT_SESSIONS: &[Pending] = &[
             "CREATE INDEX IF NOT EXISTS file_text_due_idx ON file (text_due) WHERE text_due IS NOT NULL",
             "CREATE INDEX IF NOT EXISTS file_reference_id_idx ON file (reference_id)",
         ],
+    },
+    Pending {
+        id: 37,
+        name: "subagents on machines",
+        columns: &[("chat_session", "runs_on_machine INTEGER NOT NULL DEFAULT 0")],
+        statements: &[],
     },
 ];
 

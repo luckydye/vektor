@@ -176,7 +176,8 @@ pub const SPACE_SCHEMA: &[&str] = &[
   "thread_root_seq" INTEGER,
   "node_agent" TEXT,
   "managed_by" TEXT,
-  "archived" INTEGER NOT NULL DEFAULT 0
+  "archived" INTEGER NOT NULL DEFAULT 0,
+  "runs_on_machine" INTEGER NOT NULL DEFAULT 0
 )"#,
     r#"CREATE TABLE IF NOT EXISTS chat_message (
   seq INTEGER PRIMARY KEY AUTOINCREMENT,

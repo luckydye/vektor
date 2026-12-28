@@ -36,14 +36,14 @@ const MAX_CHAT_IMAGE_BYTES = 20 * 1024 * 1024;
 
 const VOICE_HISTORY_USER_MESSAGES = 10;
 
-type RoundContext = {
+export type RoundContext = {
   channel: StoredChatSession;
   ownerId: string;
   principal: string;
   jobToken: string;
   bot: { name: string; rolePrompt: string | null } | null;
   root: StoredChatMessage | null;
-  /** Where a runner agent can work for this chat. */
+  /** Where a subagent of this chat can run besides the server. */
   runners: RunnerTarget[];
 };
 
@@ -152,25 +152,12 @@ function authorName(row: StoredChatMessage, names: Map<string, string>): string 
   return name;
 }
 
-/** A runner agent's tool use, which a thread shows but the bot did not do itself. */
-export function isAgentStep({ role, metadata }: StoredChatMessage): boolean {
-  return !!metadata.agent && (role === "tool" || !!metadata.tool_calls);
-}
-
 export function toModelMessage(
   row: StoredChatMessage,
   names: Map<string, string>,
   facts: boolean,
 ): ChatMessage {
-  const { agent, tool_calls, tool_call_id, thinking, images, imageAttachments } =
-    row.metadata;
-  if (agent) {
-    const what =
-      row.role === "user"
-        ? `You gave your runner agent "${agent}" this task`
-        : `Your runner agent "${agent}" said`;
-    return { role: "user", content: `(${what}:)\n${row.content}` };
-  }
+  const { tool_calls, tool_call_id, thinking, images, imageAttachments } = row.metadata;
   let content = row.content;
   if (row.authorId) {
     const name = authorName(row, names);
@@ -203,9 +190,33 @@ function rowLine(row: StoredChatMessage, names: Map<string, string>): string {
   if (row.role === "tool") {
     return `[${row.metadata.toolName ?? "tool"} result]: ${row.content.slice(0, 500)}`;
   }
-  const { agent } = row.metadata;
-  if (agent && row.role === "user") return `Task for ${agent}: ${row.content}`;
-  return `${agent ?? "Assistant"}: ${row.content}`;
+  return row.role === "user" ? row.content : `Assistant: ${row.content}`;
+}
+
+const subagentInstructions = (botName: string) =>
+  `You are a subagent of "${botName}", a bot in Vektor, working in a background thread. ` +
+  `Messages from "${botName} (bot)" are your task and come from the chat that started you, not from another bot. ` +
+  "When you end your turn, your last message goes back to that chat by itself; never send it with `send_bot_message`. " +
+  "Work until the task is done, then end with a short, complete result: what you did or found, with links to it. " +
+  "Before anything irreversible or externally visible that your task does not ask for, or when you need a decision, " +
+  "end with the question instead. Someone may also write to you in this thread; answer them here.";
+
+/** What an agent on a machine is told: all of the thread when its session is new, else what it has not seen. */
+export function machinePrompt(
+  session: StoredChatSession,
+  botName: string,
+  rows: { history: StoredChatMessage[]; batch: StoredChatMessage[] },
+  names: Map<string, string>,
+): { first: string; next: string } {
+  const lines = (list: StoredChatMessage[]) =>
+    list.map((row) => rowLine(row, names)).join("\n\n");
+  const first = [
+    subagentInstructions(botName),
+    "To show a screenshot or any other file, upload it with `upload_artifact` and put the returned url in your message.",
+    ...(session.memory.trim() ? [`## Memory\n${session.memory.trim()}`] : []),
+    `## This thread; answer what is new at its end\n${lines(rows.history)}`,
+  ].join("\n\n");
+  return { first, next: lines(rows.batch) };
 }
 
 async function formatExtensionUiComponents(spaceId: string): Promise<string> {
@@ -282,23 +293,14 @@ export async function sessionSections(
     );
   }
   if (isSubagent(session)) {
-    sections.push(
-      `## Your task\nYou are a subagent of "${context.channel.title}", working in a background thread. ` +
-        `Messages from "${context.channel.title} (bot)" are your task and come from the chat that started you, not from another bot. ` +
-        "When you end your turn, your last message goes back to that chat by itself; never send it with `send_bot_message`. " +
-        "Work until the task is done, then end with a short, complete result: what you did or found, with links to it. " +
-        "Before anything irreversible or externally visible that your task does not ask for, or when you need a decision, " +
-        "end with the question instead. Someone may also write to you in this thread; answer them here.",
-    );
+    sections.push(`## Your task\n${subagentInstructions(context.channel.title)}`);
   }
-  if (context.runners.length) {
+  if (context.runners.length && hasSubagentThreads(session)) {
     const machines = context.runners.map(
       (target) => `- "${target.name}": ${targetFacts(target).join(" · ")}`,
     );
     sections.push(
-      `## Runner agents\n\`run_runner_agent\` hands a task to an agent on one of these machines, picked for you:\n${machines.join("\n")}\n` +
-        "For a screenshot or any file from there, tell the agent to upload the file with `upload_artifact` " +
-        "and answer with the returned url, then put that url in your reply.",
+      `## Machines\n\`start_subagent\` with \`onMachine\` runs a subagent on one of these, picked for you:\n${machines.join("\n")}`,
     );
   }
   const memory: string[] = [];

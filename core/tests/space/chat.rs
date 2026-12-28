@@ -20,6 +20,7 @@ pub fn channel(title: &str) -> NewChatSession {
         managed_by: None,
         parent_session_id: None,
         thread_root_seq: None,
+        runs_on_machine: false,
     }
 }
 

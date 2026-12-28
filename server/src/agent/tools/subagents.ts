@@ -2,7 +2,7 @@ import type { AgentTool } from "@vektorapp/agent";
 import { expectString } from "#agent/toolkit/arguments.ts";
 
 export type SubagentCall =
-  | { action: "start"; title: string; task: string }
+  | { action: "start"; title: string; task: string; onMachine: boolean }
   | { action: "message"; threadId: string; message: string }
   | { action: "stop"; threadId: string };
 
@@ -30,6 +30,12 @@ export const subagentTools = (subagents: SubagentThreads): AgentTool[] => [
           description: "Names the task for the people in this chat, in a few words.",
         },
         task: { type: "string", description: "Complete instructions for the subagent." },
+        onMachine: {
+          type: "boolean",
+          description:
+            "Run it on one of the space's machines, for work that needs a real one: its files, shell, programs or screen. " +
+            "The machine is picked for you. It cannot use anybody's connected accounts there. Default false: it runs on the Vektor server, like you.",
+        },
       },
       required: ["title", "task"],
     },
@@ -38,6 +44,7 @@ export const subagentTools = (subagents: SubagentThreads): AgentTool[] => [
         action: "start",
         title: expectString(args, "title"),
         task: expectString(args, "task"),
+        onMachine: args.onMachine === true,
       }),
   },
   {

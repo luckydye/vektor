@@ -52,7 +52,6 @@ type AgentTurnRequest = {
   screen?: ScreenContext;
   voiceTurn?: boolean;
   voiceContext?: string;
-  hasRunnerAgent: boolean;
   subagents: "turn" | "threads" | "none";
 };
 
@@ -75,7 +74,6 @@ export type AgentHostCall =
       method: "askApproval";
       args: [turnId: number, request: Parameters<AskApproval>[0]];
     }
-  | { method: "runRunnerAgent"; args: [turnId: number, task: string] }
   | { method: "manageSubagents"; args: [turnId: number, call: SubagentCall] };
 
 export type AgentWorkerRequest =
@@ -221,9 +219,6 @@ export function createAgentRuntime(options: {
             callHost({ method: "callMcpTool", args: [turnId, ref, args] }),
         })),
         askApproval,
-        runnerAgent: request.hasRunnerAgent
-          ? (task) => callHost({ method: "runRunnerAgent", args: [turnId, task] })
-          : undefined,
         subagents: {
           turn: undefined,
           threads: (call: SubagentCall) =>

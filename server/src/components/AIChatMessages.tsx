@@ -1986,32 +1986,6 @@ export function AIChatMessages(props: Props) {
                   }
                 </Show>
 
-                <Show when={message.role === "thread" && message.threadId}>
-                  {(threadId) =>
-                    renderRow(
-                      message,
-                      <button
-                        type="button"
-                        class="mt-1 flex items-center gap-2 rounded-control border border-line bg-surface-sunken px-2.5 py-1.5 text-ui-sm transition-colors hover:border-line-emphasis hover:bg-surface-hover"
-                        onClick={() => props.onOpenAgentThread?.(threadId())}
-                      >
-                        <Icon
-                          class="h-3.5 w-3.5 animate-spin text-ink-subtle"
-                          name="spinner"
-                        />
-                        <span class="font-medium text-accent-text">
-                          {message.content}
-                        </span>
-                        <Icon
-                          class="h-3 w-3 text-ink-subtle"
-                          name="chevron-right-small"
-                        />
-                      </button>,
-                      false,
-                    )
-                  }
-                </Show>
-
                 <Show when={message.role === "task" && message.task}>
                   {(task) => renderRow(message, renderTask(task()), false)}
                 </Show>

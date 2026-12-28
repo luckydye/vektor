@@ -13,8 +13,9 @@ import {
   authorNames,
   compactMemory,
   hydrateMessageImages,
-  isAgentStep,
   isAnsweredRow,
+  machinePrompt,
+  type RoundContext,
   recentVoiceHistory,
   roundContext,
   rowsFromMessages,
@@ -43,7 +44,7 @@ import { appLogger } from "#observability/logger.ts";
 import { sendSyncEvent } from "#realtime/events.ts";
 import { realtimeTopics } from "#realtime/protocol.ts";
 import { closeChat } from "#runners/agents.ts";
-import { chatRunnerAgent } from "#runners/chat.ts";
+import { runMachineTurn } from "#runners/chat.ts";
 import type { Services } from "#services/services.ts";
 
 export type ChatRound = {
@@ -534,8 +535,8 @@ async function runLoop(
 
 export const RESUME_NOTE =
   "(From Vektor: a server restart interrupted your answer to the messages above. The work you had " +
-  "done before it is above; continue from where it stopped rather than starting over. Runner agents, and " +
-  "sub-agents without a thread of their own, were stopped, and shell files from the last minute may be gone; redo what you still need.)";
+  "done before it is above; continue from where it stopped rather than starting over. Sub-agents " +
+  "without a thread of their own were stopped, and shell files from the last minute may be gone; redo what you still need.)";
 
 /** Has a chat answer a row that nobody waits for. */
 function wakeChat(services: Services, session: StoredChatSession, seq: number): void {
@@ -622,25 +623,8 @@ async function runRound(
     saving.catch(() => {});
   };
 
-  let closing: NewChatMessage[];
-  let finalShellSnapshot: Uint8Array | null = null;
-  const turnOver = new AbortController();
-  try {
-    const context = await roundContext(services, spaceId, session, loop.jobToken);
+  const answer = async (context: RoundContext) => {
     const isPrivate = session.visibility === "private";
-    const runnerAgent = context.runners.length
-      ? chatRunnerAgent(services, {
-          spaceId,
-          userId: context.ownerId,
-          privateTo: isPrivate ? context.ownerId : null,
-          session,
-          channel: context.channel,
-          rootSeq: latest.seq,
-          jobToken: context.jobToken,
-          signal: AbortSignal.any([signal, turnOver.signal]),
-          onEvent: (event) => emitRoundEvent(round, event),
-        })
-      : undefined;
     const canvasComment = isPrivate && session.title === CANVAS_COMMENT_SESSION_TITLE;
     const accountsOf = isPrivate ? context.ownerId : speakerOf(batch);
     const [userProfile, integrations, provider, sections] = await Promise.all([
@@ -663,6 +647,7 @@ async function runRound(
             session,
             channel: context.channel,
             ownerId: context.ownerId,
+            hasMachines: context.runners.length > 0,
             post: (thread, text) =>
               postChatMessage(
                 services,
@@ -707,9 +692,9 @@ async function runRound(
       .join("\n\n");
     const messages = await hydrateMessageImages(
       spaceId,
-      history
-        .filter((row) => !isAgentStep(row))
-        .map((row) => toModelMessage(row, names, row.seq > session.repliedThroughSeq)),
+      history.map((row) =>
+        toModelMessage(row, names, row.seq > session.repliedThroughSeq),
+      ),
     );
     const shellSnapshot = await invoke(spaceId, "chat.shellSnapshot", {
       sessionId: session.id,
@@ -742,7 +727,6 @@ async function runRound(
       screen,
       voiceTurn,
       voiceContext,
-      runnerAgent,
       subagents,
       signal,
       onEvent: (event) => emitRoundEvent(round, event),
@@ -753,8 +737,35 @@ async function runRound(
           step.shellSnapshot,
         ),
     });
-    closing = rowsFromMessages(result.messages.slice(written.messages), round.events);
-    finalShellSnapshot = result.shellSnapshot;
+    return {
+      rows: rowsFromMessages(result.messages.slice(written.messages), round.events),
+      shellSnapshot: result.shellSnapshot,
+    };
+  };
+
+  const answerOnMachine = (context: RoundContext) =>
+    runMachineTurn(services, {
+      session,
+      channel: context.channel,
+      ownerId: context.ownerId,
+      jobToken: context.jobToken,
+      prompt: machinePrompt(session, context.channel.title, { history, batch }, names),
+      signal,
+      onEvent: (event) => emitRoundEvent(round, event),
+      onRows: (rowsOfStep) => saveStep(rowsOfStep, { messages: 0 }, null),
+    });
+
+  let closing: NewChatMessage[];
+  let finalShellSnapshot: Uint8Array | null = null;
+  try {
+    const context = await roundContext(services, spaceId, session, loop.jobToken);
+    if (session.runsOnMachine) {
+      closing = await answerOnMachine(context);
+    } else {
+      const answered = await answer(context);
+      closing = answered.rows;
+      finalShellSnapshot = answered.shellSnapshot;
+    }
   } catch (error) {
     if (signal.aborted) {
       const text = partialText(round.events.slice(written.events));
@@ -776,9 +787,6 @@ async function runRound(
         },
       ];
     }
-  } finally {
-    // A sub-agent of the bot may have left the runner agent working.
-    turnOver.abort();
   }
 
   await saving;

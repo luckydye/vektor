@@ -55,6 +55,8 @@ type AgentRequestOptions = ChatScope & {
 type ChatAgent = {
   runner: string;
   agent: string;
+  /** It knows nothing of the chat yet. */
+  isNew: boolean;
   prompt(text: string, turn: Turn): Promise<PromptResult>;
 };
 
@@ -217,7 +219,7 @@ function chatSession(scope: ChatScope) {
 }
 
 /**
- * Lends `work` the chat's runner agent, one caller at a time. Its session, and what it
+ * Lends `work` the agent that answers a chat on a runner, one caller at a time. Its session, and what it
  * remembers, outlasts the turn.
  */
 export async function withChatAgent<T>(
@@ -227,7 +229,7 @@ export async function withChatAgent<T>(
 ): Promise<T> {
   const key = chatKey(request);
   if (prompting.has(key)) {
-    throw new Error("The runner agent is still working on another task of this chat.");
+    throw new Error("The agent on the machine is still answering this chat.");
   }
   prompting.add(key);
   try {
@@ -241,8 +243,9 @@ export async function withChatAgent<T>(
     return await work({
       runner: session.runner.name,
       agent: session.agent,
+      isNew: session !== current,
       async prompt(text, turn) {
-        if (!isOpen(session)) throw new Error("The runner agent's session was closed.");
+        if (!isOpen(session)) throw new Error("The session of the agent on the machine was closed.");
         session.turn = turn;
         if (session.screen) turn.onScreen(session.id);
         const result = await prompt(services.jobs, session, text, request.signal);

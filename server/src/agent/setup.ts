@@ -20,7 +20,6 @@ import { javascript, javascriptFunctions } from "#agent/tools/javascript.ts";
 import { readScreen, type ScreenContext } from "#agent/tools/readScreen.ts";
 import { recipes } from "#agent/tools/recipes.ts";
 import { type AskApproval, requestApproval } from "#agent/tools/requestApproval.ts";
-import { type RunnerAgent, runRunnerAgent } from "#agent/tools/runRunnerAgent.ts";
 import { type SubagentThreads, subagentTools } from "#agent/tools/subagents.ts";
 import { webSearch } from "#agent/tools/webSearch.ts";
 import type { ImageProvider } from "#integrations/aiConfig.ts";
@@ -45,12 +44,10 @@ export async function prepareVektorTurn(options: {
   screen?: ScreenContext;
   voiceTurn?: boolean;
   voiceContext?: string;
-  runnerAgent?: RunnerAgent;
   /** Null for no subagents; left out, they work within the turn and end with it. */
   subagents?: SubagentThreads | null;
 }) {
-  const { config, imageProvider, mcpTools, connectOffers, askApproval, runnerAgent } =
-    options;
+  const { config, imageProvider, mcpTools, connectOffers, askApproval } = options;
   const { allowedTools } = config;
   const documentId = options.skipDocumentContext ? undefined : config.documentId;
 
@@ -64,7 +61,6 @@ export async function prepareVektorTurn(options: {
     ),
     ...(askApproval && !allowedTools ? [requestApproval(askApproval)] : []),
     ...(connectOffers.length && !allowedTools ? [connectIntegration(connectOffers)] : []),
-    ...(runnerAgent ? [runRunnerAgent(runnerAgent)] : []),
     ...(options.subagents && !allowedTools ? subagentTools(options.subagents) : []),
     ...(options.voiceTurn ? [endVoiceSession] : []),
     ...(options.screen ? [readScreen(options.screen, config)] : []),

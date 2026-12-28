@@ -657,10 +657,7 @@ export interface AIChatMessage {
     | "proposal"
     | "approval"
     | "connect"
-    | "thread"
     | "task";
-  /** The thread in which a runner agent works on a task of the bot. */
-  threadId?: string;
   /** What a subagent works on in a thread; with its outcome, on the message that reports it. */
   task?: {
     threadId: string;
@@ -669,7 +666,7 @@ export interface AIChatMessage {
   };
   /** Set on a message that a bot wrote to a bot. */
   fromBot?: boolean;
-  /** The runner agent that wrote this, or on a user message, that got it as a task. */
+  /** @deprecated Only on messages from before runner agents became subagents. */
   agent?: string;
   /** Whose account the bot asked to be connected. */
   connect?: { provider: string; label: string; userId: string };

@@ -1,63 +1,90 @@
 import { acpUpdateReader } from "@vektorapp/agent/acp";
 import type { AgentEvent } from "#agent/agent.ts";
-import type { RunnerAgent } from "#agent/tools/runRunnerAgent.ts";
-import { agentTranscript, openThread } from "#chat/threads.ts";
-import type { StoredChatSession } from "#core/types.ts";
+import type { NewChatMessage, StoredChatSession } from "#core/types.ts";
 import type { Services } from "#services/services.ts";
 import { withChatAgent } from "./agents.ts";
 
-/** Lets a chat's bot hand tasks to an agent on a runner, whose work shows in a thread. */
-export function chatRunnerAgent(
+/** Has an agent on a runner answer a chat; resolves with the rows that `onRows` did not get. */
+export function runMachineTurn(
   services: Pick<Services, "fetch" | "jobs">,
   options: {
-    spaceId: string;
-    userId: string;
-    privateTo: string | null;
     session: StoredChatSession;
     channel: StoredChatSession;
-    /** The message being answered, in `session`; the thread belongs to it. */
-    rootSeq: number;
+    ownerId: string;
     jobToken: string;
+    /** `first` is for an agent that knows nothing of the chat yet. */
+    prompt: { first: string; next: string };
     signal: AbortSignal;
     onEvent: (event: AgentEvent) => void;
+    onRows: (rows: NewChatMessage[]) => void;
   },
-): RunnerAgent {
-  const { session, channel, rootSeq, userId, onEvent } = options;
+): Promise<NewChatMessage[]> {
+  const { session, channel, ownerId, jobToken, signal, onEvent, onRows } = options;
   const request = {
-    spaceId: options.spaceId,
+    spaceId: session.spaceId,
     chatId: session.id,
-    userId,
-    privateTo: options.privateTo,
+    userId: ownerId,
+    privateTo: session.visibility === "private" ? ownerId : null,
     environmentId: channel.managedBy ? undefined : channel.id,
-    jobToken: options.jobToken,
-    signal: options.signal,
+    jobToken,
+    signal,
   };
-  return (task) =>
-    withChatAgent(services, request, async ({ runner, agent, prompt }) => {
-      const title = `${agent} on ${runner}`;
-      const { source } = session;
-      const thread = await openThread({ channel, rootSeq, title, source, userId });
-      const transcript = agentTranscript(thread, agent, task);
-      onEvent({ type: "thread", sessionId: thread.id, title });
+  return withChatAgent(services, request, async ({ runner, agent, isNew, prompt }) => {
+    onEvent({ type: "status", text: `Working on ${runner} with ${agent}` });
+    const readUpdate = acpUpdateReader();
+    let text = "";
+    const takeText = (): NewChatMessage[] => {
+      const content = text;
+      text = "";
+      return content.trim() ? [{ role: "assistant", content }] : [];
+    };
 
-      const readUpdate = acpUpdateReader();
-      let answer = "";
-      const result = await prompt(task, {
+    const { stopReason, error } = await prompt(
+      isNew ? options.prompt.first : options.prompt.next,
+      {
         onUpdate(update) {
           const event = readUpdate(update);
           if (!event) return;
-          if (event.type === "text") answer += event.text;
-          transcript.add(event);
+          onEvent(event);
+          if (event.type === "text") {
+            text += event.text;
+          } else if (event.type === "tool_call") {
+            const { toolCallId: id, toolName: name, toolArguments } = event;
+            const call = {
+              id,
+              type: "function" as const,
+              function: { name, arguments: toolArguments },
+            };
+            onRows([
+              ...takeText(),
+              { role: "assistant", content: "", metadata: { tool_calls: [call] } },
+            ]);
+          } else if (event.type === "tool_result") {
+            const { toolCallId, toolName, content, isError } = event;
+            onRows([
+              ...takeText(),
+              {
+                role: "tool",
+                content,
+                metadata: {
+                  tool_call_id: toolCallId,
+                  toolName,
+                  ...(isError ? { isError } : {}),
+                },
+              },
+            ]);
+          }
         },
-        onScreen: (sessionId) => onEvent({ type: "screen", sessionId, runner, task }),
-      });
-      await transcript.finish(result);
-      if (result.stopReason === "cancelled") {
-        throw new DOMException("Cancelled", "AbortError");
-      }
-      if (result.stopReason === "error") {
-        throw new Error(result.error ?? "The runner agent failed.");
-      }
-      return answer || "(no output)";
-    });
+        onScreen: (sessionId) =>
+          onEvent({ type: "screen", sessionId, runner, task: session.title }),
+      },
+    );
+    if (stopReason === "cancelled") throw new DOMException("Cancelled", "AbortError");
+    const rest = takeText();
+    if (stopReason === "error") {
+      onRows(rest);
+      throw new Error(error ?? "The agent on the machine failed.");
+    }
+    return rest.length ? rest : [{ role: "assistant", content: "(no output)" }];
+  });
 }
