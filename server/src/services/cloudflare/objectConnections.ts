@@ -57,8 +57,10 @@ export class ObjectConnections {
     const socket = new ObjectSocket(websocket, () => this.end(websocket));
     const { userId } = attachment;
     const { services, spaceId } = this;
-    const connection = openRealtimeConnection(services, socket, userId, spaceId);
-    const session = { socket, connection, attachment, saved: "" };
+    const connection = openRealtimeConnection(services, socket, userId, spaceId, () =>
+      this.save(session),
+    );
+    const session: Session = { socket, connection, attachment, saved: "" };
     this.sessions.set(websocket, session);
     earlierStarts.set(spaceId, () => this.detach());
     return session;
@@ -97,6 +99,10 @@ export class ObjectConnections {
         session.socket.close(WS_CLOSE_RESTART, "Restart");
       }
     }
+    // Access may have changed while the space slept, and nothing may be sent before that is known.
+    await Promise.all(
+      [...this.sessions.values()].map(({ connection }) => connection.revalidate()),
+    );
     return this.sessions.size > 0;
   }
 
@@ -148,7 +154,7 @@ export class ObjectConnections {
       const pingedAt = this.ctx.getWebSocketAutoResponseTimestamp(websocket)?.getTime();
       const seenAt = Math.max(pingedAt ?? 0, session.attachment.openedAt);
       if (now - seenAt >= IDLE_TIMEOUT_MS) session.socket.close();
-      else void session.connection.revalidate().then(() => this.save(session));
+      else void session.connection.revalidate();
     }
     return true;
   }

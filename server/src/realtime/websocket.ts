@@ -133,6 +133,7 @@ export function openRealtimeConnection(
   websocket: RealtimeSocket,
   userId: string | null,
   spaceId: string,
+  onRevalidated: () => void = () => {},
 ) {
   const topics = new TopicSubscriptions(services, spaceId, userId, websocket);
   const yjs = new YjsConnection(services, spaceId, userId, websocket);
@@ -194,6 +195,7 @@ export function openRealtimeConnection(
   const revalidate = (): Promise<void> => {
     pendingRevalidation = pendingRevalidation
       .then(() => requestScope.within(revalidateConnection))
+      .then(onRevalidated)
       .catch((error) => {
         appLogger.warn("Failed to re-authorize realtime connection", { error, spaceId });
       });
