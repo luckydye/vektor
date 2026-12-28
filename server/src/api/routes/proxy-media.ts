@@ -24,6 +24,9 @@ const HEADERS_TO_FORWARD = [
 ];
 
 const REJECTED_MESSAGE = "URL cannot be proxied as media";
+const MAX_PROXY_BYTES = 50 * 1024 * 1024;
+const HEADER_TIMEOUT_MS = 15_000;
+const TRANSFER_TIMEOUT_MS = 60_000;
 
 function redactForLog(raw: string): string {
   try {
@@ -37,6 +40,48 @@ function redactForLog(raw: string): string {
 function rejectMedia(url: string, reason: string): Response {
   appLogger.warn("proxy-media refused a URL", { url: redactForLog(url), reason });
   return badRequestResponse(REJECTED_MESSAGE);
+}
+
+function cappedMediaStream(
+  body: ReadableStream<Uint8Array>,
+  maxBytes: number,
+  onDone: () => void,
+): ReadableStream<Uint8Array> {
+  const reader = body.getReader();
+  let received = 0;
+  let finished = false;
+  const finish = () => {
+    if (finished) return;
+    finished = true;
+    onDone();
+  };
+  return new ReadableStream<Uint8Array>({
+    async pull(controller) {
+      try {
+        const { done, value } = await reader.read();
+        if (done) {
+          finish();
+          controller.close();
+          return;
+        }
+        received += value.byteLength;
+        if (received > maxBytes) {
+          await reader.cancel().catch(() => {});
+          finish();
+          controller.error(new Error("Proxied media exceeded size limit"));
+          return;
+        }
+        controller.enqueue(value);
+      } catch (error) {
+        finish();
+        controller.error(error);
+      }
+    },
+    async cancel(reason) {
+      finish();
+      await reader.cancel(reason).catch(() => {});
+    },
+  });
 }
 
 /**
@@ -68,20 +113,21 @@ export const GET: ApiRouteHandler = (context) =>
     if (range) upstreamHeaders.Range = range;
 
     const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 15_000);
+    const headerTimeout = setTimeout(() => controller.abort(), HEADER_TIMEOUT_MS);
+    const signal = AbortSignal.any([controller.signal, context.req.raw.signal]);
 
     let upstream: Response;
     try {
       upstream = await context.var.services.fetch(url, {
         method: "GET",
-        signal: controller.signal,
+        signal,
         headers: upstreamHeaders,
       });
     } catch (error) {
       if (error instanceof SsrfError) throw rejectMedia(url, error.message);
       throw error;
     } finally {
-      clearTimeout(timeout);
+      clearTimeout(headerTimeout);
     }
 
     const contentType = upstream.headers.get("content-type") ?? "";
@@ -90,7 +136,14 @@ export const GET: ApiRouteHandler = (context) =>
       !ALLOWED_IMAGE_TYPES.has(mediaType) &&
       !ALLOWED_CONTENT_TYPE_PREFIXES.some((p) => mediaType.startsWith(p))
     ) {
+      await upstream.body?.cancel().catch(() => {});
       throw rejectMedia(url, `content-type "${contentType}" is not media`);
+    }
+
+    const declaredLength = Number(upstream.headers.get("content-length") ?? "");
+    if (Number.isFinite(declaredLength) && declaredLength > MAX_PROXY_BYTES) {
+      await upstream.body?.cancel().catch(() => {});
+      throw rejectMedia(url, `content-length ${declaredLength} exceeds limit`);
     }
 
     const out = new Headers();
@@ -103,5 +156,12 @@ export const GET: ApiRouteHandler = (context) =>
     out.set("content-security-policy", "sandbox; default-src 'none'");
     out.set("access-control-allow-origin", "*");
 
-    return new Response(upstream.body, { status: upstream.status, headers: out });
+    if (!upstream.body) {
+      return new Response(null, { status: upstream.status, headers: out });
+    }
+    const transferTimeout = setTimeout(() => controller.abort(), TRANSFER_TIMEOUT_MS);
+    const body = cappedMediaStream(upstream.body, MAX_PROXY_BYTES, () => {
+      clearTimeout(transferTimeout);
+    });
+    return new Response(body, { status: upstream.status, headers: out });
   });
