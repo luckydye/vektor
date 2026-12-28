@@ -1,6 +1,8 @@
 import type { AIProvider, ChatMessage } from "@vektorapp/agent";
-import { type Attribution, appPrincipal } from "#acl/apps.ts";
+import type { Attribution } from "#acl/apps.ts";
+import { canAccess } from "#acl/guards.ts";
 import { createJobToken } from "#acl/jobToken.ts";
+import { Permission, ResourceType } from "#acl/permissions.ts";
 import { runAgentTurn } from "#agent/agent.ts";
 import type { AgentSpace } from "#agent/toolkit/config.ts";
 import { getLocalOrigin } from "#config";
@@ -18,7 +20,6 @@ import { getSpace } from "#spaces/spaces.ts";
 import type { SafeFetch } from "#utils/ssrf.ts";
 
 export const DISCORD_EXTENSION_ID = "discord";
-const DISCORD_BOT_PRINCIPAL = appPrincipal(DISCORD_EXTENSION_ID);
 export const DISCORD_BOT_TOKEN_SECRET = "DISCORD_BOT_TOKEN";
 const RECONCILE_INTERVAL_MS = 30_000;
 const DISCORD_API = "https://discord.com/api/v10";
@@ -288,29 +289,41 @@ function connectDiscordBot(
 
   async function agentSpaces(
     message: DiscordMessage,
-  ): Promise<Array<AgentSpace & { linkedUserId: string | null }>> {
-    return await Promise.all(
+  ): Promise<Array<AgentSpace & { linkedUserId: string }>> {
+    const resolved = await Promise.all(
       spaces().map(async (spaceId) => {
         const space = await getSpace(services, spaceId);
-        if (!space) throw new Error(`Space ${spaceId} not found`);
+        if (!space) return null;
         const linked = await invoke(spaceId, "oauth.getByExternalAccount", {
           provider: DISCORD_EXTENSION_ID,
           externalAccountId: message.author.id,
         });
+        if (!linked?.userId) return null;
+        const allowed = await canAccess(
+          services,
+          spaceId,
+          { type: ResourceType.SPACE, id: spaceId },
+          linked.userId,
+          Permission.VIEWER,
+        );
+        if (!allowed) return null;
         const attribution: Attribution = {
           app: DISCORD_EXTENSION_ID,
           onBehalfOf: {
-            ...(linked ? { userId: linked.userId } : {}),
+            userId: linked.userId,
             name: message.author.global_name ?? message.author.username,
           },
         };
         return {
           id: spaceId,
           name: space.name,
-          jobToken: createJobToken(spaceId, DISCORD_BOT_PRINCIPAL, attribution),
-          linkedUserId: linked?.userId ?? null,
+          jobToken: createJobToken(spaceId, linked.userId, attribution),
+          linkedUserId: linked.userId,
         };
       }),
+    );
+    return resolved.filter(
+      (entry): entry is AgentSpace & { linkedUserId: string } => entry !== null,
     );
   }
 
@@ -324,8 +337,7 @@ function connectDiscordBot(
     try {
       const spaceList = await agentSpaces(message);
       const [primary] = spaceList;
-      if (!primary) throw new Error("No space uses this bot any more");
-      if (spaceList.every((space) => !space.linkedUserId)) {
+      if (!primary) {
         await reply(
           message,
           "I only answer people who linked their Discord account in Vektor: Settings → Integrations → Discord.",
@@ -349,7 +361,7 @@ function connectDiscordBot(
         connectedProviders: [],
         connectOffers: [],
         canApprove: false,
-        userId: DISCORD_BOT_PRINCIPAL,
+        userId: primary.linkedUserId,
         jobToken: primary.jobToken,
         ...(provider ? { provider } : {}),
         ...(spaceList.length > 1 ? { spaces: spaceList } : {}),
