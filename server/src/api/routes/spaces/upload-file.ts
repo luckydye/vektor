@@ -38,6 +38,13 @@ function withMediaCors(response: Response): Response {
   return response;
 }
 
+const UPLOAD_KEY_PATTERN = /^[0-9a-f]{2}\/[a-zA-Z0-9._-]+\.[a-zA-Z0-9]{1,16}$/;
+const WORKFLOW_RESULT_PATTERN = /^artifacts\/workflow\/([a-zA-Z0-9_-]+)\/result\.json$/;
+
+function isUploadBlobKey(path: string): boolean {
+  return isSafeUploadPath(path) && UPLOAD_KEY_PATTERN.test(path);
+}
+
 /**
  * Download an uploaded file
  *
@@ -56,14 +63,27 @@ export const GET: ApiRouteHandler = (context) =>
         return new Response("Invalid path", { status: 400 });
       }
 
-      const extension = path.split(".").pop()?.toLowerCase();
+      const filename = path.split("/").pop() ?? "";
+      const dot = filename.lastIndexOf(".");
+      const extension = dot > 0 ? filename.slice(dot + 1).toLowerCase() : "";
       if (!extension) {
         return new Response("Missing file extension", { status: 400 });
       }
       const mimeType = mimeTypeForExtension(extension);
 
       const indexed = await getFileIndexEntry(context.var.services.authDb, spaceId, path);
-      const referenceId = indexed?.referenceId ?? null;
+      const workflowResultMatch = !indexed ? WORKFLOW_RESULT_PATTERN.exec(path) : null;
+      if (!indexed && !isUploadBlobKey(path) && !workflowResultMatch) {
+        return new Response("File not found", { status: 404 });
+      }
+      let referenceId = indexed?.referenceId ?? null;
+      if (workflowResultMatch) {
+        const run = await invoke(spaceId, "runs.get", { runId: workflowResultMatch[1] });
+        if (!run) {
+          return new Response("File not found", { status: 404 });
+        }
+        referenceId = run.documentId;
+      }
       if (isMediaExtension(extension) && !(referenceId && isChatReference(referenceId))) {
         await requireSpace(context.var.services.authDb, spaceId);
       } else {
@@ -214,9 +234,11 @@ export const DELETE: ApiRouteHandler = (context) =>
         return new Response("Invalid path", { status: 400 });
       }
 
-      const referenceId =
-        (await getFileIndexEntry(context.var.services.authDb, spaceId, path))
-          ?.referenceId ?? null;
+      const indexed = await getFileIndexEntry(context.var.services.authDb, spaceId, path);
+      if (!indexed && !isUploadBlobKey(path)) {
+        return new Response("File not found", { status: 404 });
+      }
+      const referenceId = indexed?.referenceId ?? null;
       await authorizeReferenceDelete(
         context.var.services,
         context.var.credentials,
