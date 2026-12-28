@@ -84,13 +84,14 @@ final class AssistantClient {
             http.setRequestMethod("POST");
             http.setDoOutput(true);
             http.setRequestProperty("Content-Type", "application/json");
+            http.setRequestProperty("X-Space-Id", target.spaceId);
             if (cookie != null) http.setRequestProperty("Cookie", cookie);
             http.setConnectTimeout(15_000);
             http.setReadTimeout(15_000);
             JSONObject request = new JSONObject()
                     .put("jsonrpc", "2.0")
                     .put("method", "session/cancel")
-                    .put("params", new JSONObject().put("sessionId", target.botId).put("spaceId", target.spaceId));
+                    .put("params", new JSONObject().put("sessionId", target.botId));
             try (OutputStream out = http.getOutputStream()) {
                 out.write(request.toString().getBytes(StandardCharsets.UTF_8));
             }
@@ -112,6 +113,7 @@ final class AssistantClient {
             http.setDoOutput(true);
             http.setRequestProperty("Content-Type", "application/json");
             http.setRequestProperty("Accept", "text/event-stream");
+            http.setRequestProperty("X-Space-Id", target.spaceId);
             if (cookie != null) http.setRequestProperty("Cookie", cookie);
             // The agent may think for a while before the first chunk.
             http.setConnectTimeout(15_000);
@@ -185,7 +187,6 @@ final class AssistantClient {
                                       String screenText, byte[] screenImage) throws JSONException {
         JSONObject params = new JSONObject()
                 .put("sessionId", target.botId)
-                .put("spaceId", target.spaceId)
                 .put("prompt", new JSONArray().put(new JSONObject().put("type", "text").put("text", text)))
                 .put("imageAttachments", new JSONArray())
                 .put("attachments", new JSONArray())

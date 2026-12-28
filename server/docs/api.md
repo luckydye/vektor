@@ -343,7 +343,8 @@ A session is one of:
   must carry a user (else `403`); a workflow run's token carries the user who started
   or scheduled it. A private session answers only its creator (`404` for anyone else);
   posting to and cancelling in a channel or thread needs the channel's `access` role.
-- **Headers**: `X-Space-Id` (required).
+- **Headers**: `X-Space-Id` (required). Naming the space in `params.spaceId` instead
+  still works, but is deprecated.
 - **Body**: `{ jsonrpc: "2.0", id?, method, params }`. Supported `method`s:
   - `session/new` — params: `visibility?` (`"private"` (default) or `"space"`),
     `title` (non-empty string; derived from the root message for a thread), and for a
@@ -1129,8 +1130,9 @@ curl -sS -b "$COOKIE" -H "Content-Type: application/json" \
 
 - **Auth**: session; `owner` on the space.
 - **Returns**: `200 { invitations: Array<{ id, spaceId, email, userId, permission,
-  invitedBy, createdAt }> }` — the open ones only: an answered or withdrawn invitation is
-  gone.
+  invitedBy, createdAt }>, available }` — the open ones only: an answered or withdrawn
+  invitation is gone. `available` is false on a server that sends no mail, which cannot
+  invite; grant the role through `/permissions` there.
 
 ### `POST /spaces/:spaceId/invitations`
 
@@ -1140,9 +1142,9 @@ curl -sS -b "$COOKIE" -H "Content-Type: application/json" \
 - **Behavior**: offers the role on the whole space and mails a link to it. The person has
   no access until they accept, unlike a `grant` through `/permissions`, which applies at
   once. Inviting an address again updates its open invitation and sends the mail again.
-  `400` when that person already holds a role on the space.
-- **Returns**: `200 { invitation, emailStatus }` — `"sent"`, `"failed"`, or
-  `"unavailable"` on a server without mail. The invitation is open in all three cases.
+  `400` when that person already holds a role on the space, or the server sends no mail.
+- **Returns**: `200 { invitation, emailStatus }` — `"sent"` or `"failed"`. The invitation
+  is open in both cases.
 
 ```bash
 curl -sS -b "$COOKIE" -H "Content-Type: application/json" \
