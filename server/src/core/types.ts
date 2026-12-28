@@ -470,6 +470,8 @@ export type ChatChannelListing = StoredChatSession & {
   lastMessageAuthorId: string | null;
 };
 
+export type SubagentOutcome = "finished" | "failed" | "stopped";
+
 export interface ChatAttachment {
   key: string;
   url: string;
@@ -498,6 +500,8 @@ interface ChatMessageMetadata {
   idAliases?: Record<string, string>;
   event?: { source: string; sentBy: string; data?: unknown };
   fromBot?: string;
+  /** The person whose request a bot passed on, so that the answer may use their accounts. */
+  onBehalfOf?: string;
   quiet?: boolean;
   roleApplied?: { callId: string };
   interrupted?: true;

@@ -1,0 +1,71 @@
+import type { AgentTool } from "@vektorapp/agent";
+import { expectString } from "#agent/toolkit/arguments.ts";
+
+export type SubagentCall =
+  | { action: "start"; title: string; task: string }
+  | { action: "message"; threadId: string; message: string }
+  | { action: "stop"; threadId: string };
+
+/** Manages the subagents a chat has working in threads of their own. */
+export type SubagentThreads = (call: SubagentCall) => Promise<unknown>;
+
+const threadId = {
+  type: "string",
+  description: "The subagent's threadId, from start_subagent.",
+};
+
+export const subagentTools = (subagents: SubagentThreads): AgentTool[] => [
+  {
+    name: "start_subagent",
+    description:
+      "Start a subagent on a self-contained task and return at once. It works in the background in its own thread, " +
+      "beside this conversation and any other subagents, and the people here can open that thread. " +
+      "Its result arrives here later as a message that wakes you, so do not wait or poll for it. " +
+      "It has your tools but sees none of this conversation, so the task must carry everything it needs.",
+    parameters: {
+      type: "object",
+      properties: {
+        title: {
+          type: "string",
+          description: "Names the task for the people in this chat, in a few words.",
+        },
+        task: { type: "string", description: "Complete instructions for the subagent." },
+      },
+      required: ["title", "task"],
+    },
+    run: (args) =>
+      subagents({
+        action: "start",
+        title: expectString(args, "title"),
+        task: expectString(args, "task"),
+      }),
+  },
+  {
+    name: "message_subagent",
+    description:
+      "Send a subagent of this conversation more instructions or an answer it needs. It remembers its work so far. " +
+      "One that is busy reads the message when it is done; its new result arrives here like the first.",
+    parameters: {
+      type: "object",
+      properties: { threadId, message: { type: "string" } },
+      required: ["threadId", "message"],
+    },
+    run: (args) =>
+      subagents({
+        action: "message",
+        threadId: expectString(args, "threadId"),
+        message: expectString(args, "message"),
+      }),
+  },
+  {
+    name: "stop_subagent",
+    description: "Stop what a subagent of this conversation is working on.",
+    parameters: {
+      type: "object",
+      properties: { threadId },
+      required: ["threadId"],
+    },
+    run: (args) =>
+      subagents({ action: "stop", threadId: expectString(args, "threadId") }),
+  },
+];

@@ -12,6 +12,7 @@ A bot is a session with a persona. A thread is a session with a parent. No `bot`
 | --- | --- | --- |
 | Bot channel | `visibility: space`, no parent | the UI |
 | Thread | `visibility: space`, `parentSessionId` + `threadRootSeq` | the UI |
+| Subagent thread | `parentSessionId` + `managedBy`, no `threadRootSeq` | the bot; people can open it and write in it |
 | Private session | `visibility: private` | jobs and schedules; never listed |
 
 - One bot = one channel. `title` is the bot's name.
@@ -88,6 +89,18 @@ All sessions go through one loop per `spaceId:sessionId`, registered without an 
 - Anyone who can post can cancel. A cancel stops the whole batch, including other people's rows, and those rows count as answered.
 - On startup, sessions with user rows past `repliedThroughSeq` get an "interrupted by a restart" row, and the watermark advances.
 - A channel and its threads are separate sessions, so their turns run in parallel.
+
+## Subagents
+
+There are two ways to branch off a chat: people open threads on messages, and the bot starts subagents.
+
+- `start_subagent` creates a standalone thread, posts the task into it and returns at once. The chat is free for the next task meanwhile. `message_subagent` and `stop_subagent` manage it.
+- `managedBy` names the chat that started it: the channel, or a thread people opened. When a round of the subagent ends, its last message is appended there as an event from `subagent`, in the same transaction as the answer, and wakes that chat.
+- The report is quiet, so read with the next round, when the subagent was stopped, or when the round answered only people who wrote in its thread.
+- The chat shows each task with its state and a link to its thread. People can write in the thread to refine the work.
+- A subagent works for the person whose request it was given, including their connected accounts. It cannot start subagents or ask for approvals; it ends with the question instead.
+- At most 5 run per chat, and at most 20 report in a row without anybody else writing.
+- A job's session and the Discord bot end with their turn, so their subagents still work within it.
 
 ## Memory
 

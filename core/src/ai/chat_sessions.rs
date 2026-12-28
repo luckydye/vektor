@@ -368,7 +368,7 @@ pub(crate) async fn count_consecutive_bot_messages(s: &SpaceStore, session_id: &
 pub(crate) async fn count_managed_bots(s: &SpaceStore, parent_id: &str) -> Result<i64> {
     Ok(s.db
         .query_scalar_i64(
-            "SELECT count(*) FROM chat_session WHERE managed_by = ? AND archived = 0",
+            "SELECT count(*) FROM chat_session WHERE managed_by = ? AND archived = 0 AND parent_session_id IS NULL",
             params![parent_id],
         )
         .await?

@@ -9,23 +9,31 @@ import { sendSyncEvent } from "#realtime/events.ts";
 import { realtimeTopics } from "#realtime/protocol.ts";
 import type { PromptResult } from "#runners/contract.ts";
 
-type ThreadRequest = {
+type NewThread = {
   channel: StoredChatSession;
-  rootSeq: number;
+  /** The channel's message it hangs on; null for a subagent's. */
+  rootSeq: number | null;
   title: string;
   source: ChatSessionSource;
   userId: string;
+  managedBy: string | null;
 };
+
+type ThreadRequest = Omit<NewThread, "rootSeq" | "managedBy"> & { rootSeq: number };
 
 const opening = new Map<string, Promise<StoredChatSession>>();
 
 async function findOrCreate(request: ThreadRequest): Promise<StoredChatSession> {
-  const { channel, rootSeq, title, source, userId } = request;
-  const { spaceId } = channel;
+  const { channel, rootSeq } = request;
   const existing = (
-    await invoke(spaceId, "chat.threads", { parentSessionId: channel.id })
+    await invoke(channel.spaceId, "chat.threads", { parentSessionId: channel.id })
   ).find((thread) => thread.threadRootSeq === rootSeq);
-  if (existing) return existing;
+  return existing ?? createThread({ ...request, managedBy: null });
+}
+
+export async function createThread(request: NewThread): Promise<StoredChatSession> {
+  const { channel, rootSeq, title, source, userId, managedBy } = request;
+  const { spaceId } = channel;
   const thread = await invoke(
     spaceId,
     "chat.create",
@@ -37,7 +45,7 @@ async function findOrCreate(request: ThreadRequest): Promise<StoredChatSession> 
         access: channel.access,
         rolePrompt: null,
         avatar: null,
-        managedBy: null,
+        managedBy,
         parentSessionId: channel.id,
         threadRootSeq: rootSeq,
       },

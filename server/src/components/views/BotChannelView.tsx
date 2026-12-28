@@ -72,11 +72,10 @@ export function BotChannelView() {
       : undefined;
   });
   const threads = useChatThreads(() => channel()?.id ?? null);
-  const thread = createMemo(
-    () =>
-      [...threads().values()].find((candidate) => candidate.id === searchParams.thread) ??
-      null,
-  );
+  const thread = createMemo(() => {
+    const id = searchParams.thread;
+    return typeof id === "string" ? (threads.byId().get(id) ?? null) : null;
+  });
   const role = () => currentSpace()?.userRole;
   const mayEdit = () => {
     const current = channel();
@@ -279,12 +278,15 @@ export function BotChannelView() {
     }),
   );
 
+  const isThreadRunning = (threadId: string) =>
+    threads.byId().get(threadId)?.running ?? false;
   const showThread = (threadId: string) => setSearchParams({ thread: threadId });
 
   async function openThread(seq: number) {
     const current = channel();
     if (!current) return;
-    const id = threads().get(seq)?.id ?? (await actions.openThread(current.id, seq));
+    const id =
+      threads.byRootSeq().get(seq)?.id ?? (await actions.openThread(current.id, seq));
     showThread(id);
   }
 
@@ -485,9 +487,10 @@ export function BotChannelView() {
                       }
                       bot={bot()}
                       authorOf={people.authorOf}
-                      threadOf={(seq) => threads().get(seq)}
+                      threadOf={(seq) => threads.byRootSeq().get(seq)}
                       onOpenThread={(seq) => void openThread(seq)}
                       onOpenAgentThread={showThread}
+                      isThreadRunning={isThreadRunning}
                       onOpenDocument={openDocument}
                       roleProposals={roleProposals(channelId)}
                       onDecideApproval={decideApproval(channelId)}
@@ -531,10 +534,11 @@ export function BotChannelView() {
                             }
                             bot={bot()}
                             authorOf={people.authorOf}
-                            threadOf={(seq) => threads().get(seq)}
+                            threadOf={(seq) => threads.byRootSeq().get(seq)}
                             onOpenThread={(seq) => void openThread(seq)}
                             existingThreadsOnly
                             onOpenAgentThread={showThread}
+                            isThreadRunning={isThreadRunning}
                             onOpenDocument={openDocument}
                             roleProposals={roleProposals(threadId)}
                             onDecideApproval={decideApproval(threadId)}

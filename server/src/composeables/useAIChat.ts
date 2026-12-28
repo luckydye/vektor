@@ -6,6 +6,7 @@ import type { AgentEvent, ScreenEvent, ThreadEvent } from "#agent/agent.ts";
 import { type AIChatMessage, api } from "#api/client.ts";
 import type { ApprovalDecision, ApprovalRequest } from "#chat/approvals.ts";
 import { connectRequestIn } from "#utils/connectRequest.ts";
+import { startedTaskIn } from "#utils/subagentTask.ts";
 
 type MessageIndex = { value: number | null };
 
@@ -96,9 +97,14 @@ export function useAIChat(options: {
       event.type === "tool_result" && !event.isError
         ? connectRequestIn(event.toolName, event.content)
         : null;
+    const task =
+      event.type === "tool_result" && !event.isError
+        ? startedTaskIn(event.toolName, event.content)
+        : null;
     pushMessage({
-      role: connect ? "connect" : "tool",
+      role: connect ? "connect" : task ? "task" : "tool",
       ...(connect ? { connect } : {}),
+      ...(task ? { task } : {}),
       content: event.type === "tool_call" ? event.toolArguments : event.content,
       timestamp: Date.now(),
       toolName: event.toolName,

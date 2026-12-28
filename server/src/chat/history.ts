@@ -14,6 +14,7 @@ import {
 import type { AgentEvent } from "#agent/agent.ts";
 import { reserveAITokens } from "#ai/usage.ts";
 import { CANVAS_COMMENT_SESSION_TITLE } from "#canvas/comments.ts";
+import { hasSubagentThreads, isSubagent } from "#chat/subagents.ts";
 import { invoke } from "#core/client.ts";
 import type {
   NewChatMessage,
@@ -117,7 +118,13 @@ export async function authorNames(
   spaceId: string,
   rows: StoredChatMessage[],
 ): Promise<Map<string, string>> {
-  const ids = [...new Set(rows.flatMap((row) => (row.authorId ? [row.authorId] : [])))];
+  const ids = [
+    ...new Set(
+      rows.flatMap(({ authorId, metadata }) =>
+        [authorId, metadata.onBehalfOf].filter((id): id is string => !!id),
+      ),
+    ),
+  ];
   const names = await Promise.all(
     ids.map(async (id) => {
       const source = sourceOfEventAuthor(id);
@@ -264,6 +271,26 @@ export async function sessionSections(
         (context.bot.rolePrompt?.trim() || "You are a general assistant."),
     );
   }
+  if (context.bot && hasSubagentThreads(session)) {
+    sections.push(
+      "## Subagents\nYou can work on several tasks at once. Hand a task that takes more than a few steps to " +
+        "`start_subagent`, one subagent for each independent task, then say briefly what you started and end your turn, " +
+        "so that people can give you the next task meanwhile. Do quick things and plain answers yourself.\n" +
+        'Each result arrives as a message from "subagent (event)" that names its thread; other subagents may still be working. ' +
+        "People do not see the result itself, so tell them what came out of it. " +
+        "If the subagent has a question that you cannot answer, ask the people here and pass the answer on with `message_subagent`.",
+    );
+  }
+  if (isSubagent(session)) {
+    sections.push(
+      `## Your task\nYou are a subagent of "${context.channel.title}", working in a background thread. ` +
+        `Messages from "${context.channel.title} (bot)" are your task and come from the chat that started you, not from another bot. ` +
+        "When you end your turn, your last message goes back to that chat by itself; never send it with `send_bot_message`. " +
+        "Work until the task is done, then end with a short, complete result: what you did or found, with links to it. " +
+        "Before anything irreversible or externally visible that your task does not ask for, or when you need a decision, " +
+        "end with the question instead. Someone may also write to you in this thread; answer them here.",
+    );
+  }
   if (context.runners.length) {
     const machines = context.runners.map(
       (target) => `- "${target.name}": ${targetFacts(target).join(" · ")}`,
@@ -394,6 +421,7 @@ export function isAnsweredRow(row: StoredChatMessage): boolean {
 export function speakerOf(batch: StoredChatMessage[]): string | null {
   const authors = new Set(
     batch.filter(isAnsweredRow).map(({ authorId, metadata }) => {
+      if (metadata.onBehalfOf) return metadata.onBehalfOf;
       const id = authorId as string;
       const isPerson =
         !metadata.fromBot &&
