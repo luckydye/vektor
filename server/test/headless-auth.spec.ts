@@ -441,6 +441,8 @@ describe("a session on a domain whose subdomains are spaces", () => {
       `http://vektor.test.evil.test:${port}/`,
       `http://evilvektor.test:${port}/`,
       `https://acme.vektor.test:${port}/`,
+      `${baseUrl}//evil.test`,
+      "//evil.test",
     ]) {
       expect((await signInTowards(target)).headers.get("location")).toBe("/");
     }
@@ -506,9 +508,13 @@ describe.skipIf(
     await restart({ ...headless, VEKTOR_AUTH_LINK_BY_EMAIL: "1" });
     const unverified = await me("subject-a", person.email, { email_verified: false });
     expect(unverified.status).toBe(401);
+    const missingVerified = await me("subject-a", person.email);
+    expect(missingVerified.status).toBe(401);
 
     const together = await Promise.all(
-      Array.from({ length: 8 }, () => me("subject-a", person.email.toUpperCase())),
+      Array.from({ length: 8 }, () =>
+        me("subject-a", person.email.toUpperCase(), { email_verified: true }),
+      ),
     );
     for (const response of together) {
       expect(response.status).toBe(200);

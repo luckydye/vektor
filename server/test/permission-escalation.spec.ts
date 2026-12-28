@@ -606,3 +606,64 @@ describe("space ownership transfer (issue #105)", () => {
     expect(await roleOf(newcomer.token)).toBe("owner");
   });
 });
+
+describe("audit security regressions", () => {
+  it("does not leak cached internal document metadata to unauthorized users", async () => {
+    const docResponse = await apiRequest(
+      `/api/v1/spaces/${spaceId}/documents`,
+      newcomer.token,
+      {
+        method: "POST",
+        body: JSON.stringify({
+          content: "<p>Top secret roadmap details</p>",
+          properties: { title: "Secret Roadmap" },
+        }),
+      },
+    );
+    expect(docResponse.status).toBe(201);
+    const { document } = await docResponse.json();
+    const spaceRes = await apiRequest(`/api/v1/spaces/${spaceId}`, newcomer.token);
+    const space = await spaceRes.json();
+    const internalUrl = `${BASE_URL}/${space.slug}/doc/${document.slug}`;
+
+    const authorized = await apiRequest(
+      `/api/v1/url-metadata?url=${encodeURIComponent(internalUrl)}`,
+      newcomer.token,
+    );
+    expect(authorized.status).toBe(200);
+    expect((await authorized.json()).title).toBe("Secret Roadmap");
+
+    const unauthorized = await apiRequest(
+      `/api/v1/url-metadata?url=${encodeURIComponent(internalUrl)}`,
+      owner.token,
+    );
+    expect(unauthorized.status).toBe(400);
+  });
+
+  it("refuses a viewer posting to an editor-privileged bot channel", async () => {
+    const created = await apiRequest("/api/v1/chat/acp", newcomer.token, {
+      method: "POST",
+      headers: { "X-Space-Id": spaceId },
+      body: JSON.stringify({
+        jsonrpc: "2.0",
+        id: 1,
+        method: "session/new",
+        params: { visibility: "space", title: "Editor Bot", access: "editor" },
+      }),
+    });
+    expect(created.status).toBe(200);
+    const {
+      result: { sessionId },
+    } = await created.json();
+
+    const viewerPost = await apiRequest(
+      `/api/v1/spaces/${spaceId}/chat/sessions/${sessionId}/events`,
+      bystander.token,
+      {
+        method: "POST",
+        body: JSON.stringify({ source: "test", text: "edit something", wake: false }),
+      },
+    );
+    expect(viewerPost.status).toBe(403);
+  });
+});

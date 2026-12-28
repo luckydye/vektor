@@ -121,7 +121,31 @@ describe("spaces on subdomains", () => {
 
     for (const path of ["/api/v1/search?q=a", "/api/v1/users", "/api/v1/auth/cli"]) {
       expect((await at(ACME, path)).status, path).toBe(403);
+      expect(
+        (await at(ACME, path, { headers: { "X-Space-Id": acmeId } })).status,
+        `${path} with X-Space-Id`,
+      ).toBe(403);
+      expect(
+        (await at(ACME, `${path}${path.includes("?") ? "&" : "?"}space=${acmeId}`))
+          .status,
+        `${path} with ?space=`,
+      ).toBe(403);
     }
+
+    expect(
+      (
+        await at(ACME, "/api/v1/spaces", {
+          method: "POST",
+          body: JSON.stringify({ name: "Sub", slug: "sub" }),
+        })
+      ).status,
+    ).toBe(403);
+
+    const listed = await at(ACME, "/api/v1/spaces");
+    expect(listed.status).toBe(200);
+    const listedSpaces = (await listed.json()) as Array<{ slug: string }>;
+    expect(listedSpaces.map((s) => s.slug)).toEqual(["acme"]);
+
     const token = (spaceId: string) =>
       at(ACME, "/api/v1/access-tokens", {
         method: "POST",
@@ -145,6 +169,9 @@ describe("spaces on subdomains", () => {
     expect(await opensSocket(ACME, globexId, `http://${ACME}`)).toBe(false);
     expect(await opensSocket(GLOBEX, globexId, `http://${ACME}`)).toBe(false);
     expect(await opensSocket(SITE, globexId, `http://${ACME}`)).toBe(false);
+    expect(await opensSocket(GLOBEX, globexId, "http://evil.test")).toBe(false);
+    expect(await opensSocket(SITE, globexId, "http://evil.test")).toBe(false);
+    expect(await opensSocket(GLOBEX, globexId, "null")).toBe(false);
   });
 
   it("keeps names that would pass for the service", async () => {

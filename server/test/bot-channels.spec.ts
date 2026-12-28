@@ -224,4 +224,50 @@ describe("bot channels", () => {
     const gone = await apiRequest(`/api/v1/spaces/${spaceId}/chat/sessions/${threadId}`);
     expect(gone.status).toBe(404);
   });
+
+  it("prevents a bot from patching unmanaged channels or self-applying role proposals", async () => {
+    const botA = await newSession({
+      visibility: "space",
+      title: "Bot A",
+      access: "editor",
+    });
+    const botB = await newSession({
+      visibility: "space",
+      title: "Bot B",
+      access: "viewer",
+    });
+    const tokenA = createJobToken(spaceId, `bot:${botA}`, { app: "agent" });
+    const asBotA = (path: string, init: RequestInit = {}) =>
+      fetch(`${BASE_URL}${path}`, {
+        ...init,
+        headers: { "Content-Type": "application/json", "X-Job-Token": tokenA },
+      });
+
+    expect(
+      (
+        await asBotA(`/api/v1/spaces/${spaceId}/chat/sessions/${botB}`, {
+          method: "PATCH",
+          body: JSON.stringify({ access: "editor", rolePrompt: "escalated" }),
+        })
+      ).status,
+    ).toBe(404);
+
+    expect(
+      (
+        await asBotA(`/api/v1/spaces/${spaceId}/chat/sessions/${botA}`, {
+          method: "PATCH",
+          body: JSON.stringify({ rolePrompt: "self-modified" }),
+        })
+      ).status,
+    ).toBe(404);
+
+    expect(
+      (
+        await asBotA(`/api/v1/spaces/${spaceId}/chat/sessions/${botA}/role-proposals`, {
+          method: "POST",
+          body: JSON.stringify({ callId: "call_1" }),
+        })
+      ).status,
+    ).toBe(403);
+  });
 });
