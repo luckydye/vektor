@@ -49,6 +49,8 @@ pub(crate) async fn stage_upload(
     Ok((format!("{}/{digest}.{extension}", &digest[..2]), size))
 }
 
+pub const MAX_UPLOAD_BYTES: u64 = 512 * 1024 * 1024;
+
 #[cfg(not(target_arch = "wasm32"))]
 async fn write_hashed_stream(
     path: &std::path::Path,
@@ -60,12 +62,21 @@ async fn write_hashed_stream(
     use tokio::io::AsyncWriteExt;
     let mut file = tokio::fs::File::create(path).await?;
     let mut size = 0u64;
+    let bounded = hasher.is_some();
     while let Some(chunk) = body.next().await {
         let chunk = chunk?;
+        size += chunk.len() as u64;
+        if bounded && size > MAX_UPLOAD_BYTES {
+            drop(file);
+            let _ = tokio::fs::remove_file(path).await;
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidInput,
+                format!("Upload exceeds maximum size of {MAX_UPLOAD_BYTES} bytes"),
+            ));
+        }
         if let Some(hasher) = hasher.as_deref_mut() {
             hasher.update(&chunk);
         }
-        size += chunk.len() as u64;
         file.write_all(&chunk).await?;
     }
     file.flush().await?;

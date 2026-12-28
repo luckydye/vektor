@@ -73,8 +73,13 @@ export async function serveTransformed(
   const cacheKey = `${path}_${w}x${h}_${format || "orig"}_q${QUALITY}.${outputExtension}`;
 
   // The cache is purged after a delete, so only the original says whether the file still exists.
-  if (!(await blobs.stat(spaceId, path))) {
+  const stat = await blobs.stat(spaceId, path);
+  if (!stat) {
     return new Response("File not found", { status: 404 });
+  }
+  const MAX_TRANSFORM_INPUT_BYTES = 50 * 1024 * 1024;
+  if (stat.size > MAX_TRANSFORM_INPUT_BYTES) {
+    return new Response("Image too large to transform", { status: 413 });
   }
 
   const cached = await transformCache.read(spaceId, cacheKey);

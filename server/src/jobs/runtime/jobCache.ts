@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { gunzipSync, gzipSync } from "node:zlib";
+import { checkPayloadSize } from "#jobs/runtime/portable.ts";
 import { corePlatform } from "#core/client.ts";
 
 const BYTES_KEY = "__bytes";
@@ -114,6 +115,7 @@ export class JobCache {
     kind: EntryHeader["kind"],
     ttlMs?: number,
   ): Promise<void> {
+    checkPayloadSize(raw.byteLength, `cache write for ${key}`);
     let payload = raw;
     let gzip = false;
     if (raw.byteLength >= MIN_COMPRESSIBLE_BYTES && !looksCompressed(raw)) {
