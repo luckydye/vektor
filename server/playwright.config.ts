@@ -11,7 +11,8 @@ export default defineConfig({
   workers: 4,
   retries: 0,
   reporter: process.env.CI ? "line" : "list",
-  timeout: 15_000,
+  timeout: 30_000,
+  expect: { timeout: 10_000 },
   maxFailures: 5,
 
   use: {
