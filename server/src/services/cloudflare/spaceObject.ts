@@ -108,7 +108,7 @@ export class SpaceObject extends DurableObject {
     return withCore(this.core, async () => {
       this.tick();
       return new URL(request.url).pathname.startsWith("/events/") &&
-        request.headers.get("Upgrade") === "websocket"
+        request.headers.get("Upgrade")?.toLowerCase() === "websocket"
         ? this.connect(request)
         : answer(request);
     });
