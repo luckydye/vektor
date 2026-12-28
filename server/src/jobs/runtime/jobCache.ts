@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { gunzipSync, gzipSync } from "node:zlib";
-import { checkPayloadSize } from "#jobs/runtime/portable.ts";
 import { corePlatform } from "#core/client.ts";
+import { checkPayloadSize } from "#jobs/runtime/portable.ts";
 
 const BYTES_KEY = "__bytes";
 

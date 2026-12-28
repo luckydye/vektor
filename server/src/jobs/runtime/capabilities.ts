@@ -32,6 +32,7 @@ interface CapabilityContext {
   spaceId: string;
   jobId: string;
   initiatedByUserId: string | null;
+  accountsOf?: string | null;
   attribution: Attribution;
   onLog: (message: string) => void;
   signal?: AbortSignal;

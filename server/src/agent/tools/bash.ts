@@ -120,10 +120,7 @@ async function vektor(
   const tool = tools.find((candidate) => candidate.name === name);
   try {
     if (subcommand) {
-      if (
-        config.allowedTools &&
-        !config.allowedTools.includes(subcommand.requiredTool)
-      ) {
+      if (config.allowedTools && !config.allowedTools.includes(subcommand.requiredTool)) {
         return failed(`vektor: "${name}" is not allowed in this turn\n`, 2);
       }
       if (rest[0] === "--help") return printed(subcommand.usage);

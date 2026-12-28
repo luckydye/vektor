@@ -53,9 +53,8 @@ export const GET: ApiRouteHandler = (context) =>
             docIds,
             {
               userId: user.id,
-              userGroups: (
-                await resolveIdentity(context.var.services.identity, user.id)
-              ).groups,
+              userGroups: (await resolveIdentity(context.var.services.identity, user.id))
+                .groups,
             },
           )
         : new Set<string>();
