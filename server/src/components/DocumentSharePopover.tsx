@@ -582,7 +582,7 @@ export function DocumentSharePopover(props: Props) {
       <p class="text-danger text-ui-sm">{errorProps.message}</p>
       <button
         type="button"
-        class="button-link button-link-danger text-ui-sm mt-1 underline"
+        class="button-link button-link-danger mt-1 text-ui-sm underline"
         onClick={errorProps.onRetry}
       >
         {t("Try again")}
@@ -615,18 +615,18 @@ export function DocumentSharePopover(props: Props) {
         slot="trigger"
         aria-label={t("Share")}
         title={t("Share")}
-        class="button-outline size-9 min-h-0 justify-center rounded-full! border-2! border-dashed border-line! px-0! text-ink-muted! aria-expanded:bg-surface-sunken max-md:hidden"
+        class="button-outline size-9 min-h-0 justify-center rounded-full! border-2! border-line! border-dashed px-0! text-ink-muted! aria-expanded:bg-surface-sunken max-md:hidden"
       >
         <Icon name="add" />
       </button>
 
       <a-popover class="group popover-sheet" placements="bottom,bottom-end">
         <div class="my-3xs w-max">
-          <a-popover-arrow class="max-md:hidden opacity-0 transition-opacity duration-100 group-[&[enabled]]:opacity-100">
+          <a-popover-arrow class="opacity-0 transition-opacity duration-100 group-[&[enabled]]:opacity-100 max-md:hidden">
             <div class="contributors-arrow" />
           </a-popover-arrow>
           {}
-          <div class="max-h-[min(40rem,80vh)] origin-top scale-95 opacity-0 overflow-y-auto rounded-panel surface-menu transition-all duration-150 group-[&[enabled]]:scale-100 group-[&[enabled]]:opacity-100 md:w-[32rem]">
+          <div class="surface-menu max-h-[min(40rem,80vh)] origin-top scale-95 overflow-y-auto rounded-panel opacity-0 transition-all duration-150 group-[&[enabled]]:scale-100 group-[&[enabled]]:opacity-100 md:w-[32rem]">
             <div class="px-5 pt-4 pb-5">
               <Show when={props.canManageLinks}>
                 {}

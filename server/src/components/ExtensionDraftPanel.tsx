@@ -197,7 +197,7 @@ export function ExtensionDraftPanel(props: Props) {
         <ViewSkeleton />
       </Show>
       <Show when={draft.error() && !draft.isPending()}>
-        <p class="m-4 form-error">{draft.error()?.message}</p>
+        <p class="form-error m-4">{draft.error()?.message}</p>
       </Show>
       <Show when={!draft.error() && draft.bundle()}>
         {(bundle) => (

@@ -203,14 +203,14 @@ export function Navigation(props: {
         {}
         <button
           type="button"
-          class="button-with-icon sidebar-row-pad-bordered sidebar-rail-fade col-start-1 row-start-1 flex min-h-[var(--sidebar-row-height,36px)] w-[var(--sidebar-row-width,100%)] mx-auto max-md:hidden cursor-pointer items-center justify-start rounded-control border border-line bg-surface-sunken text-left text-ink-subtle text-ui transition-colors hover:bg-surface-hover hover:text-ink-muted [&_.svg-icon]:h-[var(--sidebar-icon-size,1rem)] [&_.svg-icon]:w-[var(--sidebar-icon-size,1rem)]"
+          class="button-with-icon sidebar-row-pad-bordered sidebar-rail-fade col-start-1 row-start-1 mx-auto flex min-h-[var(--sidebar-row-height,36px)] w-[var(--sidebar-row-width,100%)] cursor-pointer items-center justify-start rounded-control border border-line bg-surface-sunken text-left text-ink-subtle text-ui transition-colors hover:bg-surface-hover hover:text-ink-muted max-md:hidden [&_.svg-icon]:h-[var(--sidebar-icon-size,1rem)] [&_.svg-icon]:w-[var(--sidebar-icon-size,1rem)]"
           title={t("Quick Search")}
           onClick={() => Actions.run(PALETTE_ACTION_ID)}
         >
           <Icon name="search" />
         </button>
 
-        <label class="button-with-icon sidebar-row-pad-bordered sidebar-expanded-fade col-start-1 row-start-1 flex min-h-[var(--sidebar-row-height,36px)] w-[var(--sidebar-row-width,100%)] mx-auto max-md:w-full max-md:min-h-11 cursor-text items-center gap-2.5 rounded-control border border-line bg-surface-sunken text-ink-subtle text-ui transition-colors hover:border-line-strong focus-within:border-accent focus-within:bg-surface focus-within:ring-2 focus-within:ring-accent/15">
+        <label class="button-with-icon sidebar-row-pad-bordered sidebar-expanded-fade col-start-1 row-start-1 mx-auto flex min-h-[var(--sidebar-row-height,36px)] w-[var(--sidebar-row-width,100%)] cursor-text items-center gap-2.5 rounded-control border border-line bg-surface-sunken text-ink-subtle text-ui transition-colors focus-within:border-accent focus-within:bg-surface focus-within:ring-2 focus-within:ring-accent/15 hover:border-line-strong max-md:min-h-11 max-md:w-full">
           <Icon name="search" />
           <input
             ref={searchInput}
@@ -267,7 +267,7 @@ export function Navigation(props: {
           class={cn(
             "sidebar-nav-gap flex flex-col",
             documentTree()?.categoryViewDirection !== "idle" && "category-sheet-view",
-            isSearching() && "hidden @max-rail:flex",
+            isSearching() && "@max-rail:flex hidden",
           )}
           data-direction={
             documentTree()?.categoryViewDirection === "idle"
@@ -279,7 +279,7 @@ export function Navigation(props: {
             class="contents"
             classList={{ hidden: documentTree()?.isCategoryPushed === true }}
           >
-            <div class="sidebar-group-pad flex flex-none flex-col gap-0.5 px-2 max-md:px-4 max-md:mt-4">
+            <div class="sidebar-group-pad flex flex-none flex-col gap-0.5 px-2 max-md:mt-4 max-md:px-4">
               <MenuLink
                 icon="home"
                 text={t(layout.homeApp() ? "Home" : "Activity")}
@@ -407,12 +407,12 @@ export function Navigation(props: {
         </nav>
       </div>
 
-      <div class="relative flex flex-none items-center gap-1 border-line px-2 py-2 max-md:hidden @max-rail:flex-col @max-rail:items-center @max-rail:gap-0.5">
+      <div class="relative flex flex-none @max-rail:flex-col @max-rail:items-center items-center @max-rail:gap-0.5 gap-1 border-line px-2 py-2 max-md:hidden">
         <UserProfile />
         <Show when={props.onToggleCollapse}>
           <button
             type="button"
-            class="ml-auto hidden h-8 w-8 shrink-0 items-center justify-center rounded-control text-ink-subtle transition-colors hover:bg-surface-hover hover:text-ink md:inline-flex @max-rail:ml-0"
+            class="@max-rail:ml-0 ml-auto hidden h-8 w-8 shrink-0 items-center justify-center rounded-control text-ink-subtle transition-colors hover:bg-surface-hover hover:text-ink md:inline-flex"
             title={props.collapsed ? t("Expand sidebar") : t("Collapse sidebar")}
             aria-label={props.collapsed ? t("Expand sidebar") : t("Collapse sidebar")}
             onClick={() => props.onToggleCollapse?.()}

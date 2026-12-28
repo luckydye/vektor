@@ -51,7 +51,7 @@ class KitElement extends HTMLElement {
   static shadow = { mode: "open" };
 
   static get observedAttributes() {
-    return Object.keys(this.attributes);
+    return Object.keys(KitElement.attributes);
   }
 
   constructor() {

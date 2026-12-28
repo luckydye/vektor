@@ -125,7 +125,10 @@ describe("wav", () => {
   });
 
   it("rejects out-of-range WAV sample rates and truncated fmt chunks", () => {
-    const wav = encodeWav(tone(440, 0.05, TRANSCRIBE_SAMPLE_RATE), TRANSCRIBE_SAMPLE_RATE);
+    const wav = encodeWav(
+      tone(440, 0.05, TRANSCRIBE_SAMPLE_RATE),
+      TRANSCRIBE_SAMPLE_RATE,
+    );
     const lowRate = new Uint8Array(wav);
     new DataView(lowRate.buffer).setUint32(24, 1, true);
     expect(decodeWav(lowRate)).toBeNull();

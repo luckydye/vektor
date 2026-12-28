@@ -62,7 +62,7 @@ export function AppPreviewFrame(props: Props) {
   return (
     <>
       <Show when={error()}>
-        <p class="m-4 form-error">{error()}</p>
+        <p class="form-error m-4">{error()}</p>
       </Show>
       <Show when={!mounted() && !error()}>
         <ViewSkeleton />

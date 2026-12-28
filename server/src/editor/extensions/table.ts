@@ -8,7 +8,7 @@ import {
   TableView,
 } from "@tiptap/extension-table";
 import type { Node as ProseMirrorNode, Slice } from "@tiptap/pm/model";
-import { NodeSelection, Plugin, Selection } from "@tiptap/pm/state";
+import { NodeSelection, Plugin, type Selection } from "@tiptap/pm/state";
 import {
   addColumn,
   addRow,

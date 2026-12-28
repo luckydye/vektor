@@ -486,7 +486,7 @@ export function DocumentGroupedList(props: Props) {
                                       </div>
 
                                       <Show when={docCategoryName(doc)}>
-                                        <span class="max-md:hidden shrink-0 rounded-full bg-surface-sunken px-2 py-0.5 font-medium text-ink-muted text-ui-xs">
+                                        <span class="shrink-0 rounded-full bg-surface-sunken px-2 py-0.5 font-medium text-ink-muted text-ui-xs max-md:hidden">
                                           {docCategoryName(doc)}
                                         </span>
                                       </Show>

@@ -11,7 +11,7 @@ function Pill(props: {
     <span
       role="status"
       title={props.detail}
-      class="flex h-7 items-center gap-1.5 rounded-full px-2.5 text-size-small whitespace-nowrap"
+      class="flex h-7 items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 text-size-small"
       classList={{
         "text-ink-subtle": props.tone === "quiet",
         "bg-warning-soft text-warning-text": props.tone === "warning",

@@ -60,12 +60,12 @@ export function AddExtensionDialog(props: Props) {
     >
       <Show when={storeAllowed()}>
         <Show when={store.installError()}>
-          <p class="mb-3 form-error">{store.installError()}</p>
+          <p class="form-error mb-3">{store.installError()}</p>
         </Show>
 
         <Show when={store.error()}>
           <div class="mb-3 rounded-control border border-warning-line bg-warning-soft px-3 py-2">
-            <p class="text-warning-text text-ui">
+            <p class="text-ui text-warning-text">
               {store.error()?.message ?? "Could not reach the extension store."}
             </p>
             <button
@@ -242,7 +242,7 @@ export function AddExtensionDialog(props: Props) {
       {}
       <Show when={props.uploadAllowed}>
         <Show when={props.uploadError}>
-          <p class="mt-4 form-error">{props.uploadError}</p>
+          <p class="form-error mt-4">{props.uploadError}</p>
         </Show>
 
         <div classList={{ "mt-5 border-line border-t pt-4": storeAllowed() }}>

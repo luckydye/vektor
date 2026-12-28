@@ -128,9 +128,9 @@ export function PinnedDocuments() {
     <category-target
       attr:data-category-id={PINNED_CATEGORY_ID}
       attr:data-space-id={currentSpace()?.id}
-      class="flex flex-none flex-col gap-0.5 rounded-md px-2 max-md:px-4 not-has-[page-target]:-mt-3xs [&[data-drag-over]]:outline-accent"
+      class="not-has-[page-target]:-mt-3xs flex flex-none flex-col gap-0.5 rounded-md px-2 max-md:px-4 [&[data-drag-over]]:outline-accent"
       classList={{
-        "outline-2 -outline-offset-2 outline-neutral-400 outline-dashed":
+        "outline-dashed outline-2 outline-neutral-400 -outline-offset-2":
           !!draggedDocument() && (pinnedDocuments().length > 0 || showEmptyTarget()),
       }}
     >
@@ -162,7 +162,7 @@ export function PinnedDocuments() {
         </div>
       </Show>
       <Show when={showEmptyTarget()}>
-        <div class="flex min-h-[32px] items-center gap-1.5 @max-rail:justify-start rounded-md px-3xs text-neutral-500 text-size-normal">
+        <div class="flex min-h-[32px] items-center @max-rail:justify-start gap-1.5 rounded-md px-3xs text-neutral-500 text-size-normal">
           <Icon class="h-3.5 w-3.5 flex-none" name="pin-to-home" />
           <span class="@max-rail:hidden">{t("Pin document")}</span>
         </div>

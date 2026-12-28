@@ -17,7 +17,7 @@ export function CategoryAppearance(props: Props) {
       preview={
         <CategoryBadge
           category={{ name: props.name || "?", color: props.color, icon: props.icon }}
-          class="h-full w-full rounded-lg text-size-large ring-1 ring-(--control-border) ring-inset"
+          class="h-full w-full rounded-lg text-size-large ring-(--control-border) ring-1 ring-inset"
         />
       }
       image={isImageIcon() ? props.icon : ""}

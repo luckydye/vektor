@@ -101,7 +101,7 @@ export function AndroidAssistantPreferences() {
                       </p>
                     }
                   >
-                    <p class="mt-0.5 text-label text-green-600">
+                    <p class="mt-0.5 text-green-600 text-label">
                       {t("Vektor is your default assistant.")}
                     </p>
                   </Show>

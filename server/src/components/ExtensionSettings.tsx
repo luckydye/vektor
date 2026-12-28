@@ -128,7 +128,7 @@ export function ExtensionSettings() {
           <div class="grid @4xl:grid-cols-3 @6xl:grid-cols-4 @xl:grid-cols-2 grid-cols-1 gap-5">
             <For each={extensions()}>
               {(ext) => (
-                <div class="group relative flex flex-col rounded-lg border border-line p-4 max-md:p-5 transition-colors hover:border-line-strong hover:bg-surface-hover">
+                <div class="group relative flex flex-col rounded-lg border border-line p-4 transition-colors hover:border-line-strong hover:bg-surface-hover max-md:p-5">
                   <div class="flex items-start justify-between gap-3">
                     <div
                       class="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg font-semibold text-size-large text-white"
@@ -236,13 +236,13 @@ export function ExtensionSettings() {
                     <h3 class="truncate font-mono text-ink text-ui-sm" title={item.id}>
                       {item.id}
                     </h3>
-                    <p class="mt-1 line-clamp-2 text-warning-text text-ui-sm">
+                    <p class="mt-1 line-clamp-2 text-ui-sm text-warning-text">
                       {item.error}
                     </p>
                   </div>
 
                   <div class="mt-3 flex items-center justify-between border-warning-line border-t pt-3">
-                    <span class="text-warning-text text-ui-sm">Invalid</span>
+                    <span class="text-ui-sm text-warning-text">Invalid</span>
                     <span class="flex items-center gap-3">
                       <button
                         type="button"

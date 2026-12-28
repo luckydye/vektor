@@ -41,7 +41,7 @@ export function SpaceHomeView() {
       fallback={
         <Show when={spaceStart.isShown()} fallback={<SpaceActivity />}>
           <div class="relative flex h-dvh flex-col overflow-hidden max-md:-mt-(--safe-area-top)">
-            <inset-view class="content-pane flex min-h-0 flex-1 flex-col overflow-y-auto p-4 pt-[calc(1rem+var(--safe-area-top))] pb-[var(--mobile-dock-space)] md:p-5">
+            <inset-view class="flex min-h-0 flex-1 flex-col overflow-y-auto p-4 pt-[calc(1rem+var(--safe-area-top))] pb-[var(--mobile-dock-space)] content-pane md:p-5">
               <SpaceStart
                 canEdit={canEdit(currentSpace()?.userRole)}
                 hasModel={spaceStart.hasModel()}
@@ -60,7 +60,7 @@ export function SpaceHomeView() {
     >
       {(home) => (
         <div class="relative flex h-dvh flex-col overflow-x-hidden max-md:h-(--app-height)">
-          <inset-view class="content-pane relative block h-full flex-1 overflow-hidden">
+          <inset-view class="relative block h-full flex-1 overflow-hidden content-pane">
             <Show when={homeAvailable() === undefined}>
               <ViewSkeleton />
             </Show>

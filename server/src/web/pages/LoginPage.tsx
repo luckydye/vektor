@@ -32,20 +32,20 @@ function features(lang: string) {
 
 export function LoginPage(props: LoginPageProps) {
   return (
-    <div class="min-h-screen flex">
+    <div class="flex min-h-screen">
       {}
       <aside
-        class="hidden lg:flex w-[54%] xl:w-[52%] flex-col justify-between p-12 relative overflow-hidden"
+        class="relative hidden w-[54%] flex-col justify-between overflow-hidden p-12 lg:flex xl:w-[52%]"
         style="background: linear-gradient(150deg, #2a1035 0%, #0e0415 100%)"
       >
         {}
-        <div class="absolute inset-0 pointer-events-none overflow-hidden">
+        <div class="pointer-events-none absolute inset-0 overflow-hidden">
           <div
-            class="absolute -top-40 -right-40 w-[560px] h-[560px] rounded-full"
+            class="absolute -top-40 -right-40 h-[560px] w-[560px] rounded-full"
             style="background: radial-gradient(circle, rgba(162,94,187,0.22) 0%, transparent 68%)"
           />
           <div
-            class="absolute -bottom-32 -left-32 w-[420px] h-[420px] rounded-full"
+            class="absolute -bottom-32 -left-32 h-[420px] w-[420px] rounded-full"
             style="background: radial-gradient(circle, rgba(120,55,143,0.18) 0%, transparent 70%)"
           />
         </div>
@@ -53,13 +53,13 @@ export function LoginPage(props: LoginPageProps) {
         {}
         <div class="relative z-10 flex items-center gap-2.5">
           <div
-            class="rounded-lg flex items-center justify-center p-1.5"
+            class="flex items-center justify-center rounded-lg p-1.5"
             style="background: rgba(255,255,255,0.1); border: 1px solid rgba(255,255,255,0.12)"
           >
             <img src="/favicon_light.png" alt="" width="28px" />
           </div>
           <span
-            class="text-white font-semibold"
+            class="font-semibold text-white"
             style="font-size: 15px; letter-spacing: -0.01em"
           >
             Vektor
@@ -69,7 +69,7 @@ export function LoginPage(props: LoginPageProps) {
         {}
         <div class="relative z-10">
           <h1
-            class="font-bold text-white mb-4"
+            class="mb-4 font-bold text-white"
             style="font-size: 2.3rem; line-height: 1.18; letter-spacing: -0.03em"
           >
             {t("Your team's knowledge,", props.lang)}
@@ -93,7 +93,7 @@ export function LoginPage(props: LoginPageProps) {
               {(feature) => (
                 <li class="flex items-center gap-3">
                   <div
-                    class="w-8 h-8 rounded-lg flex-none flex items-center justify-center"
+                    class="flex h-8 w-8 flex-none items-center justify-center rounded-lg"
                     style="background: rgba(255,255,255,0.07); border: 1px solid rgba(255,255,255,0.08)"
                   >
                     <svg
@@ -126,11 +126,11 @@ export function LoginPage(props: LoginPageProps) {
       </aside>
 
       {}
-      <div class="flex-1 flex flex-col justify-center items-center px-8 py-16">
+      <div class="flex flex-1 flex-col items-center justify-center px-8 py-16">
         <div class="w-full max-w-[360px]">
           {}
-          <div class="flex items-center gap-2.5 mb-10 lg:hidden">
-            <div class="w-7 h-7 rounded-lg flex items-center justify-center bg-primary-500">
+          <div class="mb-10 flex items-center gap-2.5 lg:hidden">
+            <div class="flex h-7 w-7 items-center justify-center rounded-lg bg-primary-500">
               <svg
                 aria-hidden="true"
                 width="13"

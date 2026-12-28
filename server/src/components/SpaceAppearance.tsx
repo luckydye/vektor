@@ -14,7 +14,7 @@ export function SpaceAppearance(props: Props) {
     <BadgeEditor
       preview={
         <div
-          class="flex h-full w-full items-center justify-center overflow-hidden rounded-lg ring-1 ring-(--control-border) ring-inset"
+          class="flex h-full w-full items-center justify-center overflow-hidden rounded-lg ring-(--control-border) ring-1 ring-inset"
           style={{ "background-color": props.brandColor }}
         >
           <Show

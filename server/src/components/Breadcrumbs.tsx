@@ -60,7 +60,7 @@ export function Breadcrumbs(props: Props) {
     <Show when={showBreadcrumbs()}>
       <nav
         aria-label="Breadcrumb"
-        class={`breadcrumbs flex min-w-0 items-center text-ui text-ink-muted ${props.class ?? ""}`}
+        class={`breadcrumbs flex min-w-0 items-center text-ink-muted text-ui ${props.class ?? ""}`}
       >
         {}
         <Show when={categorySlot()}>

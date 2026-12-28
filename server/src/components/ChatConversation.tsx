@@ -397,7 +397,7 @@ export function ChatConversation(props: Props) {
           <Show when={chat().messages.length > 0}>
             <button
               type="button"
-              class="flex h-8 cursor-pointer items-center gap-1.5 self-start rounded-full px-3 font-medium text-ink-subtle text-ui-sm transition-colors hover:bg-surface-hover hover:text-ink pointer-coarse:h-11"
+              class="flex h-8 pointer-coarse:h-11 cursor-pointer items-center gap-1.5 self-start rounded-full px-3 font-medium text-ink-subtle text-ui-sm transition-colors hover:bg-surface-hover hover:text-ink"
               onClick={() => props.onLeaveFocus?.()}
             >
               <Icon class="h-3.5 w-3.5 rotate-90" name="arrow-left" />

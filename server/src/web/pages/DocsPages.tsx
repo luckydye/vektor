@@ -30,12 +30,12 @@ export function DocsIndexPage(props: DocsIndexPageProps) {
   return (
     <DocsLayout currentPath={props.currentPath}>
       <h1
-        class="text-2xl font-semibold text-neutral-900 mb-2"
+        class="mb-2 font-semibold text-2xl text-neutral-900"
         style="letter-spacing: -0.02em"
       >
         Documentation
       </h1>
-      <p class="text-neutral-500 mb-8">
+      <p class="mb-8 text-neutral-500">
         Guides and references for building on and integrating with Vektor.
       </p>
 
@@ -44,9 +44,9 @@ export function DocsIndexPage(props: DocsIndexPageProps) {
           {(page) => (
             <a
               href={page.href}
-              class="group block p-5 rounded-xl border border-neutral-200 bg-background hover:border-primary-300 hover:shadow-sm transition-all"
+              class="group block rounded-xl border border-neutral-200 bg-background p-5 transition-all hover:border-primary-300 hover:shadow-sm"
             >
-              <h2 class="font-semibold text-neutral-900 mb-1 flex items-center gap-1.5">
+              <h2 class="mb-1 flex items-center gap-1.5 font-semibold text-neutral-900">
                 {page.title}
                 <svg
                   aria-hidden="true"
@@ -58,12 +58,12 @@ export function DocsIndexPage(props: DocsIndexPageProps) {
                   stroke-width="2"
                   stroke-linecap="round"
                   stroke-linejoin="round"
-                  class="text-neutral-400 group-hover:text-primary-500 group-hover:translate-x-0.5 transition-all"
+                  class="text-neutral-400 transition-all group-hover:translate-x-0.5 group-hover:text-primary-500"
                 >
                   <path d="M5 12h14M12 5l7 7-7 7" />
                 </svg>
               </h2>
-              <p class="text-size-medium text-neutral-500">{page.description}</p>
+              <p class="text-neutral-500 text-size-medium">{page.description}</p>
             </a>
           )}
         </For>

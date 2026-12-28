@@ -126,7 +126,7 @@ export function SpaceGeneralSettings(props: Props) {
               void handleSave();
             }}
           >
-            <div class="flex flex-col gap-4 @lg:flex-row @lg:items-start @lg:gap-3.5">
+            <div class="flex @lg:flex-row flex-col @lg:items-start @lg:gap-3.5 gap-4">
               <SpaceAppearance
                 name={localName()}
                 brandColor={localBrandColor()}
@@ -134,7 +134,7 @@ export function SpaceGeneralSettings(props: Props) {
                 onUpdateBrandColor={setLocalBrandColor}
                 onUpdateLogo={setLocalLogoSvg}
               />
-              <div class="grid min-w-0 flex-1 gap-4 @lg:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)]">
+              <div class="grid min-w-0 flex-1 @lg:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)] gap-4">
                 <div class="min-w-0">
                   <label for="settings-space-name" class="form-label">
                     Name
@@ -145,7 +145,7 @@ export function SpaceGeneralSettings(props: Props) {
                     onInput={(e) => setLocalName(e.currentTarget.value)}
                     type="text"
                     required
-                    class="form-control h-11 py-0 @lg:h-9"
+                    class="form-control @lg:h-9 h-11 py-0"
                   />
                 </div>
                 <div class="min-w-0">
@@ -158,13 +158,13 @@ export function SpaceGeneralSettings(props: Props) {
                     onInput={(e) => setLocalDescription(e.currentTarget.value)}
                     type="text"
                     placeholder="e.g., Engineering / Documentation"
-                    class="form-control h-11 py-0 @lg:h-9"
+                    class="form-control @lg:h-9 h-11 py-0"
                   />
                 </div>
               </div>
             </div>
             <Show when={error()}>
-              <p class="mt-4 form-error">{error()}</p>
+              <p class="form-error mt-4">{error()}</p>
             </Show>
           </form>
         </SettingsSection>
@@ -243,7 +243,7 @@ export function SpaceGeneralSettings(props: Props) {
             <Button
               variant="secondary"
               text="Delete space"
-              class="border-danger-line bg-transparent text-danger-text enabled:hover:border-danger-line enabled:hover:bg-danger-soft enabled:hover:text-danger-text enabled:active:bg-danger-soft"
+              class="border-danger-line bg-transparent text-danger-text enabled:active:bg-danger-soft enabled:hover:border-danger-line enabled:hover:bg-danger-soft enabled:hover:text-danger-text"
               onClick={() => setShowDeleteConfirm(true)}
             />
           </div>

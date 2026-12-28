@@ -54,7 +54,7 @@ export function ExtensionRouteView() {
 
   return (
     <div class="relative flex h-dvh flex-col overflow-x-hidden max-md:h-(--app-height)">
-      <inset-view class="content-pane relative block h-full flex-1 overflow-hidden">
+      <inset-view class="relative block h-full flex-1 overflow-hidden content-pane">
         <Show when={!target() && !isLoaded() && !error()}>
           <ViewSkeleton />
         </Show>

@@ -31,7 +31,7 @@ export function MenuLink(props: Props) {
       aria-current={props.isActive ? "page" : undefined}
       class={cn(
         props.class,
-        "group sidebar-row-pad flex min-h-[var(--sidebar-row-height,32px)] w-[var(--sidebar-row-width,100%)] mx-auto max-md:w-full max-md:min-h-11 cursor-pointer items-center gap-2.5 overflow-hidden whitespace-nowrap rounded-control text-left text-ui font-normal",
+        "group sidebar-row-pad mx-auto flex min-h-[var(--sidebar-row-height,32px)] w-[var(--sidebar-row-width,100%)] cursor-pointer items-center gap-2.5 overflow-hidden whitespace-nowrap rounded-control text-left font-normal text-ui max-md:min-h-11 max-md:w-full",
         props.isActive
           ? "bg-surface-selected text-ink"
           : props.isOpen

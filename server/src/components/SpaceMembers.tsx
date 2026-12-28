@@ -849,7 +849,7 @@ export function SpaceMembers() {
             <button
               type="button"
               disabled={removingMember() === grantMemberId()}
-              class="button-link button-link-danger text-ui-sm px-2 py-1 disabled:cursor-not-allowed"
+              class="button-link button-link-danger px-2 py-1 text-ui-sm disabled:cursor-not-allowed"
               onClick={() => void handleRemoveMember(props.grant)}
             >
               {removingMember() === grantMemberId() ? "Removing..." : "Remove"}
@@ -1164,7 +1164,7 @@ export function SpaceMembers() {
             <button
               type="button"
               onClick={addInviteRow}
-              class="flex items-center gap-1.5 font-medium button-link button-link-muted text-ui-sm"
+              class="button-link button-link-muted flex items-center gap-1.5 font-medium text-ui-sm"
             >
               <Icon class="h-4 w-4" name="add" />
               {inviteRows().length === 0 ? t("Add access") : t("Add another")}
@@ -1340,7 +1340,7 @@ export function SpaceMembers() {
                                         <button
                                           type="button"
                                           disabled={revokingScopedGrants() === member.key}
-                                          class="button-link button-link-danger text-ui-xs px-2 py-0.5 disabled:cursor-not-allowed"
+                                          class="button-link button-link-danger px-2 py-0.5 text-ui-xs disabled:cursor-not-allowed"
                                           onClick={(event) => {
                                             event.preventDefault();
                                             void handleRevokeScopedGrants(member);

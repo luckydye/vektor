@@ -231,14 +231,14 @@ export function DatabaseDocumentView(props: Props) {
                   type="button"
                   slot="trigger"
                   title={selectedViewTitle()}
-                  class="flex h-9 items-center gap-2 rounded-control border border-line bg-surface-sunken px-3 font-medium text-ink-muted text-ui transition-colors hover:border-line-strong hover:bg-surface-hover hover:text-ink aria-expanded:border-line-strong aria-expanded:bg-surface-selected aria-expanded:text-ink active:bg-surface-active"
+                  class="flex h-9 items-center gap-2 rounded-control border border-line bg-surface-sunken px-3 font-medium text-ink-muted text-ui transition-colors hover:border-line-strong hover:bg-surface-hover hover:text-ink active:bg-surface-active aria-expanded:border-line-strong aria-expanded:bg-surface-selected aria-expanded:text-ink"
                 >
                   <Icon
                     class="h-4 w-4"
                     name={selectedExtensionView() ? "grid-grid" : "table"}
                   />
                   {}
-                  <span class="max-w-32 truncate @max-[30rem]:sr-only">
+                  <span class="@max-[30rem]:sr-only max-w-32 truncate">
                     {selectedViewTitle()}
                   </span>
                   <Icon class="h-4 w-4 text-ink-subtle" name="chevron-down" />
@@ -311,7 +311,7 @@ export function DatabaseDocumentView(props: Props) {
         ref={panelRef}
         role="tabpanel"
         class={cn(
-          "flex min-h-0 flex-1 flex-col page-spacing pt-2xs",
+          "page-spacing flex min-h-0 flex-1 flex-col pt-2xs",
           // On a phone an extension view (e.g. the calendar) fills the screen to its edges and
           // keeps its own controls clear of the dock with --mobile-dock-space.
           selectedExtensionView()

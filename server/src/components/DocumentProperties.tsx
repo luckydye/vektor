@@ -474,7 +474,7 @@ export function DocumentProperties(props: Props) {
                 <Show when={props.layout === "labeled" || sheet}>
                   <span
                     class={cn(
-                      "w-28 shrink-0 truncate text-interactive text-ink-muted",
+                      "w-28 shrink-0 truncate text-ink-muted text-interactive",
                       sheet && "text-ink-subtle",
                     )}
                     title={isMarker ? undefined : getPropertyName(property)}
@@ -552,7 +552,7 @@ export function DocumentProperties(props: Props) {
           >
             <button
               type="button"
-              class="flex h-12 w-full items-center gap-3xs text-interactive text-ink-subtle"
+              class="flex h-12 w-full items-center gap-3xs text-ink-subtle text-interactive"
               onClick={() => setIsCreatePopoverOpen(true)}
             >
               <Icon name="add" class="h-4 w-4" />

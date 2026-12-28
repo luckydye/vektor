@@ -135,7 +135,7 @@ export function UserProfile(props: { variant?: "sidebar" | "dock" }) {
           class={
             isDock()
               ? "flex h-11 w-11 items-center justify-center rounded-full transition-colors hover:bg-surface-hover active:bg-surface-active"
-              : "focus-ring mx-1.5 my-1 flex items-center gap-3xs overflow-visible rounded-full max-md:w-[calc(100%-2*var(--spacing-4xs))] max-md:rounded-control @max-rail:mx-0 @max-rail:my-0.5"
+              : "focus-ring @max-rail:mx-0 mx-1.5 @max-rail:my-0.5 my-1 flex items-center gap-3xs overflow-visible rounded-full max-md:w-[calc(100%-2*var(--spacing-4xs))] max-md:rounded-control"
           }
           aria-label={isDock() ? t("Profile") : undefined}
         >
@@ -168,7 +168,7 @@ export function UserProfile(props: { variant?: "sidebar" | "dock" }) {
           }}
         >
           <div class="w-[300px] max-w-[calc(100vw-2rem)] max-md:w-full max-md:max-w-none">
-            <div class="relative origin-bottom-left scale-95 overflow-hidden rounded-panel surface-menu opacity-0 transition-[scale,opacity] duration-150 ease-out group-[[enabled]]:scale-100 group-[[enabled]]:opacity-100 max-md:w-full max-md:bg-surface max-md:shadow-none">
+            <div class="surface-menu relative origin-bottom-left scale-95 overflow-hidden rounded-panel opacity-0 transition-[scale,opacity] duration-150 ease-out group-[[enabled]]:scale-100 group-[[enabled]]:opacity-100 max-md:w-full max-md:bg-surface max-md:shadow-none">
               <Show
                 when={isMobile() ? mobileSection() : null}
                 fallback={

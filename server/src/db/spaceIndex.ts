@@ -1,5 +1,5 @@
 import { and, eq, inArray, isNotNull, sql } from "drizzle-orm";
-import { type Database } from "#db/client/connection.ts";
+import type { Database } from "#db/client/connection.ts";
 import { inList, many, one } from "#db/client/query.ts";
 import { spaceIndex } from "#db/schema/spaceIndex.ts";
 import { appLogger } from "#observability/logger.ts";

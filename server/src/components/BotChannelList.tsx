@@ -51,7 +51,7 @@ export function BotChannelList(props: Props) {
                     </span>
                     <Show when={channel.visibility === "space"}>
                       <span
-                        class="@max-rail:hidden inline-flex shrink-0 items-center text-ink-subtle"
+                        class="inline-flex @max-rail:hidden shrink-0 items-center text-ink-subtle"
                         title="Shared with everyone in this space"
                       >
                         <Icon name="users" class="!h-3.5 !w-3.5" />
@@ -59,7 +59,7 @@ export function BotChannelList(props: Props) {
                     </Show>
                     <Show when={channel.managedBy}>
                       <span
-                        class="@max-rail:hidden ml-1.5 shrink-0 rounded-pill bg-surface-sunken px-1.5 py-0.5 font-medium text-ink-subtle text-ui-xs"
+                        class="ml-1.5 @max-rail:hidden shrink-0 rounded-pill bg-surface-sunken px-1.5 py-0.5 font-medium text-ink-subtle text-ui-xs"
                         title={`Managed by ${manager()?.title ?? "another bot"}`}
                       >
                         Managed

@@ -7,8 +7,8 @@ export interface NotFoundPageProps {
 export function NotFoundPage(props: NotFoundPageProps) {
   return (
     <>
-      <main class="flex flex-col items-center justify-center min-h-screen gap-3 px-6 text-center text-neutral-500">
-        <p class="text-2xl font-semibold text-neutral-800">404</p>
+      <main class="flex min-h-screen flex-col items-center justify-center gap-3 px-6 text-center text-neutral-500">
+        <p class="font-semibold text-2xl text-neutral-800">404</p>
         <p>{t("Page not found.", props.lang)}</p>
         <a
           href="/"
@@ -27,7 +27,7 @@ export function NotFoundPage(props: NotFoundPageProps) {
           href="https://www.vektorapp.org/"
           target="_blank"
           rel="noopener noreferrer"
-          class="hover:text-neutral-600 transition-colors"
+          class="transition-colors hover:text-neutral-600"
         >
           vektorapp.org
         </a>

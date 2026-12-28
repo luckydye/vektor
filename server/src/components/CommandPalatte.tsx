@@ -147,7 +147,7 @@ export function CommandPalatte() {
               ref={searchInput}
               type="text"
               placeholder={t("Search documents and actions…")}
-              class="flex-1 bg-transparent text-ui-lg text-ink outline-none placeholder:text-ink-subtle"
+              class="flex-1 bg-transparent text-ink text-ui-lg outline-none placeholder:text-ink-subtle"
               value={searchQuery()}
               onInput={(event) => setSearchQuery(event.currentTarget.value)}
               onKeyDown={handleKeydown}
@@ -167,7 +167,7 @@ export function CommandPalatte() {
 
           <div
             ref={resultsContainer}
-            class="min-h-0 flex-1 overflow-y-auto py-1 max-h-[400px]"
+            class="max-h-[400px] min-h-0 flex-1 overflow-y-auto py-1"
           >
             <Show when={isOpen() && filteredResults().length === 0}>
               <div class="px-4 py-10 text-center">

@@ -1,0 +1,26 @@
+{
+  "id": "client-projects",
+  "name": "Client projects",
+  "version": "1.0.0",
+  "description": "Who leads each client project, how far along it is, and what is due next",
+  "entries": {
+    "app": "app/main.js"
+  },
+  "permissions": [
+    "documents:read",
+    "documents:write"
+  ],
+  "routes": [
+    {
+      "path": "client-projects",
+      "title": "Client projects",
+      "menuItem": {
+        "title": "Client projects"
+      },
+      "placements": [
+        "standalone",
+        "home"
+      ]
+    }
+  ]
+}

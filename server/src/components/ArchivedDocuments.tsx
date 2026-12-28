@@ -139,7 +139,7 @@ export function ArchivedDocuments(props: Props) {
                 <IconButton
                   icon="delete-element"
                   label="Delete permanently"
-                  class="h-6 w-6 [&_.svg-icon]:h-3.5 [&_.svg-icon]:w-3.5 enabled:hover:text-danger"
+                  class="h-6 w-6 enabled:hover:text-danger [&_.svg-icon]:h-3.5 [&_.svg-icon]:w-3.5"
                   onClick={() => void handleDelete(doc.id)}
                 />
               </>

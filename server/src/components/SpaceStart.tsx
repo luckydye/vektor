@@ -187,7 +187,7 @@ export function SpaceStart(props: Props) {
             </p>
             <Show when={props.extensionsHref}>
               {(href) => (
-                <a class="mt-3 inline-block button-link" href={href()}>
+                <a class="button-link mt-3 inline-block" href={href()}>
                   {t("Open extensions")}
                 </a>
               )}

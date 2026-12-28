@@ -758,7 +758,7 @@ export function DocumentTree(props: Props) {
                           }}
                         >
                           <div
-                            class="relative group/category flex items-center gap-1 rounded-control text-ink text-ui hover:bg-surface-hover active:bg-surface-active"
+                            class="group/category relative flex items-center gap-1 rounded-control text-ink text-ui hover:bg-surface-hover active:bg-surface-active"
                             classList={{
                               "border border-accent-line bg-accent-soft":
                                 dragOverIndex() === categoryIndex(category().id) &&
@@ -769,7 +769,7 @@ export function DocumentTree(props: Props) {
                             <button
                               type="button"
                               onClick={() => openCategory(category())}
-                              class="flex flex-1 items-center gap-2 py-1 pr-2 pl-2 max-md:min-h-11 max-md:gap-2.5 text-left overflow-hidden whitespace-nowrap hyphens-auto group-hover/category:clip-right group-focus-within/category:clip-right"
+                              class="group-hover/category:clip-right group-focus-within/category:clip-right flex flex-1 items-center gap-2 overflow-hidden hyphens-auto whitespace-nowrap py-1 pr-2 pl-2 text-left max-md:min-h-11 max-md:gap-2.5"
                               aria-expanded={isCategoryOpen(category())}
                             >
                               <CategoryBadge
@@ -817,7 +817,7 @@ export function DocumentTree(props: Props) {
                                 <IconButton
                                   icon="context-menu-more"
                                   label={t("Category options")}
-                                  class="h-6 w-6 [&_.svg-icon]:h-3.5 [&_.svg-icon]:w-3.5 aria-expanded:bg-surface-hover aria-expanded:text-ink"
+                                  class="h-6 w-6 aria-expanded:bg-surface-hover aria-expanded:text-ink [&_.svg-icon]:h-3.5 [&_.svg-icon]:w-3.5"
                                   onClick={(e) => {
                                     e.stopPropagation();
                                     handleMenuButton(e, category());
@@ -889,7 +889,7 @@ export function DocumentTree(props: Props) {
                 {(menu) => (
                   // biome-ignore lint/a11y/noStaticElementInteractions: suppressing the native context menu does not make the panel a control.
                   <div
-                    class="category-context-panel min-w-[224px] origin-top-left scale-95 opacity-0 rounded-panel surface-menu space-y-0.5 p-1.5 transition-all duration-150 group-[&[enabled]]:scale-100 group-[&[enabled]]:opacity-100 [.category-context-menu[data-placement^='left']_&]:origin-top-right [.category-context-menu[data-placement^='right']_&]:origin-top-left"
+                    class="category-context-panel surface-menu min-w-[224px] origin-top-left scale-95 space-y-0.5 rounded-panel p-1.5 opacity-0 transition-all duration-150 group-[&[enabled]]:scale-100 group-[&[enabled]]:opacity-100 [.category-context-menu[data-placement^='left']_&]:origin-top-right [.category-context-menu[data-placement^='right']_&]:origin-top-left"
                     onContextMenu={(e) => e.preventDefault()}
                   >
                     <div class="truncate px-2 py-1 text-ink-subtle text-ui-xs">
@@ -1083,7 +1083,7 @@ export function DocumentTree(props: Props) {
           </p>
 
           <Show when={deleteError()}>
-            <p class="mt-3 form-error">{deleteError()}</p>
+            <p class="form-error mt-3">{deleteError()}</p>
           </Show>
         </Dialog>
       </Show>

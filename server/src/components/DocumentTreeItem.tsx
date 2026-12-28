@@ -110,7 +110,7 @@ export function DocumentTreeItem(props: Props) {
         >
           <a
             href={getDocumentUrl(props.doc.slug)}
-            class={`flex min-w-0 flex-1 items-center justify-between text-ellipsis whitespace-nowrap rounded-control px-1.5 py-1 max-md:py-2.5 text-ui ${
+            class={`flex min-w-0 flex-1 items-center justify-between text-ellipsis whitespace-nowrap rounded-control px-1.5 py-1 text-ui max-md:py-2.5 ${
               isActive()
                 ? "bg-surface-selected text-ink"
                 : "text-ink-muted hover:bg-surface-hover hover:text-ink active:bg-surface-active"
@@ -120,7 +120,7 @@ export function DocumentTreeItem(props: Props) {
               {documentTitle(props.doc, lang)}
             </span>
             <Show when={props.doc.mentionCount && props.doc.mentionCount > 0}>
-              <span class="ml-2 min-w-[1.25rem] rounded-pill bg-accent px-1.5 text-center font-medium text-ui-xs text-ink-on-accent leading-[1.25rem]">
+              <span class="ml-2 min-w-[1.25rem] rounded-pill bg-accent px-1.5 text-center font-medium text-ink-on-accent text-ui-xs leading-[1.25rem]">
                 {props.doc.mentionCount}
               </span>
             </Show>

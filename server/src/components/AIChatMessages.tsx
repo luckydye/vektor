@@ -441,7 +441,6 @@ function isImageOnlyParagraph(node: Element): boolean {
       if (el.tagName === "IMG") {
         imageCount++;
       } else if (el.tagName === "BR") {
-        continue;
       } else {
         return false;
       }
@@ -1591,7 +1590,7 @@ export function AIChatMessages(props: Props) {
           <button
             type="button"
             aria-expanded={open()}
-            class="flex min-w-0 items-center gap-1.5 rounded-control border border-line px-2.5 py-1 text-left text-ink-subtle text-ui-xs transition-colors hover:border-line-strong hover:bg-surface-hover pointer-coarse:py-2"
+            class="flex min-w-0 items-center gap-1.5 rounded-control border border-line px-2.5 pointer-coarse:py-2 py-1 text-left text-ink-subtle text-ui-xs transition-colors hover:border-line-strong hover:bg-surface-hover"
             onClick={() => toggleToolMessageExpanded(trace().key)}
           >
             <Icon class="h-3.5 w-3.5 shrink-0" name={icon()} />
@@ -1608,7 +1607,7 @@ export function AIChatMessages(props: Props) {
             {chevron(open())}
           </button>
           <IconButton
-            class="ml-1 h-6 w-6 shrink-0 text-ink-subtle opacity-0 transition-opacity [&_.svg-icon]:h-3.5 [&_.svg-icon]:w-3.5 focus-visible:opacity-100 group-hover/run:opacity-100 pointer-coarse:opacity-100"
+            class="ml-1 h-6 w-6 shrink-0 text-ink-subtle opacity-0 pointer-coarse:opacity-100 transition-opacity focus-visible:opacity-100 group-hover/run:opacity-100 [&_.svg-icon]:h-3.5 [&_.svg-icon]:w-3.5"
             icon={copied() ? "confirmation" : "copy"}
             label={copied() ? "Copied!" : "Copy turn"}
             tooltipPos="top"

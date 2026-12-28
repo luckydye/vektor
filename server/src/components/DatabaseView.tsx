@@ -681,7 +681,7 @@ export function DatabaseView(props: Props) {
                     checked={allSelected()}
                     disabled={rows().length === 0}
                     onChange={() => (allSelected() ? deselectAll() : selectAll())}
-                    class="h-3.5 w-3.5 cursor-pointer accent-accent align-middle"
+                    class="h-3.5 w-3.5 cursor-pointer align-middle accent-accent"
                   />
                 </th>
                 <th
@@ -737,7 +737,7 @@ export function DatabaseView(props: Props) {
                             onInput={(e) => setNewColumnName(e.currentTarget.value)}
                             type="text"
                             placeholder="Column name"
-                            class="rounded-control border border-line-strong bg-surface px-3 py-1.5 text-ui-lg text-ink focus:border-accent focus:outline-none"
+                            class="rounded-control border border-line-strong bg-surface px-3 py-1.5 text-ink text-ui-lg focus:border-accent focus:outline-none"
                             onKeyDown={onAddColKeydown}
                           />
                           <select
@@ -747,7 +747,7 @@ export function DatabaseView(props: Props) {
                                 e.currentTarget.value as DatabaseColumn["type"],
                               )
                             }
-                            class="rounded-control border border-line-strong bg-surface px-3 py-1.5 text-ui-lg text-ink focus:border-accent focus:outline-none"
+                            class="rounded-control border border-line-strong bg-surface px-3 py-1.5 text-ink text-ui-lg focus:border-accent focus:outline-none"
                           >
                             <For each={COLUMN_TYPES}>
                               {(option) => (
@@ -794,7 +794,7 @@ export function DatabaseView(props: Props) {
                         aria-label={`Select ${rowTitle(row.properties)}`}
                         checked={selectedIds().has(row.id)}
                         onClick={(event) => onRowCheckboxClick(row.id, event)}
-                        class="h-3.5 w-3.5 cursor-pointer accent-accent align-middle opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100"
+                        class="h-3.5 w-3.5 cursor-pointer align-middle accent-accent opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100"
                         classList={{ "opacity-100!": selectedIds().size > 0 }}
                       />
                     </td>
@@ -937,7 +937,7 @@ export function DatabaseView(props: Props) {
                       <IconButton
                         icon="delete-entry"
                         label="Delete row"
-                        class="h-6 w-6 opacity-0 group-hover:opacity-100 enabled:hover:text-danger [&_.svg-icon]:h-3.5 [&_.svg-icon]:w-3.5"
+                        class="h-6 w-6 opacity-0 enabled:hover:text-danger group-hover:opacity-100 [&_.svg-icon]:h-3.5 [&_.svg-icon]:w-3.5"
                         onClick={() => void deleteRowConfirmed(row.id)}
                       />
                     </td>

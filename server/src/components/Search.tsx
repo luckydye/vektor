@@ -570,7 +570,7 @@ export function Search(props: Props) {
             type="button"
             onClick={handleSearch}
             disabled={isSearchBusy() || !canSearch()}
-            class="flex items-center gap-2 whitespace-nowrap rounded-control bg-accent px-5 py-3 font-medium max-md:hidden text-ink-on-accent transition-colors enabled:hover:bg-accent-hover disabled:cursor-not-allowed disabled:bg-surface-sunken disabled:text-ink-disabled"
+            class="flex items-center gap-2 whitespace-nowrap rounded-control bg-accent px-5 py-3 font-medium text-ink-on-accent transition-colors enabled:hover:bg-accent-hover disabled:cursor-not-allowed disabled:bg-surface-sunken disabled:text-ink-disabled max-md:hidden"
           >
             <Show
               when={!isSearchBusy()}
@@ -624,7 +624,7 @@ export function Search(props: Props) {
       </Show>
 
       <Show when={batchError()}>
-        <div class="mb-6 flex items-center gap-3 rounded-control border border-warning-line bg-warning-soft p-4 text-warning-text text-ui">
+        <div class="mb-6 flex items-center gap-3 rounded-control border border-warning-line bg-warning-soft p-4 text-ui text-warning-text">
           <Icon class="h-5 w-5 shrink-0" name="alert-circle" />
           {batchError()}
         </div>

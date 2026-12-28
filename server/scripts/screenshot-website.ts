@@ -1,5 +1,5 @@
 import { existsSync } from "node:fs";
-import { type Browser, chromium, type Page } from "@playwright/test";
+import { type Browser, chromium, type Locator, type Page } from "@playwright/test";
 import * as Y from "yjs";
 import { transform } from "#files/native/addon.ts";
 import {
@@ -11,7 +11,9 @@ import {
 } from "#realtime/protocol.ts";
 import { startTestServer, testBaseUrl, waitForServer } from "#test/helpers/server.ts";
 import { ORGANIZATION_TOUR_KEY } from "#utils/onboarding.ts";
+import { appRouteId } from "#utils/spaceLayout.ts";
 import { THEME_STORAGE_KEY } from "#utils/themePreference.ts";
+import { createZipBuffer } from "#utils/zip.ts";
 
 const PORT = Number(process.env.VEKTOR_SHOT_PORT ?? 4397);
 const APP_DIR = new URL("..", import.meta.url).pathname;
@@ -33,7 +35,9 @@ const THEMES: Theme[] = ["light", "dark"];
 interface Shot {
   name: string;
   path: (seeded: Seeded) => string;
-  ready: string;
+  /** A sidebar entry that shows the space has loaded. */
+  sidebar: string;
+  ready: (page: Page) => Locator;
   settleMs?: number;
   prepare?: (page: Page) => Promise<void>;
   after?: (page: Page) => Promise<void>;
@@ -43,12 +47,14 @@ const SHOTS: Shot[] = [
   {
     name: "vektor-editor",
     path: (seeded) => `/${seeded.space}/doc/${seeded.narrative}`,
-    ready: "h2:has-text('Launch checklist')",
+    sidebar: "Positioning principles",
+    ready: (page) => page.locator("h2:has-text('Launch checklist')"),
   },
   {
     name: "vektor-canvas",
     path: (seeded) => `/${seeded.space}/doc/${seeded.canvas}`,
-    ready: "vektor-canvas",
+    sidebar: "Positioning principles",
+    ready: (page) => page.locator("vektor-canvas"),
     settleMs: 1600,
     prepare: async (page) => {
       await page.keyboard.press("f");
@@ -59,7 +65,8 @@ const SHOTS: Shot[] = [
   {
     name: "vektor-database",
     path: (seeded) => `/${seeded.space}/doc/${seeded.roadmap}`,
-    ready: "text=Onboarding templates",
+    sidebar: "Positioning principles",
+    ready: (page) => page.locator("text=Onboarding templates"),
     settleMs: 900,
     prepare: async (page) => {
       await page.getByRole("button", { name: "Collapse sidebar" }).click();
@@ -73,12 +80,156 @@ const SHOTS: Shot[] = [
   {
     name: "vektor-workspace",
     path: (seeded) => `/${seeded.space}/`,
-    ready: "text=Space Activity",
+    sidebar: "Positioning principles",
+    ready: (page) => page.locator("text=Space Activity"),
+    settleMs: 900,
+  },
+  {
+    name: "vektor-start",
+    path: (seeded) => `/${seeded.emptySpace}/`,
+    sidebar: "Create category",
+    ready: (page) => page.getByRole("button", { name: "Build it" }),
+    prepare: (page) => page.getByPlaceholder("I want to…").fill(STUDIO_REQUEST),
+  },
+  {
+    name: "vektor-app",
+    path: (seeded) => `/${seeded.appSpace}/`,
+    sidebar: "How we run projects",
+    ready: (page) => page.frameLocator("iframe").getByText("Harbour wayfinding"),
     settleMs: 900,
   },
 ];
 
+/** Shot names as arguments retake only those. */
+const requested = process.argv.slice(2);
+const unknown = requested.filter((name) => !SHOTS.some((shot) => shot.name === name));
+if (unknown.length > 0) throw new Error(`unknown shots: ${unknown.join(", ")}`);
+const selectedShots =
+  requested.length > 0 ? SHOTS.filter((shot) => requested.includes(shot.name)) : SHOTS;
+
 const SPACE = { name: "Northstar Studio", slug: "northstar-studio" };
+
+/** The same space twice: empty with the request typed in, and with the app it led to. */
+const STUDIO = { name: "Harbor Studio", preferences: { brandColor: "#0f766e" } };
+const STUDIO_REQUEST =
+  "We want to plan our client projects: who leads each one, how far along it is, and what is due next.";
+const STUDIO_APP_DIR = `${APP_DIR}scripts/screenshot-app`;
+const STUDIO_APP_ID = "client-projects";
+const STUDIO_PAGES = [
+  "How we run projects",
+  "Client handover checklist",
+  "Rates and estimates",
+];
+
+const STUDIO_PROJECTS = [
+  [
+    "Harbour wayfinding",
+    "Port of Aalborg",
+    "Maya Chen",
+    "Delivery",
+    "On track",
+    92,
+    "2026-04-09",
+  ],
+  [
+    "Spring campaign",
+    "Lumen Coffee",
+    "Leo Martins",
+    "Build",
+    "At risk",
+    64,
+    "2026-04-14",
+  ],
+  [
+    "Annual report",
+    "Fjord Energy",
+    "Iris Okafor",
+    "Design",
+    "On track",
+    48,
+    "2026-04-22",
+  ],
+  [
+    "Online shop relaunch",
+    "Nord & Co",
+    "Noah Williams",
+    "Build",
+    "On track",
+    71,
+    "2026-04-28",
+  ],
+  [
+    "Exhibition identity",
+    "Museum of Craft",
+    "Sofia Rossi",
+    "Design",
+    "On track",
+    35,
+    "2026-05-06",
+  ],
+  [
+    "Packaging refresh",
+    "Oat & Alder",
+    "Amara Singh",
+    "Design",
+    "At risk",
+    28,
+    "2026-05-12",
+  ],
+  [
+    "Member app",
+    "Climb Collective",
+    "Leo Martins",
+    "Build",
+    "On track",
+    55,
+    "2026-05-20",
+  ],
+  [
+    "Brand guidelines",
+    "Tidewater Law",
+    "Maya Chen",
+    "Brief",
+    "On track",
+    12,
+    "2026-05-27",
+  ],
+  [
+    "Podcast artwork",
+    "Slow Signals",
+    "Sofia Rossi",
+    "Brief",
+    "On track",
+    8,
+    "2026-06-03",
+  ],
+  ["Festival posters", "Open Air North", "Amara Singh", "Design", "On track", 31, "2026-06-10"],
+  ["Menu and signage", "Kitchen Fourteen", "Noah Williams", "Build", "On track", 58, "2026-06-12"],
+  ["Investor deck", "Halden Robotics", "Iris Okafor", "Brief", "At risk", 15, "2026-06-16"],
+  ["Photo library", "Fjord Energy", "Leo Martins", "Build", "On track", 44, "2026-06-24"],
+  ["Trade fair booth", "Nord & Co", "Maya Chen", "Brief", "On track", 5, "2026-07-01"],
+  ["Newsletter design", "Lumen Coffee", "Sofia Rossi", "Design", "On track", 22, "2026-07-08"],
+].map(([title, Client, Lead, Stage, Health, Progress, Due]) => ({
+  title,
+  Client,
+  Lead,
+  Stage,
+  Health,
+  Progress: String(Progress),
+  Due,
+}));
+
+async function studioAppPackage(databaseId: string): Promise<Uint8Array> {
+  const manifest = await Bun.file(`${STUDIO_APP_DIR}/manifest.json`).text();
+  const source = await Bun.file(`${STUDIO_APP_DIR}/app/main.js`).text();
+  return createZipBuffer([
+    { name: "manifest.json", data: Buffer.from(manifest) },
+    {
+      name: "app/main.js",
+      data: Buffer.from(source.replace("<database-id>", databaseId)),
+    },
+  ]);
+}
 
 const CATEGORIES = [
   { name: "Strategy", slug: "strategy", color: "#7c3aed" },
@@ -574,6 +725,8 @@ export interface Seeded {
   canvas: string;
   roadmap: string;
   roadmapId: string;
+  emptySpace: string;
+  appSpace: string;
   expanded: string[];
 }
 
@@ -604,15 +757,18 @@ async function seed(baseUrl: string): Promise<Seeded> {
 
   const { space } = await post("/spaces", SPACE);
 
-  const kanban = new FormData();
-  kanban.append("file", Bun.file(await latestKanbanPackage()), "kanban.zip");
-  const installed = await fetch(`${api}/spaces/${space.id}/extensions`, {
-    method: "POST",
-    body: kanban,
-  });
-  if (!installed.ok) {
-    throw new Error(`kanban install -> ${installed.status} ${await installed.text()}`);
-  }
+  const installExtension = async (spaceId: string, name: string, file: Blob) => {
+    const form = new FormData();
+    form.append("file", file, `${name}.zip`);
+    const installed = await fetch(`${api}/spaces/${spaceId}/extensions`, {
+      method: "POST",
+      body: form,
+    });
+    if (!installed.ok) {
+      throw new Error(`${name} install -> ${installed.status} ${await installed.text()}`);
+    }
+  };
+  await installExtension(space.id, "kanban", Bun.file(await latestKanbanPackage()));
 
   const expanded: string[] = [];
   for (const definition of CATEGORIES) {
@@ -620,8 +776,8 @@ async function seed(baseUrl: string): Promise<Seeded> {
     expanded.push(category.id);
   }
 
-  const createDocument = async (body: Record<string, unknown>) => {
-    const { document } = await post(`/spaces/${space.id}/documents`, body);
+  const createDocument = async (body: Record<string, unknown>, spaceId = space.id) => {
+    const { document } = await post(`/spaces/${spaceId}/documents`, body);
     return document as { id: string; slug: string };
   };
 
@@ -694,8 +850,58 @@ async function seed(baseUrl: string): Promise<Seeded> {
   }
   expanded.push(narrative.id);
 
+  const { space: emptySpace } = await post("/spaces", {
+    ...STUDIO,
+    slug: "studio-start",
+  });
+  const { space: appSpace } = await post("/spaces", {
+    ...STUDIO,
+    slug: "studio",
+    preferences: {
+      ...STUDIO.preferences,
+      homeApp: appRouteId(STUDIO_APP_ID, STUDIO_APP_ID),
+    },
+  });
+  const { category: studioCategory } = await post(`/spaces/${appSpace.id}/categories`, {
+    name: "Studio",
+    slug: "studio",
+    color: "#0f766e",
+  });
+  expanded.push(studioCategory.id);
+  const projects = await createDocument(
+    {
+      type: "database",
+      content: EMPTY_BODY,
+      properties: { title: "Projects", category: "studio" },
+    },
+    appSpace.id,
+  );
+  for (const properties of STUDIO_PROJECTS) {
+    await createDocument(
+      { type: "record", content: EMPTY_BODY, parentId: projects.id, properties },
+      appSpace.id,
+    );
+  }
+  for (const title of STUDIO_PAGES) {
+    await createDocument(
+      {
+        type: "document",
+        content: EMPTY_BODY,
+        properties: { title, category: "studio" },
+      },
+      appSpace.id,
+    );
+  }
+  await installExtension(
+    appSpace.id,
+    STUDIO_APP_ID,
+    new Blob([await studioAppPackage(projects.id)]),
+  );
+
   return {
     space: space.slug,
+    emptySpace: emptySpace.slug,
+    appSpace: appSpace.slug,
     narrative: narrative.slug,
     canvas: canvas.slug,
     roadmap: roadmap.slug,
@@ -761,14 +967,14 @@ async function capture(browser: Browser, seeded: Seeded, theme: Theme): Promise<
 
   const page = await context.newPage();
 
-  for (const shot of SHOTS) {
+  for (const shot of selectedShots) {
     await page.goto(shot.path(seeded));
     await page
       .locator("nav")
-      .getByText("Positioning principles")
+      .getByText(shot.sidebar)
       .first()
       .waitFor({ state: "visible", timeout: 30_000 });
-    await page.locator(shot.ready).first().waitFor({ state: "visible", timeout: 30_000 });
+    await shot.ready(page).first().waitFor({ state: "visible", timeout: 30_000 });
     await page.evaluate(() => document.fonts.ready);
     if (shot.settleMs) await page.waitForTimeout(shot.settleMs);
     if (shot.prepare) {
@@ -804,6 +1010,7 @@ if (process.env.VEKTOR_SKIP_BUILD !== "1") {
 
 const server = startTestServer(PORT, {
   VEKTOR_NO_AUTH: "1",
+  AUTH_SECRET: "screenshot-placeholder",
   VEKTOR_IN_MEMORY_DB: "1",
   VEKTOR_SITE_URL: baseUrl,
   VEKTOR_API_URL: baseUrl,
@@ -833,5 +1040,5 @@ for (const theme of THEMES) {
 await browser.close();
 stop();
 
-console.log(`\nwrote ${SHOTS.length * THEMES.length} screenshots to ${OUT_DIR}`);
+console.log(`\nwrote ${selectedShots.length * THEMES.length} screenshots to ${OUT_DIR}`);
 process.exit(0);
