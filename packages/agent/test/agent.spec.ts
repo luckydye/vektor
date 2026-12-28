@@ -509,8 +509,8 @@ describe("providers", () => {
       images: [{ mediaType: "image/png", data: "iVBORw0KGgo=" }],
     },
   ];
-  const zen = (model: string): AIProvider => ({
-    provider: "opencode-zen",
+  const openCode = (model: string): AIProvider => ({
+    provider: "opencode",
     apiKey: "key",
     model,
   });
@@ -518,26 +518,27 @@ describe("providers", () => {
   it("picks the protocol by model and sends images in its shape", async () => {
     script = [{ text: "A cat." }, { text: "A cat." }];
     const session = await agentWith({ tools: [] }).session();
-    await session.prompt(image, { provider: zen("claude-sonnet-4-6") });
-    await session.prompt(image, { provider: zen("gpt-5.4") });
+    await session.prompt(image, { provider: openCode("claude-sonnet-4-6") });
+    await session.prompt(image, { provider: openCode("gpt-5.4") });
 
     expect(requests.map((request) => request.path)).toEqual([
-      "/zen/v1/messages",
-      "/zen/v1/responses",
+      "/inference/anthropic/v1/messages",
+      "/inference/openai/v1/responses",
     ]);
     expect(requests[0]?.body.messages[0].content[1].source.data).toBe("iVBORw0KGgo=");
     expect(requests[1]?.body.input[1].content[1]).toEqual({
       type: "input_image",
       image_url: "data:image/png;base64,iVBORw0KGgo=",
     });
-    await expect(session.prompt(image, { provider: zen("glm-5.2") })).rejects.toThrow(
+    await expect(session.prompt(image, { provider: openCode("glm-5.2") })).rejects.toThrow(
       "does not support image input",
     );
   });
 
   it.each([
     { provider: "openrouter", returned: "Look first." },
-    { provider: "opencode-zen", returned: "Look first." },
+    { provider: "hetzner", returned: "Look first." },
+    { provider: "opencode", returned: "Look first." },
     { provider: "opencode-go", returned: "Look first." },
     { provider: "openai", returned: undefined },
   ] as const)("keeps the reasoning between requests to $provider", async (example) => {
@@ -558,8 +559,49 @@ describe("providers", () => {
     const sent = requests[1]!.body.messages.find(
       (message: { role: string }) => message.role === "assistant",
     );
-    expect(sent.reasoning_content).toBe(example.returned);
+    const field = example.provider === "hetzner" ? "reasoning" : "reasoning_content";
+    expect(sent[field]).toBe(example.returned);
     expect(sent).not.toHaveProperty("thinking");
+  });
+
+  it("reaches Workers AI through the configured Cloudflare account", async () => {
+    let request: { url: string; init: RequestInit } | undefined;
+    await proxyChatCompletion({
+      fetch: async (url, init) => {
+        request = { url: String(url), init };
+        return Response.json({ choices: [] });
+      },
+      provider: {
+        provider: "cloudflare",
+        apiKey: "key",
+        accountId: "account",
+        model: "@cf/test",
+      },
+      body: { messages: [{ role: "user", content: "Hi" }] },
+      signal: new AbortController().signal,
+    });
+    expect(request?.url).toBe(
+      "https://api.cloudflare.com/client/v4/accounts/account/ai/v1/chat/completions",
+    );
+    expect(new Headers(request?.init.headers).get("Authorization")).toBe("Bearer key");
+    expect(JSON.parse(String(request?.init.body)).model).toBe("@cf/test");
+  });
+
+  it("gives a proxied OpenCode Go request the session it requires", async () => {
+    let request: { url: string; init: RequestInit } | undefined;
+    await proxyChatCompletion({
+      fetch: async (url, init) => {
+        request = { url: String(url), init };
+        return Response.json({ choices: [] });
+      },
+      provider: { provider: "opencode-go", apiKey: "key", model: "test" },
+      body: { messages: [{ role: "user", content: "Hi" }] },
+      signal: new AbortController().signal,
+    });
+    expect(request?.url).toBe(
+      "https://opencode.ai/inference/go/openai/v1/chat/completions",
+    );
+    expect(new Headers(request?.init.headers).get("x-opencode-session")).toBeTruthy();
   });
 
   it("translates OpenAI-shaped requests for Anthropic and the answer back", async () => {

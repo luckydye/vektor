@@ -14,8 +14,8 @@ const { content, messages } = await session.prompt(history, { signal, onEvent, o
 
 ## What it does
 
-- **Models.** Anthropic, OpenAI, OpenRouter, OpenCode, Ollama and accounts a user
-  connected, streamed, and asked again while they are unreachable.
+- **Models.** Anthropic, OpenAI, OpenRouter, Hetzner, Cloudflare, OpenCode, Ollama and
+  accounts a user connected, streamed, and asked again while they are unreachable.
   `proxyChatCompletion` serves the same providers as an OpenAI-shaped endpoint.
 - **Tools.** Objects with a name, a description, a JSON schema and `run`. A tool
   can return an image, throw `ToolFailure`, end the turn with

@@ -20,12 +20,17 @@ export function getAIProvider(): InstanceAIProvider {
     provider === "anthropic" ||
     provider === "openai" ||
     provider === "openrouter" ||
-    provider === "opencode-zen" ||
+    provider === "hetzner" ||
+    provider === "cloudflare" ||
+    provider === "opencode" ||
     provider === "opencode-go"
   ) {
     const apiKey = process.env.VEKTOR_AI_API_KEY?.trim();
     if (!apiKey) throw new Error("VEKTOR_AI_API_KEY is required for this AI provider.");
-    return { provider, model, apiKey };
+    if (provider !== "cloudflare") return { provider, model, apiKey };
+    const accountId = process.env.VEKTOR_AI_ACCOUNT_ID?.trim();
+    if (!accountId) throw new Error("VEKTOR_AI_ACCOUNT_ID is required for Cloudflare.");
+    return { provider, model, apiKey, accountId };
   }
   throw new Error(`Unknown VEKTOR_AI_PROVIDER: ${provider}`);
 }

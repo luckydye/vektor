@@ -129,6 +129,7 @@ export function config() {
       AI_MODEL: process.env.VEKTOR_AI_MODEL,
       AI_API_KEY: process.env.VEKTOR_AI_API_KEY,
       AI_BASE_URL: process.env.VEKTOR_AI_BASE_URL,
+      AI_ACCOUNT_ID: process.env.VEKTOR_AI_ACCOUNT_ID,
       AI_WEEKLY_MAX_TOKENS: process.env.VEKTOR_AI_WEEKLY_MAX_TOKENS,
 
       IMAGE_PROVIDER: process.env.VEKTOR_IMAGE_PROVIDER,
@@ -243,9 +244,17 @@ export function getPublicEnv(): App.PublicEnv {
       appConfig.AI_MODEL?.trim() &&
       (appConfig.AI_PROVIDER === "workers-ai" ||
         (appConfig.AI_PROVIDER === "ollama" && appConfig.AI_BASE_URL?.trim()) ||
-        (["anthropic", "openai", "openrouter", "opencode-zen", "opencode-go"].includes(
-          appConfig.AI_PROVIDER ?? "",
-        ) &&
+        (appConfig.AI_PROVIDER === "cloudflare" &&
+          appConfig.AI_API_KEY?.trim() &&
+          appConfig.AI_ACCOUNT_ID?.trim()) ||
+        ([
+          "anthropic",
+          "openai",
+          "openrouter",
+          "hetzner",
+          "opencode",
+          "opencode-go",
+        ].includes(appConfig.AI_PROVIDER ?? "") &&
           appConfig.AI_API_KEY?.trim()))
         ? "1"
         : undefined,

@@ -5,6 +5,12 @@ import type {
   ToolDefinition,
 } from "#agent-lib/types.ts";
 import {
+  isOpenCodeProvider,
+  type OpenCodeProvider,
+  openCodeHeaders,
+  openCodeUrl,
+} from "./opencode.ts";
+import {
   type PartialToolCall,
   ProviderHttpError,
   parseSSE,
@@ -13,33 +19,35 @@ import {
 
 type OpenAICompatibleProvider =
   | {
-      provider: "openai" | "openrouter" | "opencode-zen" | "opencode-go";
+      provider: "openai" | "openrouter" | "hetzner";
       apiKey: string;
       model: string;
     }
+  | OpenCodeProvider
+  | { provider: "cloudflare"; apiKey: string; model: string; accountId: string }
   | { provider: "workers-ai"; model: string };
 
-const CHAT_COMPLETIONS_URLS: Record<OpenAICompatibleProvider["provider"], string> = {
+const CHAT_COMPLETIONS_URLS: Record<
+  Exclude<
+    OpenAICompatibleProvider["provider"],
+    OpenCodeProvider["provider"] | "cloudflare"
+  >,
+  string
+> = {
   openai: "https://api.openai.com/v1/chat/completions",
   openrouter: "https://openrouter.ai/api/v1/chat/completions",
-  "opencode-zen": "https://opencode.ai/zen/v1/chat/completions",
-  "opencode-go": "https://opencode.ai/inference/go/openai/v1/chat/completions",
+  hetzner: "https://inference.hetzner.com/v1/chat/completions",
   "workers-ai": "workers-ai:/v1/chat/completions",
 };
 
 function getChatCompletionsUrl(provider: OpenAICompatibleProvider): string {
+  if (provider.provider === "cloudflare") {
+    return `https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(provider.accountId)}/ai/v1/chat/completions`;
+  }
+  if (isOpenCodeProvider(provider)) {
+    return openCodeUrl(provider.provider, "openai/v1/chat/completions");
+  }
   return CHAT_COMPLETIONS_URLS[provider.provider];
-}
-
-export function getOpenCodeSessionHeaders(
-  provider: string,
-  sessionId: string | undefined,
-): Record<string, string> {
-  if (provider !== "opencode-go") return {};
-  return {
-    "User-Agent": "vektor",
-    ...(sessionId ? { "x-opencode-session": sessionId } : {}),
-  };
 }
 
 function getChatCompletionsHeaders(
@@ -49,7 +57,7 @@ function getChatCompletionsHeaders(
   return {
     "Content-Type": "application/json",
     ...("apiKey" in provider ? { Authorization: `Bearer ${provider.apiKey}` } : {}),
-    ...getOpenCodeSessionHeaders(provider.provider, sessionId),
+    ...(isOpenCodeProvider(provider) ? openCodeHeaders(sessionId) : {}),
   };
 }
 
@@ -115,8 +123,9 @@ function toOpenAICompatibleMessages(
 ): Array<Record<string, unknown>> {
   return messages.map((source) => {
     const { images, imageAttachments: _imageAttachments, thinking, ...rest } = source;
+    const reasoningField = provider === "hetzner" ? "reasoning" : "reasoning_content";
     const message =
-      thinking && provider !== "openai" ? { ...rest, reasoning_content: thinking } : rest;
+      thinking && provider !== "openai" ? { ...rest, [reasoningField]: thinking } : rest;
     if (!images?.length) return message;
 
     const content: Array<Record<string, unknown>> = [];
@@ -173,7 +182,7 @@ export async function callOpenAICompatible(options: {
           delta: {
             content?: string | null;
             reasoning_content?: string | null;
-            /** OpenRouter's name for `reasoning_content`. */
+            /** OpenRouter's and Hetzner's name for `reasoning_content`. */
             reasoning?: string | null;
             tool_calls?: Array<{
               index: number;
@@ -256,7 +265,7 @@ export async function callOpenAIResponses(options: {
   url: string;
   apiKey: string;
   model: string;
-  sessionId?: string;
+  headers?: Record<string, string>;
   store?: false;
   messages: ChatMessage[];
   tools: ToolDefinition[];
@@ -269,7 +278,7 @@ export async function callOpenAIResponses(options: {
     headers: {
       "Content-Type": "application/json",
       Authorization: `Bearer ${options.apiKey}`,
-      ...getOpenCodeSessionHeaders(options.label, options.sessionId),
+      ...options.headers,
     },
     body: JSON.stringify({
       model: options.model,

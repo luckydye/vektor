@@ -1588,10 +1588,15 @@ curl -sS -I -b "$COOKIE" "$VEKTOR/spaces/$SPACE/secrets/GITHUB_TOKEN"
 ## Settings — AI usage
 
 The instance operator configures the provider for every space with
-`VEKTOR_AI_PROVIDER` (`anthropic`, `openai`, `openrouter`, `opencode-zen`, `opencode-go`,
-`workers-ai`, or `ollama`), `VEKTOR_AI_MODEL`, and either `VEKTOR_AI_API_KEY` or
+`VEKTOR_AI_PROVIDER` (`anthropic`, `openai`, `openrouter`, `hetzner`, `cloudflare`,
+`opencode`, `opencode-go`, `workers-ai`, or `ollama`), `VEKTOR_AI_MODEL`, and either `VEKTOR_AI_API_KEY` or
 `VEKTOR_AI_BASE_URL` for Ollama. `workers-ai` needs neither, and only works on Cloudflare,
-where it runs the account's own models. `VEKTOR_AI_WEEKLY_MAX_TOKENS` caps each
+where it runs the account's own models. `hetzner` is Hetzner's hosted Inference API: the key
+is an Inference token from the Hetzner Console, and the model is a case-sensitive ID such as
+`zai-org/GLM-5.3-Flash`. `cloudflare` runs a Workers AI model such as
+`@cf/deepseek-ai/deepseek-v4.1-flash-1214` from any host; the key is a Cloudflare API token
+that may run Workers AI, and `VEKTOR_AI_ACCOUNT_ID` names the account. `opencode` is billed as
+pay-as-you-go, `opencode-go` to an OpenCode Go subscription. `VEKTOR_AI_WEEKLY_MAX_TOKENS` caps each
 space's weekly budget; it defaults to 1,000,000 estimated tokens.
 For a private Ollama host, set `VEKTOR_JOB_FETCH_ALLOW_PRIVATE=1` as well.
 The agent's `web_search` tool uses Exa's keyless, rate-limited endpoint at

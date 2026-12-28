@@ -5,6 +5,11 @@ import {
   callOpenAIResponses,
   proxyToOpenAICompatible,
 } from "./providers/openai.ts";
+import {
+  isOpenCodeProvider,
+  openCodeHeaders,
+  openCodeUrl,
+} from "./providers/opencode.ts";
 import { ProviderHttpError, type ToolCallDelta } from "./providers/stream.ts";
 import { estimateModelInput, estimateTokens } from "./tokens.ts";
 import type {
@@ -179,7 +184,7 @@ async function callModelProvider(options: ModelCall): Promise<ModelReply> {
   const provider = options.provider;
   if (
     provider.provider === "anthropic" ||
-    (isOpenCodeProvider(provider) && isOpenCodeZenClaudeModel(provider.model))
+    (isOpenCodeProvider(provider) && isOpenCodeClaudeModel(provider.model))
   ) {
     return callAnthropic({ ...options, provider });
   }
@@ -196,20 +201,17 @@ async function callModelProvider(options: ModelCall): Promise<ModelReply> {
       store: false,
     });
   }
-  if (isOpenCodeProvider(provider) && isOpenCodeZenGPTModel(provider.model)) {
+  if (isOpenCodeProvider(provider) && isOpenCodeGPTModel(provider.model)) {
     return callOpenAIResponses({
       ...options,
       label: provider.provider,
-      url:
-        provider.provider === "opencode-go"
-          ? "https://opencode.ai/inference/go/openai/v1/responses"
-          : "https://opencode.ai/zen/v1/responses",
+      url: openCodeUrl(provider.provider, "openai/v1/responses"),
       apiKey: provider.apiKey,
       model: provider.model,
-      sessionId: options.sessionId,
+      headers: openCodeHeaders(options.sessionId),
     });
   }
-  if (isOpenCodeProvider(provider) && isOpenCodeZenTextOnlyModel(provider.model)) {
+  if (isOpenCodeProvider(provider) && isOpenCodeTextOnlyModel(provider.model)) {
     const hasImages = options.messages.some((message) => message.images?.length);
     if (hasImages) {
       throw new Error(`${provider.model} does not support image input.`);
@@ -218,21 +220,15 @@ async function callModelProvider(options: ModelCall): Promise<ModelReply> {
   return callOpenAICompatible({ ...options, provider });
 }
 
-function isOpenCodeProvider(provider: {
-  provider: string;
-}): provider is { provider: "opencode-zen" | "opencode-go" } {
-  return provider.provider === "opencode-zen" || provider.provider === "opencode-go";
-}
-
-function isOpenCodeZenClaudeModel(model: string): boolean {
+function isOpenCodeClaudeModel(model: string): boolean {
   return model.toLowerCase().startsWith("claude-");
 }
 
-function isOpenCodeZenGPTModel(model: string): boolean {
+function isOpenCodeGPTModel(model: string): boolean {
   return model.toLowerCase().startsWith("gpt-");
 }
 
-function isOpenCodeZenTextOnlyModel(model: string): boolean {
+function isOpenCodeTextOnlyModel(model: string): boolean {
   return model.toLowerCase().startsWith("glm-");
 }
 

@@ -4,7 +4,12 @@ import type {
   ModelReply,
   ToolDefinition,
 } from "#agent-lib/types.ts";
-import { getOpenCodeSessionHeaders } from "./openai.ts";
+import {
+  isOpenCodeProvider,
+  type OpenCodeProvider,
+  openCodeHeaders,
+  openCodeUrl,
+} from "./opencode.ts";
 import {
   type PartialToolCall,
   ProviderHttpError,
@@ -12,18 +17,13 @@ import {
   type ToolCallDelta,
 } from "./stream.ts";
 
-type AnthropicCompatibleProvider = {
-  provider: "anthropic" | "opencode-zen" | "opencode-go";
-  apiKey: string;
-  model: string;
-};
+type AnthropicCompatibleProvider =
+  | { provider: "anthropic"; apiKey: string; model: string }
+  | OpenCodeProvider;
 
 function getAnthropicMessagesUrl(provider: AnthropicCompatibleProvider): string {
-  if (provider.provider === "opencode-zen") {
-    return "https://opencode.ai/zen/v1/messages";
-  }
-  if (provider.provider === "opencode-go") {
-    return "https://opencode.ai/inference/go/anthropic/v1/messages";
+  if (isOpenCodeProvider(provider)) {
+    return openCodeUrl(provider.provider, "anthropic/v1/messages");
   }
   return "https://api.anthropic.com/v1/messages";
 }
@@ -186,7 +186,7 @@ export async function callAnthropic(options: {
       "Content-Type": "application/json",
       "x-api-key": options.provider.apiKey,
       "anthropic-version": "2023-06-01",
-      ...getOpenCodeSessionHeaders(options.provider.provider, options.sessionId),
+      ...(isOpenCodeProvider(options.provider) ? openCodeHeaders(options.sessionId) : {}),
     },
     body: JSON.stringify(body),
     signal: options.signal,

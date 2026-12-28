@@ -42,8 +42,10 @@ export type InstanceAIProvider =
   | { provider: "anthropic"; apiKey: string; model: string }
   | { provider: "openai"; apiKey: string; model: string }
   | { provider: "openrouter"; apiKey: string; model: string }
-  | { provider: "opencode-zen"; apiKey: string; model: string }
+  | { provider: "hetzner"; apiKey: string; model: string }
+  | { provider: "opencode"; apiKey: string; model: string }
   | { provider: "opencode-go"; apiKey: string; model: string }
+  | { provider: "cloudflare"; apiKey: string; model: string; accountId: string }
   | { provider: "ollama"; baseUrl: string; model: string }
   /** Reached through the `fetch` it is called with, which holds the access. */
   | { provider: "workers-ai"; model: string };
