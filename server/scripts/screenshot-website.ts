@@ -39,6 +39,8 @@ interface Shot {
   sidebar: string;
   ready: (page: Page) => Locator;
   settleMs?: number;
+  /** Captures only this part of the page, at twice the resolution. */
+  clip?: { x: number; y: number; width: number; height: number };
   prepare?: (page: Page) => Promise<void>;
   after?: (page: Page) => Promise<void>;
 }
@@ -51,7 +53,15 @@ const SHOTS: Shot[] = [
     ready: (page) => page.locator("h2:has-text('Launch checklist')"),
   },
   {
-    name: "vektor-canvas",
+    name: "vektor-closeup-documents",
+    path: (seeded) => `/${seeded.space}/doc/${seeded.narrative}`,
+    sidebar: "Positioning principles",
+    ready: (page) => page.locator("h2:has-text('Launch checklist')"),
+    clip: { x: 372, y: 172, width: 900, height: 420 },
+  },
+  {
+    name: "vektor-closeup-canvas",
+    clip: { x: 322, y: 352, width: 640, height: 420 },
     path: (seeded) => `/${seeded.space}/doc/${seeded.canvas}`,
     sidebar: "Positioning principles",
     ready: (page) => page.locator("vektor-canvas"),
@@ -63,7 +73,8 @@ const SHOTS: Shot[] = [
     },
   },
   {
-    name: "vektor-database",
+    name: "vektor-closeup-databases",
+    clip: { x: 104, y: 70, width: 900, height: 420 },
     path: (seeded) => `/${seeded.space}/doc/${seeded.roadmap}`,
     sidebar: "Positioning principles",
     ready: (page) => page.locator("text=Onboarding templates"),
@@ -78,7 +89,8 @@ const SHOTS: Shot[] = [
     },
   },
   {
-    name: "vektor-workspace",
+    name: "vektor-closeup-activity",
+    clip: { x: 340, y: 116, width: 640, height: 420 },
     path: (seeded) => `/${seeded.space}/`,
     sidebar: "Positioning principles",
     ready: (page) => page.locator("text=Space Activity"),
@@ -937,11 +949,17 @@ function primeBrowser(state: {
   document.documentElement.setAttribute("data-theme", state.theme);
 }
 
-async function capture(browser: Browser, seeded: Seeded, theme: Theme): Promise<void> {
+async function capture(
+  browser: Browser,
+  seeded: Seeded,
+  theme: Theme,
+  shots: Shot[],
+  scale: number,
+): Promise<void> {
   const context = await browser.newContext({
     baseURL: testBaseUrl(PORT),
     viewport: VIEWPORT,
-    deviceScaleFactor: SCALE,
+    deviceScaleFactor: scale,
     colorScheme: theme,
     locale: "en-US",
     timezoneId: "UTC",
@@ -965,9 +983,33 @@ async function capture(browser: Browser, seeded: Seeded, theme: Theme): Promise<
     });
   });
 
+  await context.route(/\/api\/v1\/spaces\/[^/]+\/members$/, async (route) => {
+    const response = await route.fetch();
+    const members: unknown = await response.json();
+    if (!Array.isArray(members)) throw new Error("expected the members as a list");
+    const team = COLLABORATORS.map(({ id, name }) => ({
+      userId: id,
+      role: "editor",
+      user: { id, name, image: null },
+    }));
+    return route.fulfill({ response, json: [...members, ...team] });
+  });
+
+  // Everything is seeded by one local user; the feed should show a team at work.
+  await context.route(/\/audit-logs/, async (route) => {
+    const response = await route.fetch();
+    const body = (await response.json()) as { auditLogs: Record<string, unknown>[] };
+    const auditLogs = body.auditLogs.map((log, index) => ({
+      ...log,
+      userId: COLLABORATORS[index % COLLABORATORS.length]?.id,
+      createdAt: new Date(Date.now() - index * 11 * 60_000).toISOString(),
+    }));
+    return route.fulfill({ response, json: { ...body, auditLogs } });
+  });
+
   const page = await context.newPage();
 
-  for (const shot of selectedShots) {
+  for (const shot of shots) {
     await page.goto(shot.path(seeded));
     await page
       .locator("nav")
@@ -982,7 +1024,11 @@ async function capture(browser: Browser, seeded: Seeded, theme: Theme): Promise<
       await page.waitForTimeout(600);
     }
 
-    const png = await page.screenshot({ animations: "disabled", caret: "hide" });
+    const png = await page.screenshot({
+      animations: "disabled",
+      caret: "hide",
+      clip: shot.clip,
+    });
     const webp = transform(png, { w: 0, h: 0, format: "webp", quality: QUALITY });
     const file = `${shot.name}-${theme}.webp`;
     await Bun.write(`${OUT_DIR}/${file}`, webp);
@@ -1035,7 +1081,10 @@ const seeded = await seed(baseUrl);
 
 const browser = await chromium.launch();
 for (const theme of THEMES) {
-  await capture(browser, seeded, theme);
+  const full = selectedShots.filter((shot) => !shot.clip);
+  const closeups = selectedShots.filter((shot) => shot.clip);
+  if (full.length > 0) await capture(browser, seeded, theme, full, SCALE);
+  if (closeups.length > 0) await capture(browser, seeded, theme, closeups, 2);
 }
 await browser.close();
 stop();
