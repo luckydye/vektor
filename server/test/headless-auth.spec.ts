@@ -3,6 +3,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { WsMsgType, wsDecode, wsEncode } from "#realtime/protocol.ts";
 import {
   createTestUser,
   startTestServer,
@@ -297,6 +298,31 @@ describe("headless auth", () => {
     expect(await response.json()).toBeNull();
     expect(cookiesFrom(response)).toContain("vektor.oidc_session=");
     issuer.refreshAllowed = true;
+  });
+
+  it("accepts a live connection by the session cookie, and none without it", async () => {
+    const cookie = await signIn();
+    const created = await fetch(`${BASE_URL}/api/v1/spaces`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Cookie: cookie },
+      body: JSON.stringify({ name: "Live", slug: "live" }),
+    });
+    expect(created.status).toBe(201);
+    const url = `${BASE_URL.replace("http", "ws")}/events/${(await created.json()).space.id}`;
+
+    const firstFrame = (headers: Record<string, string>) =>
+      new Promise<WsMsgType>((resolve, reject) => {
+        const socket = new WebSocket(url, { headers } as never);
+        socket.binaryType = "arraybuffer";
+        socket.onopen = () => socket.send(wsEncode(WsMsgType.Ping, {}));
+        socket.onclose = () => reject(new Error("Closed without a frame"));
+        socket.onmessage = ({ data }) => {
+          resolve(wsDecode(new Uint8Array(data as ArrayBuffer)).type);
+          socket.close();
+        };
+      });
+    expect(await firstFrame({ Cookie: cookie })).toBe(WsMsgType.Pong);
+    expect(await firstFrame({})).toBe(WsMsgType.Error);
   });
 
   it("signs an app in through the browser, with a session of its own", async () => {

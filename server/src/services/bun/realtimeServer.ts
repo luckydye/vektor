@@ -2,7 +2,7 @@ import type { Server } from "node:http";
 import { WebSocketServer } from "ws";
 import { appLogger } from "#observability/logger.ts";
 import { serveRealtimeSocket } from "#realtime/websocket.ts";
-import { isNodeUpgradePath } from "#services/bun/nodeServer.ts";
+import { headersOf, isNodeUpgradePath } from "#services/bun/nodeServer.ts";
 import type { Services } from "#services/services.ts";
 
 interface RealtimeWebSocketServer {
@@ -32,7 +32,7 @@ export function attachRealtimeWebSocketServer(
       const session = serveRealtimeSocket(
         services,
         websocket,
-        request.headers as unknown as Headers,
+        headersOf(request.headers),
         match[1],
       );
       websocket.on("message", (rawMessage: Buffer | ArrayBuffer | Buffer[]) =>

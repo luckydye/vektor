@@ -213,7 +213,7 @@ async function acceptNode(
   for (const raw of early.splice(0)) handler(raw);
 }
 
-function headersOf(rawHeaders: IncomingHttpHeaders) {
+export function headersOf(rawHeaders: IncomingHttpHeaders): Headers {
   const headers = new Headers();
   for (const [name, value] of Object.entries(rawHeaders)) {
     if (typeof value === "string") headers.set(name, value);
