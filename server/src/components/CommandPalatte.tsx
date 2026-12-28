@@ -20,7 +20,7 @@ import {
 import { Actions } from "#utils/actions.ts";
 import { cn } from "#utils/cn.ts";
 import { formatRelativeTime } from "#utils/dateFormat.ts";
-import { spacePath } from "#utils/utils.ts";
+import { spacePath } from "#utils/spaceAddress.ts";
 import { Icon } from "./Icon.tsx";
 
 export function CommandPalatte() {

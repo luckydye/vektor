@@ -383,6 +383,70 @@ describe("headless auth", () => {
   });
 });
 
+describe("a session on a domain whose subdomains are spaces", () => {
+  const port = 7622;
+  const baseUrl = testBaseUrl(port);
+  let server: TestServerProcess;
+
+  beforeAll(async () => {
+    server = startTestServer(port, {
+      VEKTOR_API_ONLY: "1",
+      VEKTOR_SITE_URL: `http://spaces.vektor.test:${port}`,
+      VEKTOR_SPACES_DOMAIN: "vektor.test",
+      AUTH_SECRET: "headless-auth-test-secret-do-not-use-in-production",
+      VEKTOR_AUTH_ISSUER: issuer.origin,
+      VEKTOR_AUTH_CLIENT_ID: CLIENT_ID,
+    });
+    await waitForServer(baseUrl);
+  });
+
+  afterAll(() => server?.kill());
+
+  async function signInTowards(callbackURL: string): Promise<Response> {
+    const start = await fetch(
+      `${baseUrl}/api/auth/oidc/sign-in?callbackURL=${encodeURIComponent(callbackURL)}`,
+      { redirect: "manual" },
+    );
+    const atIssuer = await fetch(start.headers.get("location") as string, {
+      redirect: "manual",
+    });
+    const callback = new URL(atIssuer.headers.get("location") as string);
+    return fetch(`${baseUrl}${callback.pathname}${callback.search}`, {
+      redirect: "manual",
+      headers: { Cookie: cookiesFrom(start).join("; ") },
+    });
+  }
+
+  it("leads back to the space, where the session counts too", async () => {
+    const target = `http://acme.vektor.test:${port}/doc/plan`;
+    const signedIn = await signInTowards(target);
+    expect(signedIn.headers.get("location")).toBe(target);
+    const session = signedIn.headers
+      .getSetCookie()
+      .find((cookie) => cookie.startsWith("vektor.oidc_session="));
+    expect(session).toContain("Domain=vektor.test");
+
+    const me = await fetch(`${baseUrl}/api/v1/users/me`, {
+      headers: {
+        Cookie: session?.split(";")[0] ?? "",
+        Host: `acme.vektor.test:${port}`,
+      },
+    });
+    expect((await me.json()).id).toBe(SUBJECT);
+  });
+
+  it("leads nowhere outside of the domain", async () => {
+    for (const target of [
+      "https://evil.test/",
+      `http://vektor.test.evil.test:${port}/`,
+      `http://evilvektor.test:${port}/`,
+      `https://acme.vektor.test:${port}/`,
+    ]) {
+      expect((await signInTowards(target)).headers.get("location")).toBe("/");
+    }
+  });
+});
+
 describe.skipIf(
   process.env.VEKTOR_TEST_WORKER === "1" || process.env.VEKTOR_TEST_BASE_URL,
 )("moving an instance with accounts to an issuer", () => {

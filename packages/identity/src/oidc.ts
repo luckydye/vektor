@@ -92,6 +92,7 @@ function readSettings(config: OidcConfig) {
     secret,
     siteUrl,
     secureCookies: siteUrl.startsWith("https://"),
+    sessionDomain: config.SESSION_DOMAIN?.trim() || undefined,
   };
 }
 
@@ -122,10 +123,16 @@ function refuse(status: number, error: string): Response {
   return Response.json({ error }, { status });
 }
 
-function sameOriginPath(raw: string | null, base: URL): string {
+function callbackOnSite(raw: string | null, base: URL, domain?: string): string {
   if (!raw) return "/";
   const target = new URL(raw, base);
-  return target.origin === base.origin ? target.pathname + target.search : "/";
+  if (target.origin === base.origin) return target.pathname + target.search;
+  const isSubdomain =
+    !!domain &&
+    target.hostname.endsWith(`.${domain}`) &&
+    target.protocol === base.protocol &&
+    target.port === base.port;
+  return isSubdomain ? target.href : "/";
 }
 
 /** Signs people in at an outside OIDC issuer; accounts here are a copy of its claims. */
@@ -147,6 +154,9 @@ function createOidcProvider(
       "HttpOnly",
       "SameSite=Lax",
       `Max-Age=${maxAge}`,
+      ...(settings.sessionDomain && name === SESSION_COOKIE
+        ? [`Domain=${settings.sessionDomain}`]
+        : []),
       ...(settings.secureCookies ? ["Secure"] : []),
     ].join("; ");
   }
@@ -477,7 +487,7 @@ function createOidcProvider(
 
     if (route === `GET ${SIGN_IN_PATH}`) {
       const started = await beginSignIn(
-        sameOriginPath(url.searchParams.get("callbackURL"), url),
+        callbackOnSite(url.searchParams.get("callbackURL"), url, settings.sessionDomain),
       );
       return redirect(started.location, [started.setCookie]);
     }

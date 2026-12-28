@@ -1,5 +1,6 @@
 import { env } from "cloudflare:workers";
 import { isApiPath } from "#api/server/router.ts";
+import { hostServesSocket } from "#api/spaceHost.ts";
 import type { Database } from "#db/client/connection.ts";
 import { getIndexedSpaceBySlug } from "#db/spaceIndex.ts";
 import { isReservedSpaceSlug } from "#utils/slug.ts";
@@ -35,6 +36,13 @@ export async function route(
   answer: (request: Request) => Promise<Response>,
 ): Promise<Response> {
   const spaceId = await spaceOf(authDb, request);
+  if (
+    spaceId &&
+    request.headers.get("Upgrade") === "websocket" &&
+    !(await hostServesSocket({ authDb }, request.headers, spaceId))
+  ) {
+    return new Response(null, { status: 403 });
+  }
   return !spaceId || spaceId === currentCore().spaceId
     ? answer(request)
     : env.SPACES.getByName(spaceId).fetch(request);

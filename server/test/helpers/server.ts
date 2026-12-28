@@ -56,12 +56,16 @@ function testWorkerCommand(
   const storage = `--persist-to=${mkdtempSync(join(tmpdir(), "vektor-worker-"))}`;
   const migration = Bun.spawnSync(
     [WRANGLER, "d1", "migrations", "apply", "DB", "--local", storage],
-    { cwd: APP_DIR, env: { ...childEnv(), CI: "1", WRANGLER_SEND_METRICS: "false" } },
+    {
+      cwd: APP_DIR,
+      env: { ...childEnv(), PATH: nodePath(), CI: "1", WRANGLER_SEND_METRICS: "false" },
+    },
   );
   if (!migration.success) throw new Error(migration.stderr.toString());
   return [
     WRANGLER,
     "dev",
+    "--local",
     "--ip=127.0.0.1",
     `--port=${port}`,
     "--inspector-port=0",
@@ -80,6 +84,13 @@ const VITE_INJECTED = new Set([
   "TEST",
   "VITEST",
 ]);
+
+/** Without the `node` that `bunx --bun` puts first, which is Bun and cannot run wrangler. */
+function nodePath(): string | undefined {
+  return process.env.PATH?.split(":")
+    .filter((directory) => !directory.includes("/bun-node-"))
+    .join(":");
+}
 
 function childEnv(): Record<string, string | undefined> {
   return Object.fromEntries(
@@ -114,6 +125,7 @@ export function startTestServer(
   const child = Bun.spawn(command, {
     env: {
       ...childEnv(),
+      PATH: nodePath(),
       HOST: "127.0.0.1",
       NODE_ENV: "test",
       VEKTOR_RATE_LIMIT: "0",

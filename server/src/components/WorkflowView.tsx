@@ -22,7 +22,7 @@ import { realtimeTopics } from "#realtime/protocol.ts";
 import { formatDateTime } from "#utils/dateFormat.ts";
 import { downloadBlob } from "#utils/download.ts";
 import { isSafeUrlValue, sanitizeVektorDocumentPreviewHtml } from "#utils/html.ts";
-import { spacePath } from "#utils/utils.ts";
+import { spacePath } from "#utils/spaceAddress.ts";
 import { viewTransitionName } from "#utils/viewTransition.ts";
 import { workflowRunSeriesName } from "#utils/workflowRunLogs.ts";
 import { downloadExcelRows, parseCsvRows } from "#utils/xlsx.ts";

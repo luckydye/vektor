@@ -1,3 +1,4 @@
+import { spacePath, spaceUrl } from "#utils/spaceAddress.ts";
 import "@atrium-ui/elements/calendar";
 import "@atrium-ui/elements/popover";
 import { createMemo, createSignal, For, type JSX, onMount, Show } from "solid-js";
@@ -11,7 +12,6 @@ import { isTransformableImageUrl } from "#files/transformUrl.ts";
 import { cn } from "#utils/cn.ts";
 import { formatDate } from "#utils/dateFormat.ts";
 import { normalizeTimestamp } from "#utils/datetime.ts";
-import { spacePath } from "#utils/utils.ts";
 import { BottomBanner } from "./BottomBanner.tsx";
 import { type FilePreviewItem, FilePreviews } from "./FilePreviews.tsx";
 import { Icon } from "./Icon.tsx";
@@ -208,7 +208,10 @@ export function DocumentGroupedList(props: Props) {
   }
 
   function docSpacePath(doc: DocumentListItem) {
-    return spacePath(doc.spaceSlug ?? currentSpace()?.slug, `/doc/${doc.slug}`);
+    const path = `/doc/${doc.slug}`;
+    return doc.spaceSlug
+      ? spaceUrl(doc.spaceSlug, path)
+      : spacePath(currentSpace()?.slug, path);
   }
 
   function toPreviewItem(doc: DocumentListItem): FilePreviewItem {

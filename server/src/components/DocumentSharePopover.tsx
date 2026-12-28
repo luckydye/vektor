@@ -7,6 +7,7 @@ import { useLocale, useTranslation } from "#composeables/useTranslation.ts";
 import { useUserProfile } from "#composeables/useUserProfile.ts";
 import { roleBadgeClass, roleLabel } from "#utils/accessToken.ts";
 import { t } from "#utils/lang.ts";
+import { spacePath } from "#utils/spaceAddress.ts";
 import { Icon } from "./Icon.tsx";
 import { SwitchToggle } from "./SwitchToggle.tsx";
 import { TabButton } from "./Tabs.tsx";
@@ -267,7 +268,10 @@ export function DocumentSharePopover(props: Props) {
   }
 
   function shareLinkUrl(link: ShareLink): string {
-    return `${window.location.origin}/${currentSpace()?.slug}/s/${link.id}`;
+    return new URL(
+      spacePath(currentSpace()?.slug, `/s/${link.id}`),
+      window.location.origin,
+    ).href;
   }
 
   async function copyLink(link: ShareLink) {

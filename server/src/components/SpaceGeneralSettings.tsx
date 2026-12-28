@@ -2,6 +2,7 @@ import { createEffect, createSignal, Show } from "solid-js";
 import { api } from "#api/client.ts";
 import { useSpace } from "#composeables/useSpace.ts";
 import { useToast } from "#composeables/useToast.ts";
+import { siteUrl } from "#utils/spaceAddress.ts";
 import {
   isRepositoryCreationEnabled,
   isWorkflowCreationEnabled,
@@ -258,7 +259,7 @@ export function SpaceGeneralSettings(props: Props) {
         onCancel={() => setShowDeleteConfirm(false)}
         onConfirm={async (spaceId) => {
           await api.space.delete(spaceId);
-          window.location.href = "/";
+          window.location.href = siteUrl("/");
         }}
       />
     </>

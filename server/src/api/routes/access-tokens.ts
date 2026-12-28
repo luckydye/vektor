@@ -17,8 +17,10 @@ import {
   withApiErrorHandling,
 } from "#api/http.ts";
 import type { ApiRouteHandler } from "#api/server/types.ts";
+import { hostServesSpace } from "#api/spaceHost.ts";
 import { getSpace } from "#spaces/spaces.ts";
 import { addPositiveDays, isValidPositiveDayDuration } from "#utils/datetime.ts";
+import { spaceSlugOfHost } from "#utils/spaceAddress.ts";
 
 /**
  * List the caller's personal access tokens
@@ -32,7 +34,11 @@ import { addPositiveDays, isValidPositiveDayDuration } from "#utils/datetime.ts"
 export const GET: ApiRouteHandler = (context) =>
   withApiErrorHandling(async () => {
     const user = requireUser(context);
-    const spaces = await listUserSpaces(context.var.services, user.id);
+    const { host } = new URL(context.req.url);
+    const slug = spaceSlugOfHost(host);
+    const spaces = (await listUserSpaces(context.var.services, user.id)).filter(
+      (space) => !slug || space.slug === slug,
+    );
     return jsonResponse({
       tokens: await listPersonalAccessTokens(user.id, spaces),
     });
@@ -62,6 +68,11 @@ export const POST: ApiRouteHandler = (context) =>
 
     if (!spaceId || typeof spaceId !== "string") {
       throw badRequestResponse("Space ID is required");
+    }
+
+    const { host } = new URL(context.req.url);
+    if (!(await hostServesSpace(context.var.services, host, spaceId))) {
+      throw forbiddenResponse("The address of this space makes tokens only for it");
     }
 
     const space = await getSpace(context.var.services, spaceId);

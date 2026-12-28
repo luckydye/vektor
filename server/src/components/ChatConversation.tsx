@@ -16,7 +16,7 @@ import { usePersistedState } from "#composeables/usePersistedState.ts";
 import { usePullToReveal } from "#composeables/usePullToReveal.ts";
 import { useSpace } from "#composeables/useSpace.ts";
 import { useToast } from "#composeables/useToast.ts";
-import { spacePath } from "#utils/utils.ts";
+import { spacePath } from "#utils/spaceAddress.ts";
 import {
   AIChatMessages,
   formatCollapsedToolInput,

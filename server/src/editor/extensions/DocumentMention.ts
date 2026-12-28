@@ -1,5 +1,6 @@
 import { Node } from "@tiptap/core";
 import { isSafeUrlValue } from "#utils/html.ts";
+import { currentSpaceSlug, spacePath } from "#utils/spaceAddress.ts";
 import { nodeFromSpec } from "./specSchema.ts";
 
 export const DocumentMention = Node.create({
@@ -54,8 +55,7 @@ if (
             event.stopPropagation();
             return;
           }
-          const spaceSlug = window.location.pathname.split("/").filter(Boolean)[0];
-          href = `/${spaceSlug}/doc/${encodeURIComponent(id)}`;
+          href = spacePath(currentSpaceSlug(), `/doc/${encodeURIComponent(id)}`);
         }
         if (!href) return;
 

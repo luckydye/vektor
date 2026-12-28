@@ -30,6 +30,7 @@ import { realtimeTopics } from "#realtime/protocol.ts";
 import { Actions } from "#utils/actions.js";
 import { history } from "#utils/history.ts";
 import { parseSidebarWidth } from "#utils/sidebarState.ts";
+import { siteUrl, spacePath } from "#utils/spaceAddress.ts";
 import { AndroidAssistantLauncher } from "./AndroidAssistantLauncher.tsx";
 import { CommandPalatte } from "./CommandPalatte.tsx";
 import { DialogHost } from "./DialogHost.tsx";
@@ -108,7 +109,7 @@ export function SpaceApp(props: Props) {
     api.setCacheScope(props.cacheScope);
   }
 
-  const routerBase = props.initialSpace?.slug ? `/${props.initialSpace.slug}/` : "/";
+  const routerBase = spacePath(props.initialSpace?.slug, "/");
   const ssrRelativeUrl = stripRouterBase(
     (props.url ?? "/").split("?")[0] || "/",
     routerBase,
@@ -212,7 +213,7 @@ export function SpaceApp(props: Props) {
       if (redirectingAfterRevocation) return;
       redirectingAfterRevocation = true;
       toast.show("Your access to this space was revoked.", "error", 10_000);
-      setTimeout(() => window.location.assign("/spaces"), 1200);
+      setTimeout(() => window.location.assign(siteUrl("/spaces")), 1200);
     };
 
     const refreshAccess = () => {
@@ -289,7 +290,7 @@ export function SpaceApp(props: Props) {
               <div class="flex min-h-[60vh] flex-col items-center justify-center gap-3 text-neutral-500">
                 <p class="font-semibold text-2xl text-neutral-800">404</p>
                 <p>Space not found.</p>
-                <a href="/" class="text-sm underline hover:text-neutral-800">
+                <a href={siteUrl("/")} class="text-sm underline hover:text-neutral-800">
                   Go home
                 </a>
               </div>

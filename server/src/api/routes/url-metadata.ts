@@ -14,6 +14,7 @@ import { propertyValueToText } from "#documents/properties.ts";
 import { appLogger } from "#observability/logger.ts";
 import { getSpaceBySlug } from "#spaces/spaces.ts";
 import { sanitizeVektorDocumentPreviewHtml } from "#utils/html.ts";
+import { withSpaceInPath } from "#utils/spaceAddress.ts";
 import type { SafeFetch } from "#utils/ssrf.ts";
 import { assertPublicUrl, SsrfError } from "#utils/ssrf.ts";
 
@@ -419,7 +420,7 @@ function parseInternalPath(
 ): { spaceSlug: string; documentSlug: string } | null {
   try {
     const parsed = new URL(url);
-    const pathParts = parsed.pathname.split("/").filter(Boolean);
+    const pathParts = withSpaceInPath(parsed).pathname.split("/").filter(Boolean);
 
     if (pathParts.length < 2) return null;
 

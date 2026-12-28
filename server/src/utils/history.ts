@@ -1,3 +1,4 @@
+import { currentSpaceSlug } from "#utils/spaceAddress.ts";
 import { IndexedDBStore } from "./storage.ts";
 
 export interface HistoryEntry {
@@ -76,5 +77,5 @@ export class History {
 }
 
 export const history = new History(
-  typeof window !== "undefined" ? location.pathname.split("/")[1] : "",
+  typeof window !== "undefined" ? (currentSpaceSlug() ?? "") : "",
 );

@@ -26,6 +26,7 @@ export function config() {
     const process = globalThis.process;
     return {
       SITE_URL: process.env.VEKTOR_SITE_URL,
+      SPACES_DOMAIN: process.env.VEKTOR_SPACES_DOMAIN,
       API_URL: process.env.VEKTOR_API_URL,
       COLLABORATION_HOST: process.env.VEKTOR_COLLABORATION_HOST,
 
@@ -181,6 +182,7 @@ export function config() {
   const publicEnv = publicEnvVars();
   return {
     SITE_URL: publicEnv.VEKTOR_SITE_URL,
+    SPACES_DOMAIN: publicEnv.VEKTOR_SPACES_DOMAIN,
     API_URL: publicEnv.VEKTOR_API_URL,
     COLLABORATION_HOST: publicEnv.VEKTOR_COLLABORATION_HOST,
     NO_AUTH: publicEnv.VEKTOR_NO_AUTH,
@@ -231,6 +233,7 @@ export function getPublicEnv(): App.PublicEnv {
   const appConfig = config();
   return {
     VEKTOR_SITE_URL: appConfig.SITE_URL,
+    VEKTOR_SPACES_DOMAIN: appConfig.SPACES_DOMAIN,
     VEKTOR_API_URL: appConfig.API_URL,
     VEKTOR_COLLABORATION_HOST: appConfig.COLLABORATION_HOST,
     AUTH_LOGIN: appConfig.AUTH_LOGIN,
@@ -376,6 +379,25 @@ if (typeof document === "undefined" && isHeadlessAuth()) {
   if (!config().AUTH_SECRET?.trim()) {
     throw new Error("VEKTOR_AUTH_ISSUER needs AUTH_SECRET to seal its session cookie");
   }
+}
+
+function requireSpacesDomain(domain: string): void {
+  const { SITE_URL } = config();
+  if (!SITE_URL) throw new Error("VEKTOR_SPACES_DOMAIN needs VEKTOR_SITE_URL");
+  const { hostname } = new URL(SITE_URL);
+  if (hostname !== domain && !hostname.endsWith(`.${domain}`)) {
+    throw new Error(
+      `VEKTOR_SITE_URL has to be on VEKTOR_SPACES_DOMAIN (${domain}), or a session does not reach the spaces`,
+    );
+  }
+  if (!isHeadlessAuth() && !isNoAuthMode()) {
+    throw new Error("VEKTOR_SPACES_DOMAIN needs sign-in through VEKTOR_AUTH_ISSUER");
+  }
+}
+
+if (typeof document === "undefined") {
+  const domain = globalThis.process.env.VEKTOR_SPACES_DOMAIN?.trim().toLowerCase();
+  if (domain) requireSpacesDomain(domain);
 }
 
 if (typeof document === "undefined" && isNoAuthMode()) {

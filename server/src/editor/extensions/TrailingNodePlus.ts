@@ -9,6 +9,7 @@ import { promptDialog } from "#composeables/useDialogs.ts";
 import { extensions } from "#extensions/manager.ts";
 import { sanitizeSvgMarkup } from "#utils/html.ts";
 import { browserLang, createTranslator } from "#utils/lang.ts";
+import { currentSpaceSlug, spacePath } from "#utils/spaceAddress.ts";
 import { handleFileAttachmentUpload } from "./FileAttachment.ts";
 import { handleImageUpload } from "./ImageUpload.ts";
 import { handleVideoUpload } from "./VideoUpload.ts";
@@ -40,8 +41,8 @@ async function createDocumentAndInsertMention(editor: Editor, spaceId: string) {
     properties: { title },
   });
 
-  const spaceSlug = window.location.pathname.split("/").filter(Boolean)[0];
-  const href = spaceSlug ? `/${spaceSlug}/doc/${doc.id}` : null;
+  const spaceSlug = currentSpaceSlug();
+  const href = spaceSlug ? spacePath(spaceSlug, `/doc/${doc.id}`) : null;
   if (!href) return;
 
   editor

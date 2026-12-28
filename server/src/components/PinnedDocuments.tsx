@@ -16,7 +16,7 @@ import { useSpace } from "#composeables/useSpace.ts";
 import { useLocale, useTranslation } from "#composeables/useTranslation.ts";
 import { documentTypeIcon } from "#documents/icons.ts";
 import { documentTitle } from "#documents/title.ts";
-import { spacePath } from "#utils/utils.ts";
+import { spacePath } from "#utils/spaceAddress.ts";
 import { Icon } from "./Icon.tsx";
 import { MenuLink } from "./MenuLink.tsx";
 import { SectionLabel } from "./SectionLabel.tsx";

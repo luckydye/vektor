@@ -160,6 +160,14 @@ spaces and users, for an instance hosted for the public. The route then only off
 gets somebody into a space: their invitations, and creating a first one. It is a matter of
 interface, not of access: the API answers as before.
 
+`VEKTOR_SPACES_DOMAIN=example.org` gives every space a subdomain of its own,
+`acme.example.org` instead of `/acme`. It is meant for instances whose spaces do not
+trust each other: extensions run in the page of their space with the session of whoever
+looks at it, so the host of a space answers only for that space. Sign-in, the space list
+and the API for all spaces stay at `VEKTOR_SITE_URL`, which has to be on the same domain.
+It needs `VEKTOR_AUTH_ISSUER`, a wildcard DNS record and a certificate for
+`*.example.org`. Names like `support` or `mail` cannot be taken by a space then.
+
 ## Administering the instance
 
 `ADMIN_GROUPS` names the groups whose members are owner on every space that exists.

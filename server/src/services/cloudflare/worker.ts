@@ -1,4 +1,5 @@
 import { purgeExpiredSpaces } from "#spaces/spaces.ts";
+import { withSpaceInPath } from "#utils/spaceAddress.ts";
 import { fetchFromSpace, services } from "./app.ts";
 import { openCore, type RunningCore, withCore } from "./core.ts";
 
@@ -29,7 +30,9 @@ export default {
   fetch: (request: Request): Promise<Response> =>
     withCore(core, async () => {
       await prepareIdentity();
-      return fetchFromSpace(request);
+      const url = new URL(request.url);
+      const target = withSpaceInPath(url);
+      return fetchFromSpace(target === url ? request : new Request(target, request));
     }),
 
   /** Runs on the cron trigger. */

@@ -3,6 +3,7 @@ import { type WebSocket, WebSocketServer } from "ws";
 import { CredentialRejectedError } from "#acl/errors.ts";
 import { authenticateWithToken, isAccessDenied, verifyAccess } from "#acl/guards.ts";
 import { Permission, ResourceType } from "#acl/permissions.ts";
+import { hostServesSocket } from "#api/spaceHost.ts";
 import { isNoAuthMode } from "#config";
 import { appLogger } from "#observability/logger.ts";
 import { openAgentScreen } from "#runners/agents.ts";
@@ -243,7 +244,12 @@ async function acceptScreenViewer(
     if (Array.isArray(events) && events.every(isScreenInputEvent)) screen.input(events);
   });
 
-  const { user } = await services.identity.resolve(headersOf(rawHeaders));
+  const headers = headersOf(rawHeaders);
+  if (!(await hostServesSocket(services, headers, scope.spaceId))) {
+    websocket.close(WS_CLOSE_FORBIDDEN, "Forbidden");
+    return;
+  }
+  const { user } = await services.identity.resolve(headers);
   if (!user) {
     websocket.close(WS_CLOSE_UNAUTHORIZED, "Unauthorized");
     return;

@@ -33,6 +33,13 @@ import { getSpaceBySlug } from "#spaces/spaces.ts";
 import { requestScope } from "#utils/requestScope.ts";
 import { parseSidebarWidth, SIDEBAR_WIDTH_KEY } from "#utils/sidebarState.ts";
 import { isReservedSpaceSlug } from "#utils/slug.ts";
+import {
+  siteUrl,
+  spacePath,
+  spaceSlugOfHost,
+  spacesDomain,
+  spaceUrl,
+} from "#utils/spaceAddress.ts";
 import { LAST_VISITED_SPACE_KEY, resolveActiveSpaceSlug } from "./activeSpace.ts";
 import { renderMarkdown } from "./docs/markdown.ts";
 import { DOCS_SECTIONS, type DocsSection, isDocsSection } from "./docs/navigation.ts";
@@ -94,6 +101,22 @@ function requestInfo(c: ApiContext) {
   };
 }
 
+/** The path and query the browser shows, without the space where that is the host. */
+function pathOnHost(url: URL, spaceSlug: string): string {
+  const path = spacesDomain() ? url.pathname.slice(spaceSlug.length + 1) : url.pathname;
+  return `${path || "/"}${url.search}`;
+}
+
+function addressOf(url: URL, spaceSlug: string): string {
+  return spaceUrl(spaceSlug, pathOnHost(url, spaceSlug));
+}
+
+/** Where a page of a space belongs that was asked for on the site itself. */
+function redirectToSpaceHost(url: URL, spaceSlug: string): string | null {
+  if (!spacesDomain() || spaceSlugOfHost(url.host)) return null;
+  return addressOf(url, spaceSlug);
+}
+
 type RequestInfo = ReturnType<typeof requestInfo>;
 
 /** Whether an invitation waits at `/spaces` for an answer. */
@@ -105,6 +128,16 @@ async function isInvited(
 }
 
 export function registerWebRoutes(app: Hono<ApiBindings>, web: WebRuntime): void {
+  // A space's host shows nothing but the space, whose pages all arrive with it in the path.
+  app.use("*", async (c, next) => {
+    const url = new URL(c.req.url);
+    const spaceSlug = spaceSlugOfHost(url.host);
+    if (spaceSlug && url.pathname.split("/")[1] !== spaceSlug) {
+      return c.redirect(siteUrl(`${url.pathname}${url.search}`));
+    }
+    await next();
+  });
+
   app.use("*", async (c, next) => {
     const services: Services = c.var.services;
     const {
@@ -143,7 +176,7 @@ export function registerWebRoutes(app: Hono<ApiBindings>, web: WebRuntime): void
       getCookie(c, LAST_VISITED_SPACE_KEY),
     );
     const toSpace = activeSpaceSlug && !(await isInvited(services, user));
-    return c.redirect(toSpace ? `/${activeSpaceSlug}` : "/spaces");
+    return c.redirect(toSpace ? spaceUrl(activeSpaceSlug, "") : "/spaces");
   });
 
   app.get("/new/document", async (c) => {
@@ -155,7 +188,7 @@ export function registerWebRoutes(app: Hono<ApiBindings>, web: WebRuntime): void
       user?.id,
       getCookie(c, LAST_VISITED_SPACE_KEY),
     );
-    return c.redirect(activeSpaceSlug ? `/${activeSpaceSlug}/new` : "/spaces");
+    return c.redirect(activeSpaceSlug ? spaceUrl(activeSpaceSlug, "/new") : "/spaces");
   });
 
   app.get("/login", async (c) => {
@@ -165,8 +198,9 @@ export function registerWebRoutes(app: Hono<ApiBindings>, web: WebRuntime): void
     try {
       nextUrl = next ? new URL(next, url) : null;
     } catch {}
-    const callbackURL =
-      nextUrl && nextUrl.origin === url.origin ? nextUrl.pathname + nextUrl.search : "/";
+    let callbackURL = "/";
+    if (nextUrl?.origin === url.origin) callbackURL = nextUrl.pathname + nextUrl.search;
+    else if (nextUrl && spaceSlugOfHost(nextUrl.host)) callbackURL = nextUrl.href;
     const signInPath = services.identity.signInPath(callbackURL);
     if (signInPath) {
       return web.html(
@@ -226,7 +260,7 @@ export function registerWebRoutes(app: Hono<ApiBindings>, web: WebRuntime): void
       );
       const invited =
         url.searchParams.has("invitation") || (await isInvited(services, user));
-      if (spaceSlug && !invited) return c.redirect(`/${spaceSlug}`);
+      if (spaceSlug && !invited) return c.redirect(spaceUrl(spaceSlug, ""));
       start = { spaceSlug };
     }
 
@@ -292,6 +326,9 @@ export function registerWebRoutes(app: Hono<ApiBindings>, web: WebRuntime): void
     const { services, lang } = info;
     const spaceSlug = c.req.param("spaceSlug") ?? "";
     const linkId = c.req.param("linkId") ?? "";
+
+    const elsewhere = redirectToSpaceHost(info.url, spaceSlug);
+    if (elsewhere) return c.redirect(elsewhere);
 
     const respond = (response: Response) => withHeaders(response, SHARE_HEADERS);
     const notFound = () => notFoundPage(info, SHARE_HEADERS);
@@ -392,7 +429,7 @@ export function registerWebRoutes(app: Hono<ApiBindings>, web: WebRuntime): void
         publishedContent: rendersAsHtml ? publishedContent : null,
         documentType: record.type ?? "document",
         children: children.map((child) => ({
-          href: `/${spaceSlug}/s/${linkId}/${child.id}`,
+          href: spacePath(spaceSlug, `/s/${linkId}/${child.id}`),
           title: documentTitle(child, lang),
         })),
       },
@@ -424,12 +461,18 @@ export function registerWebRoutes(app: Hono<ApiBindings>, web: WebRuntime): void
     if (!spaceSlug) return c.redirect("/");
     if (isReservedSpaceSlug(spaceSlug)) return notFoundPage(info);
 
-    function spaceUnavailableResponse(): Response {
+    const elsewhere = redirectToSpaceHost(url, spaceSlug);
+    if (elsewhere) return c.redirect(elsewhere);
+
+    const spaceUnavailableResponse = (): Response => {
       if (!session) {
-        return new Response(null, { status: 302, headers: { Location: "/login" } });
+        const login = spacesDomain()
+          ? siteUrl(`/login?next=${encodeURIComponent(addressOf(url, spaceSlug))}`)
+          : "/login";
+        return new Response(null, { status: 302, headers: { Location: login } });
       }
       return new Response(null, { status: 403, statusText: "Forbidden" });
-    }
+    };
 
     const space = await getSpaceBySlug(services, spaceSlug);
     if (!space) return spaceUnavailableResponse();
@@ -501,7 +544,7 @@ export function registerWebRoutes(app: Hono<ApiBindings>, web: WebRuntime): void
         id: docSlugMatch[1],
       });
       if (documentById && (await holdsDocumentViewerRole(documentById.id))) {
-        return c.redirect(`/${space.slug}/doc/${documentById.slug}${url.search}`);
+        return c.redirect(spaceUrl(space.slug, `/doc/${documentById.slug}${url.search}`));
       }
     }
 
@@ -532,6 +575,7 @@ export function registerWebRoutes(app: Hono<ApiBindings>, web: WebRuntime): void
         maxAge: LAST_VISITED_MAX_AGE_SECONDS,
         sameSite: "Lax",
         httpOnly: true,
+        domain: spacesDomain() ?? undefined,
       });
     }
 
@@ -543,7 +587,7 @@ export function registerWebRoutes(app: Hono<ApiBindings>, web: WebRuntime): void
     const response = await web.html(
       "space",
       {
-        url: `${url.pathname}${url.search}`,
+        url: pathOnHost(url, spaceSlug),
         initialSpace,
         initialDocument,
         initialSidebarWidth,

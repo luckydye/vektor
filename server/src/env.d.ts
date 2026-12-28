@@ -4,6 +4,7 @@
 declare namespace App {
   type PublicEnv = {
     VEKTOR_SITE_URL?: string;
+    VEKTOR_SPACES_DOMAIN?: string;
     VEKTOR_API_URL?: string;
     VEKTOR_COLLABORATION_HOST?: string;
     AUTH_LOGIN?: string;

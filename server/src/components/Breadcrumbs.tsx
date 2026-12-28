@@ -1,6 +1,6 @@
 import { children, createEffect, For, type JSX, Show } from "solid-js";
 import { useSpace } from "#composeables/useSpace.ts";
-import { spacePath } from "#utils/utils.ts";
+import { spacePath } from "#utils/spaceAddress.ts";
 import { CategoryBadge } from "./CategoryBadge.tsx";
 import { TitleEditor } from "./TitleEditor.tsx";
 

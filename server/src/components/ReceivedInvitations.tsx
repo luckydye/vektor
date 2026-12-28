@@ -4,6 +4,7 @@ import type { ReceivedInvitation } from "#api/client.ts";
 import { useSpaceInvitations } from "#composeables/useSpaceInvitations.ts";
 import { useToast } from "#composeables/useToast.ts";
 import { useTranslation } from "#composeables/useTranslation.ts";
+import { spaceUrl } from "#utils/spaceAddress.ts";
 import { SpaceInvitations } from "./SpaceInvitations.tsx";
 
 /** The caller's open invitations, and a word on the one their link named if it is gone. */
@@ -17,7 +18,7 @@ export function ReceivedInvitations() {
   async function acceptInvitation(invitation: ReceivedInvitation) {
     try {
       await accept(invitation);
-      window.location.href = `/${invitation.space.slug}/`;
+      window.location.href = spaceUrl(invitation.space.slug, "/");
     } catch (error) {
       toast.error(error instanceof Error ? error.message : t("Failed to accept"));
     }

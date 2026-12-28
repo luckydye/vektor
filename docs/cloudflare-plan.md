@@ -48,6 +48,7 @@ A request goes from the Worker straight to its space's object. No shared object 
 | `/api/v1/spaces/[spaceId]/…`, `/events/[spaceId]`, node and screen sockets | path; the ID is the object's name, so nothing is looked up |
 | `/api/mcp`, `/api/v1/chat/completions`, `/api/v1/chat/acp` | `X-Space-Id` header, likewise |
 | `/[spaceSlug]/…` pages, share links, a slug in place of the ID | slug, cached in the Worker, else looked up in D1 |
+| `[spaceSlug].<VEKTOR_SPACES_DOMAIN>/…` pages and share links | host; the Worker puts the slug in front of the path and goes on as above |
 | `/api/v1/access-tokens` | `?space=` |
 | `/api/v1/auth/cli` and its token exchange | none needed; the login is kept in D1 |
 

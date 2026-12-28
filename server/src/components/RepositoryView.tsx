@@ -9,6 +9,7 @@ import { useLocale } from "#composeables/useTranslation.ts";
 import { ensureLanguage, highlightToHtml, normalizeLanguage } from "#editor/prism.ts";
 import { formatDateTime } from "#utils/dateFormat.ts";
 import { renderMessageMarkdown } from "#utils/markdown.ts";
+import { spacePath } from "#utils/spaceAddress.ts";
 import { Icon } from "./Icon.tsx";
 
 interface Props {
@@ -310,7 +311,8 @@ export function RepositoryView(props: Props) {
   const [origin, setOrigin] = createSignal("");
   onMount(() => setOrigin(window.location.origin));
   const cloneUrl = createMemo(
-    () => `${origin()}/${currentSpace()?.slug}/git/${props.documentSlug}.git`,
+    () =>
+      `${origin()}${spacePath(currentSpace()?.slug, `/git/${props.documentSlug}.git`)}`,
   );
 
   async function copyCloneUrl() {

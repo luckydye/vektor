@@ -46,11 +46,11 @@ import { placeholderDocumentTitle, repositoryDocumentType } from "#documents/typ
 import { realtimeTopics } from "#realtime/protocol.ts";
 import { cn } from "#utils/cn.ts";
 import { formatRelativeTime } from "#utils/dateFormat.ts";
+import { spacePath } from "#utils/spaceAddress.ts";
 import {
   isRepositoryCreationEnabled,
   isWorkflowCreationEnabled,
 } from "#utils/spacePreferences.ts";
-import { spacePath } from "#utils/utils.ts";
 
 interface Props {
   documentSlug?: string;
@@ -669,7 +669,7 @@ export function DocumentPageView(props: Props) {
                 <p class="font-semibold text-2xl text-neutral-800">404</p>
                 <p>Document not found.</p>
                 <a
-                  href={`/${currentSpace()?.slug ?? ""}/`}
+                  href={spacePath(currentSpace()?.slug, "/")}
                   class="text-sm underline hover:text-neutral-800"
                 >
                   Back to space

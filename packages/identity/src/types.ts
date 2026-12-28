@@ -90,6 +90,8 @@ export interface OidcConfig {
   AUTH_SCOPES?: string;
   AUTH_GROUPS_CLAIM?: string;
   AUTH_LINK_BY_EMAIL?: string;
+  /** A session also counts on the subdomains of this domain, and sign-in may lead back to them. */
+  SESSION_DOMAIN?: string;
 }
 
 export interface IdentityLogger {

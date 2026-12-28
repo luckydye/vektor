@@ -6,7 +6,7 @@ import { useBotChannels, useChatPeople } from "#composeables/useBotChannels.ts";
 import { useLocale, useTranslation } from "#composeables/useTranslation.ts";
 import { formatRelativeTime } from "#utils/dateFormat.ts";
 import { mentionsToText } from "#utils/markdown.ts";
-import { spacePath } from "#utils/utils.ts";
+import { spacePath } from "#utils/spaceAddress.ts";
 
 function previewText(content: string | null | undefined): string {
   if (!content) return "";

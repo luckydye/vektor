@@ -1,3 +1,5 @@
+import { config } from "#config";
+
 const latinLetterExpansions: Readonly<Record<string, string>> = {
   æ: "ae",
   œ: "oe",
@@ -64,6 +66,135 @@ export const reservedSpaceSlugs: readonly string[] = [
   "512x512_dev.png",
 ];
 
+/** Names that would pass for a part of the service, or for a page of a space, as a subdomain. */
+const reservedSubdomains: readonly string[] = [
+  "about",
+  "abuse",
+  "accounts",
+  "account",
+  "admin",
+  "administrator",
+  "app",
+  "apps",
+  "auth",
+  "autoconfig",
+  "autodiscover",
+  "beta",
+  "billing",
+  "blog",
+  "bots",
+  "careers",
+  "cdn",
+  "community",
+  "company",
+  "console",
+  "contact",
+  "dashboard",
+  "demo",
+  "dev",
+  "developer",
+  "developers",
+  "dns",
+  "doc",
+  "documentation",
+  "download",
+  "downloads",
+  "email",
+  "enterprise",
+  "events",
+  "extensions",
+  "faq",
+  "feedback",
+  "files",
+  "forum",
+  "ftp",
+  "git",
+  "graphql",
+  "help",
+  "home",
+  "id",
+  "identity",
+  "images",
+  "imap",
+  "img",
+  "info",
+  "internal",
+  "invite",
+  "jobs",
+  "legal",
+  "localhost",
+  "logout",
+  "mail",
+  "marketing",
+  "marketplace",
+  "mcp",
+  "media",
+  "mobile",
+  "mx",
+  "news",
+  "newsletter",
+  "nodes",
+  "notifications",
+  "ns1",
+  "ns2",
+  "oauth",
+  "official",
+  "partners",
+  "pay",
+  "payment",
+  "payments",
+  "pop",
+  "postmaster",
+  "press",
+  "preview",
+  "pricing",
+  "privacy",
+  "production",
+  "proxy",
+  "register",
+  "root",
+  "runner",
+  "runners",
+  "s",
+  "sales",
+  "screens",
+  "search",
+  "secure",
+  "security",
+  "settings",
+  "shop",
+  "signin",
+  "signup",
+  "smtp",
+  "sso",
+  "staff",
+  "staging",
+  "static",
+  "status",
+  "store",
+  "support",
+  "system",
+  "team",
+  "terms",
+  "test",
+  "trust",
+  "update",
+  "updates",
+  "uploads",
+  "user",
+  "users",
+  "vektor",
+  "vektorapp",
+  "vpn",
+  "webhook",
+  "webhooks",
+  "webmail",
+  "www",
+  "x",
+];
+
+const MAX_SUBDOMAIN_LENGTH = 63;
+
 export function isReservedSpaceSlug(slug: string): boolean {
   return reservedSpaceSlugs.includes(slug.toLowerCase());
 }
@@ -80,6 +211,14 @@ export function spaceSlugRejection(input: string): string | undefined {
   }
   if (isReservedSpaceSlug(slug)) {
     return `"${slug}" is reserved by Vektor — pick another slug`;
+  }
+  if (config().SPACES_DOMAIN) {
+    if (reservedSubdomains.includes(slug)) {
+      return `"${slug}" is reserved by Vektor — pick another slug`;
+    }
+    if (slug.length > MAX_SUBDOMAIN_LENGTH) {
+      return `Slug must have at most ${MAX_SUBDOMAIN_LENGTH} characters`;
+    }
   }
   return undefined;
 }

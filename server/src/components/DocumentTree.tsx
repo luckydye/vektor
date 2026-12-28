@@ -1,3 +1,4 @@
+import { spacePath } from "#utils/spaceAddress.ts";
 import "@atrium-ui/elements/expandable";
 import "@atrium-ui/elements/popover";
 import {
@@ -32,7 +33,6 @@ import { documentTitle } from "#documents/title.ts";
 import { cn } from "#utils/cn.ts";
 import { registerScopedAction } from "#utils/scopedAction.ts";
 import { slugify } from "#utils/slug.ts";
-import { spacePath } from "#utils/utils.ts";
 import { Button } from "./Button.tsx";
 import { CategoryAppearance } from "./CategoryAppearance.tsx";
 import { CategoryBadge } from "./CategoryBadge.tsx";

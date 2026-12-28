@@ -10,7 +10,7 @@ import { useSpaceLayout } from "#composeables/useSpaceLayout.ts";
 import { useSpaceStart } from "#composeables/useSpaceStart.ts";
 import { useToast } from "#composeables/useToast.ts";
 import { useTranslation } from "#composeables/useTranslation.ts";
-import { spacePath } from "#utils/utils.ts";
+import { spacePath } from "#utils/spaceAddress.ts";
 
 export function SpaceHomeView() {
   const t = useTranslation();

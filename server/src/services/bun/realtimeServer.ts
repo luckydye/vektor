@@ -1,11 +1,12 @@
 import type { Server } from "node:http";
 import { type WebSocket, WebSocketServer } from "ws";
+import { hostServesSocket } from "#api/spaceHost.ts";
 import { appLogger } from "#observability/logger.ts";
 import {
   decrementWebSocketConnections,
   incrementWebSocketConnections,
 } from "#observability/metrics.ts";
-import { WS_PONG } from "#realtime/protocol.ts";
+import { WS_CLOSE_FORBIDDEN, WS_PONG } from "#realtime/protocol.ts";
 import {
   authenticateConnection,
   IDLE_TIMEOUT_MS,
@@ -40,6 +41,10 @@ function serveSocket(
 
   async function accept() {
     try {
+      if (!(await hostServesSocket(services, headers, spaceId))) {
+        websocket.close(WS_CLOSE_FORBIDDEN, "Forbidden");
+        return null;
+      }
       const user = await authenticateConnection(services, websocket, headers, spaceId);
       return user && openRealtimeConnection(services, websocket, user.userId, spaceId);
     } catch (error) {

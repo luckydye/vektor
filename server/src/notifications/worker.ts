@@ -9,13 +9,12 @@ import { appLogger } from "#observability/logger.ts";
 import type { Services } from "#services/services.ts";
 import type { SpaceWork } from "#services/spaceWorkType.ts";
 import { getSpace } from "#spaces/spaces.ts";
+import { spaceUrl } from "#utils/spaceAddress.ts";
 import { appUrl, isEmailDeliveryAvailable, sendEmail } from "./email.ts";
 import { renderNotificationEmail } from "./render.ts";
 
 function documentUrl(spaceSlug: string, documentSlug: string): string {
-  return appUrl(
-    `/${encodeURIComponent(spaceSlug)}/doc/${encodeURIComponent(documentSlug)}`,
-  );
+  return appUrl(spaceUrl(spaceSlug, `/doc/${encodeURIComponent(documentSlug)}`));
 }
 
 function emailImageUrl(value: string | null | undefined): string | null {

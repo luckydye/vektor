@@ -13,7 +13,7 @@ import {
   switchMobileHost,
 } from "#utils/nativeApp.ts";
 import { spaceSelectorSlots } from "#utils/pinnedSpaces.ts";
-import { spacePath } from "#utils/utils.ts";
+import { siteUrl, spacePath, spaceUrl } from "#utils/spaceAddress.ts";
 import { CreateSpaceDialog } from "./CreateSpaceDialog.tsx";
 import { SpaceSelector } from "./SpaceSelector.tsx";
 
@@ -97,7 +97,7 @@ export function SpaceSwitcher(props: Props) {
 
     try {
       await leaveSpace(space.id);
-      window.location.href = "/spaces";
+      window.location.href = siteUrl("/spaces");
     } catch (error) {
       useToast().error(
         error instanceof Error ? error.message : t("Failed to leave space"),
@@ -115,21 +115,21 @@ export function SpaceSwitcher(props: Props) {
             brandColor: data.brandColor,
             logoSvg: data.logoSvg,
           });
-          window.location.href = `/${newSpace.slug}/`;
+          window.location.href = spaceUrl(newSpace.slug, "/");
         }}
       />
       <SpaceSelector
         variant={props.variant ?? "sidebar"}
         spaces={selectorSpaces()}
         current={currentUiSpace()}
-        allSpacesHref={hasSpacesOverview() ? "/spaces" : undefined}
+        allSpacesHref={hasSpacesOverview() ? siteUrl("/spaces") : undefined}
         settingsHref={settingsHref()}
         canCreateSpaces={canCreateSpace() === true}
         canLeave={userCanLeaveSpace()}
         loading={spaceIsLoading()}
         onSelect={(space) => {
           const full = spaces()?.find((s: ApiSpace) => s.id === space.id);
-          if (full) window.location.href = `/${full.slug}/`;
+          if (full) window.location.href = spaceUrl(full.slug, "/");
         }}
         onCreate={() => setShowCreateDialog(true)}
         onLeave={() => void handleLeaveSpace()}

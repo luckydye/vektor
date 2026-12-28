@@ -1,3 +1,4 @@
+import { spacePath } from "#utils/spaceAddress.ts";
 import "@atrium-ui/elements/expandable";
 import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
 import type { DocumentWithProperties } from "#api/ApiClient.ts";
@@ -8,7 +9,6 @@ import { propertyValueIncludes, propertyValueToScalar } from "#documents/propert
 import { documentTitle } from "#documents/title.ts";
 import { allowsChildDocumentType } from "#documents/types.ts";
 import { cn } from "#utils/cn.ts";
-import { spacePath } from "#utils/utils.ts";
 import { Icon } from "./Icon.tsx";
 
 interface Props {

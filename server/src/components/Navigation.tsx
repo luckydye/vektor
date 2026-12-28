@@ -27,7 +27,7 @@ import { useSpaceSettingsActions } from "#composeables/useSpaceSettingsActions.t
 import { useTranslation } from "#composeables/useTranslation.ts";
 import { Actions } from "#utils/actions.ts";
 import { cn } from "#utils/cn.ts";
-import { spacePath } from "#utils/utils.ts";
+import { spacePath } from "#utils/spaceAddress.ts";
 import { BotChannelList } from "./BotChannelList.tsx";
 import { BotEditorDialog } from "./BotEditorDialog.tsx";
 import { Button } from "./Button.tsx";

@@ -31,11 +31,6 @@ export function detectAppType(
   return undefined;
 }
 
-export function spacePath(spaceSlug: string | null | undefined, path: string): string {
-  if (!spaceSlug) return path;
-  return `/${spaceSlug}${path.startsWith("/") ? path : `/${path}`}`;
-}
-
 export function memberCountLabel(count: number | undefined, lang: string): string {
   const members = count ?? 0;
   return `${members} ${members === 1 ? t("Member", lang) : t("Members", lang)}`;

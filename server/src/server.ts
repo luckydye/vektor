@@ -1,4 +1,5 @@
 import type { Services } from "#services/services.ts";
+import { spaceSlugOfHost, spaceUrl, withSpaceInPath } from "#utils/spaceAddress.ts";
 import "./canvas/platform-node.ts";
 import { existsSync } from "node:fs";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
@@ -64,10 +65,14 @@ function buildHeaders(req: IncomingMessage): Headers {
 }
 
 function requestUrl(req: IncomingMessage): string {
-  const siteUrl = config().SITE_URL;
-  if (siteUrl) {
+  const spaceSlug = spaceSlugOfHost(req.headers.host);
+  if (spaceSlug)
+    return withSpaceInPath(new URL(spaceUrl(spaceSlug, req.url ?? "/"))).href;
+
+  const site = config().SITE_URL;
+  if (site) {
     try {
-      return `${new URL(siteUrl).origin}${req.url ?? "/"}`;
+      return `${new URL(site).origin}${req.url ?? "/"}`;
     } catch {}
   }
 

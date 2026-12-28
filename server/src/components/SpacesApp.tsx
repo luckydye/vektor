@@ -16,6 +16,7 @@ import {
 } from "#composeables/useTranslation.ts";
 import { formatAbsoluteDate } from "#utils/dateFormat.ts";
 import { MIN_SIDEBAR_WIDTH } from "#utils/sidebarState.ts";
+import { spaceUrl } from "#utils/spaceAddress.ts";
 import { AndroidAssistantLauncher } from "./AndroidAssistantLauncher.tsx";
 import { CreateSpaceDialog } from "./CreateSpaceDialog.tsx";
 import { DeleteSpaceDialog } from "./DeleteSpaceDialog.tsx";
@@ -146,7 +147,7 @@ function SpacesOverviewContainer() {
             brandColor: data.brandColor,
             logoSvg: data.logoSvg,
           });
-          window.location.href = `/${newSpace.slug}/`;
+          window.location.href = spaceUrl(newSpace.slug, "/");
         }}
       />
 
@@ -219,11 +220,11 @@ function SpacesStartContainer(props: { spaceSlug: string | null }) {
             brandColor: data.brandColor,
             logoSvg: data.logoSvg,
           });
-          window.location.href = `/${newSpace.slug}/`;
+          window.location.href = spaceUrl(newSpace.slug, "/");
         }}
       />
       <SpacesStart
-        continueHref={props.spaceSlug && `/${props.spaceSlug}/`}
+        continueHref={props.spaceSlug && spaceUrl(props.spaceSlug, "/")}
         canCreate={canCreateSpace() === true}
         onCreate={() => setShowCreateDialog(true)}
         profile={<UserProfile />}

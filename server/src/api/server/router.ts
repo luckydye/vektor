@@ -9,6 +9,7 @@ import {
   type RateLimitCheck,
 } from "#api/rateLimit.ts";
 import type { ApiRoute } from "#api/routes.ts";
+import { hostServesRequest } from "#api/spaceHost.ts";
 import { getPublicEnv, trustedOrigins } from "#config";
 import { appLogger } from "#observability/logger.ts";
 import { setHttpRoute, UNMATCHED_ROUTE } from "#observability/metrics.ts";
@@ -190,6 +191,10 @@ async function routeApiRequest(
   try {
     const { limit, result, setCookie } = await requestScope.within(() =>
       withAttributionScope(async () => {
+        if (!(await hostServesRequest(c, match.pattern))) {
+          const refused = jsonError(403, "Not available at the address of this space");
+          return { limit: null, result: refused, setCookie: undefined };
+        }
         const setCookie = await hydrateRequestContext(c);
         const limit = checkRateLimit({
           ...caller,

@@ -2,7 +2,7 @@ import { api } from "#api/client.ts";
 import { confirmDialog } from "#composeables/useDialogs.ts";
 import { useToast } from "#composeables/useToast.ts";
 import type { AppPermission } from "#extensions/app/permissions.ts";
-import { spacePath } from "#utils/utils.ts";
+import { spacePath } from "#utils/spaceAddress.ts";
 
 export interface AppBridgeOptions {
   spaceId: string;

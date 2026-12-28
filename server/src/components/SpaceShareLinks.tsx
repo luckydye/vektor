@@ -5,6 +5,7 @@ import { confirmDialog } from "#composeables/useDialogs.ts";
 import { useSpace } from "#composeables/useSpace.ts";
 import { useLocale, useTranslation } from "#composeables/useTranslation.ts";
 import { formatAbsoluteDate } from "#utils/dateFormat.ts";
+import { spacePath } from "#utils/spaceAddress.ts";
 import { Icon } from "./Icon.tsx";
 
 type ShareLinkStatus = "active" | "expired" | "revoked";
@@ -60,7 +61,10 @@ export function SpaceShareLinks() {
   );
 
   function linkUrl(link: ShareLink): string {
-    return `${window.location.origin}/${currentSpace()?.slug}/s/${link.id}`;
+    return new URL(
+      spacePath(currentSpace()?.slug, `/s/${link.id}`),
+      window.location.origin,
+    ).href;
   }
 
   async function copyLink(link: ShareLink) {
@@ -114,7 +118,7 @@ export function SpaceShareLinks() {
   function documentUrl(link: ShareLink): string | undefined {
     const space = currentSpace();
     return space && link.resource
-      ? `/${space.slug}/doc/${link.resource.slug}`
+      ? spacePath(space.slug, `/doc/${link.resource.slug}`)
       : undefined;
   }
 

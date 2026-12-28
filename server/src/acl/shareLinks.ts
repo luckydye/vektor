@@ -5,6 +5,7 @@ import { config } from "#config";
 import { invoke } from "#core/client.ts";
 import type { CredentialRow, ShareLinkSummary } from "#core/types.ts";
 import { getIndexedSpace, getIndexedSpaceBySlug } from "#db/spaceIndex.ts";
+import { spaceUrl } from "#utils/spaceAddress.ts";
 
 interface CreateShareLinkOptions {
   name: string;
@@ -38,7 +39,7 @@ export async function createShareLink(
     },
     { userId: options.createdBy },
   );
-  return { id, path: `/${space.slug}/s/${id}` };
+  return { id, path: spaceUrl(space.slug, `/s/${id}`) };
 }
 
 export async function validateShareLink(

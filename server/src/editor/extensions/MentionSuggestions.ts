@@ -2,6 +2,7 @@ import { html, render } from "lit-html";
 import { unsafeHTML } from "lit-html/directives/unsafe-html.js";
 import type { DocumentWithProperties, SpaceMember } from "#api/ApiClient.ts";
 import { iconMarkup } from "#components/Icon.tsx";
+import { currentSpaceSlug, spacePath } from "#utils/spaceAddress.ts";
 import "#components/AvatarElement.ts";
 import { propertyValueToText } from "#documents/properties.ts";
 import type {
@@ -157,10 +158,8 @@ export const MentionSuggestions = Mentions.extend<MentionOptions>({
               const href = state?.inlineDocumentReferences
                 ? `doc:${item.id}`
                 : (() => {
-                    const spaceSlug = window.location.pathname
-                      .split("/")
-                      .filter(Boolean)[0];
-                    return spaceSlug ? `/${spaceSlug}/doc/${item.id}` : null;
+                    const spaceSlug = currentSpaceSlug();
+                    return spaceSlug ? spacePath(spaceSlug, `/doc/${item.id}`) : null;
                   })();
               if (!href) return;
               editor

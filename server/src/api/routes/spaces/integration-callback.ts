@@ -3,6 +3,7 @@ import { verifyAccess } from "#acl/guards.ts";
 import { Permission, ResourceType } from "#acl/permissions.ts";
 import {
   badRequestResponse,
+  notFoundResponse,
   requireParam,
   requireUser,
   withApiErrorHandling,
@@ -17,27 +18,12 @@ import {
   getOAuthRedirectUri,
 } from "#integrations/oauthProviders.ts";
 import { appLogger } from "#observability/logger.ts";
-import type { AccessServices } from "#services/services.ts";
 import { getSpace } from "#spaces/spaces.ts";
+import { spacePath, spacesDomain, spaceUrl } from "#utils/spaceAddress.ts";
 import { appendQueryParams, normalizeRedirectPath } from "#utils/url.ts";
 
 function redirectToPath(path: string): Response {
   return new Response(null, { status: 302, headers: { location: path } });
-}
-
-function defaultSettingsPath(spaceSlug: string): string {
-  return `/${spaceSlug}`;
-}
-
-async function resolveFallbackPath(
-  services: AccessServices,
-  spaceId: string,
-): Promise<string> {
-  const space = await getSpace(services, spaceId);
-  if (!space) {
-    return "/";
-  }
-  return defaultSettingsPath(space.slug);
 }
 
 /**
@@ -59,14 +45,17 @@ export const GET: ApiRouteHandler = (context) =>
       Permission.VIEWER,
     );
 
-    const fallbackPath = await resolveFallbackPath(context.var.services, spaceId);
+    const space = await getSpace(context.var.services, spaceId);
+    if (!space) throw notFoundResponse("Space");
 
     const redirectWithResult = (
       params: Record<string, string>,
       overridePath?: string | null,
     ): Response => {
-      const path = normalizeRedirectPath(overridePath || undefined) || fallbackPath;
-      return redirectToPath(appendQueryParams(path, params));
+      const path =
+        normalizeRedirectPath(overridePath || undefined) || spacePath(space.slug, "");
+      const target = spacesDomain() ? spaceUrl(space.slug, path) : path;
+      return redirectToPath(appendQueryParams(target, params));
     };
 
     try {

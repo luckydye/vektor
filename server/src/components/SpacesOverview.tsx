@@ -1,5 +1,6 @@
 import { createMemo, For, type JSX, Show } from "solid-js";
 import { useLocale, useTranslation } from "#composeables/useTranslation.ts";
+import { spaceUrl } from "#utils/spaceAddress.ts";
 import { memberCountLabel } from "#utils/utils.ts";
 import { Button } from "./Button.tsx";
 import { ContextMenu, ContextMenuSeparator } from "./ContextMenu.tsx";
@@ -143,7 +144,7 @@ function SpaceCard(props: {
 
         {}
         <a
-          href={`/${props.space.slug}/`}
+          href={spaceUrl(props.space.slug, "/")}
           class="truncate font-semibold text-ink text-ui leading-snug after:absolute after:inset-0"
         >
           {props.space.name}
