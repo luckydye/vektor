@@ -160,19 +160,18 @@ vektor-canvas {
   box-shadow: var(--canvas-surface-shadow);
 }
 
-/* On the root, so that what the page lays over the canvas can make room for the panel. */
-:root:has(.canvas-layers) {
-  --canvas-layers-width: 240px;
-}
-
 .canvas-layers {
+  /* Starts below the toolbar that the page lays over the canvas. */
+  --canvas-layers-top: calc(
+    var(--content-gutter, 0px) + var(--document-toolbar-height, 0px)
+  );
   position: absolute;
-  top: var(--content-gutter, 0px);
+  top: var(--canvas-layers-top);
   left: var(--inset-left, 0px);
   z-index: 11;
   display: flex;
-  width: var(--canvas-layers-width);
-  max-height: calc(100% - var(--content-gutter, 0px) * 2);
+  width: 240px;
+  max-height: calc(100% - var(--canvas-layers-top) - var(--content-gutter, 0px));
   flex-direction: column;
   border: 1px solid var(--canvas-panel-border);
   border-radius: var(--radius-card, 12px);

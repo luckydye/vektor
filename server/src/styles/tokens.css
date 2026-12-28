@@ -219,6 +219,8 @@
 
 :root {
   --content-gutter: 0.5rem;
+  /* The h-9 controls of the document toolbar and its py-2. */
+  --document-toolbar-height: 3.25rem;
   --duration-fast: 120ms;
   --duration-base: 180ms;
   --duration-slow: 280ms;
