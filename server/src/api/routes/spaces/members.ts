@@ -1,7 +1,8 @@
 import { getGroupMemberIds, getSpaceMembersWithGroups } from "#acl/directory.ts";
 import { canAccess, verifyAccess } from "#acl/guards.ts";
 import { Permission, ResourceType } from "#acl/permissions.ts";
-import { getResourceScopedGrantees, listPermissions } from "#acl/store.ts";
+import { listSpaceRoles } from "#acl/spaceRoles.ts";
+import { getResourceScopedGrantees } from "#acl/store.ts";
 import {
   jsonResponse,
   requireParam,
@@ -38,9 +39,9 @@ export const GET: ApiRouteHandler = (context) =>
         Permission.EDITOR,
       );
 
-      const permissions = await listPermissions(spaceId, ResourceType.SPACE, spaceId);
+      const permissions = await listSpaceRoles(context.var.services.authDb, spaceId);
       const { directUserIds, groupMembers } = await getSpaceMembersWithGroups(
-        context.var.services.identity,
+        context.var.services,
         spaceId,
       );
 
@@ -60,7 +61,7 @@ export const GET: ApiRouteHandler = (context) =>
       const userMap = new Map(users.map((u) => [u.id, u]));
 
       const members = permissions
-        .filter((p) => p.userId && !p.groupId && !p.kind)
+        .filter((p) => p.userId)
         .map((p) => {
           const userData = p.userId ? userMap.get(p.userId) : undefined;
 

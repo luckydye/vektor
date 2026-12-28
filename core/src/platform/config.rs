@@ -33,16 +33,17 @@ pub struct Config {
 pub const DEFAULT_MAX_OPEN_FILE_SPACE_DBS: usize = 128;
 pub const DEFAULT_JOB_CACHE_MAX_BYTES: u64 = 512 * 1024 * 1024;
 
-fn env(name: &str) -> Option<String> {
-    std::env::var(name).ok()
-}
-
 fn trimmed(value: &Option<String>) -> Option<&str> {
     value.as_deref().map(str::trim).filter(|v| !v.is_empty())
 }
 
 impl Config {
     pub fn from_env() -> Self {
+        Self::from_settings(|name| std::env::var(name).ok())
+    }
+
+    /// Reads the settings by the names their environment variables have.
+    pub fn from_settings(env: impl Fn(&str) -> Option<String>) -> Self {
         let s3 = env("VEKTOR_S3_BUCKET")
             .map(|b| b.trim().to_owned())
             .filter(|b| !b.is_empty())

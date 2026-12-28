@@ -107,6 +107,12 @@ pub async fn dispatch(space: &SpaceHandle, method: &str, args: &Args) -> Result<
                 None => Value::Null,
             }
         }
+        "access.checkShareLinkPassword" => to_value(
+            space
+                .access()
+                .check_share_link_password(args.str("linkId")?, args.opt_str("password"))
+                .await?,
+        )?,
         "access.markShareLinkUsed" => {
             to_value(space.access().touch_share_link(args.str("linkId")?).await?)?
         }

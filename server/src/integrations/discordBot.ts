@@ -1,7 +1,7 @@
 import type { AIProvider, ChatMessage } from "@vektorapp/agent";
 import { type Attribution, appPrincipal } from "#acl/apps.ts";
 import { createJobToken } from "#acl/jobToken.ts";
-import { runAgentInWorker } from "#agent/agent.ts";
+import { runAgentTurn } from "#agent/agent.ts";
 import type { AgentSpace } from "#agent/toolkit/config.ts";
 import { getLocalOrigin } from "#config";
 import { invoke } from "#core/client.ts";
@@ -337,7 +337,7 @@ function connectDiscordBot(
         userMessage(primary, message, line),
       ]);
       const provider = await linkedAIProvider(services.fetch, spaceList);
-      const result = await runAgentInWorker(services, {
+      const result = await runAgentTurn(services, {
         chatId: `discord-${message.channel_id}`,
         messages: [
           ...history,

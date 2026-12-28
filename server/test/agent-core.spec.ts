@@ -10,6 +10,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createAgentHost } from "#agent/agent.ts";
 import { prepareVektorTurn, vektorWorkspace } from "#agent/setup.ts";
 import { callTool } from "#agent/tools/index.ts";
+import { getNativeExec } from "#services/bun/native.ts";
 import { minimalPdf } from "./helpers/pdf.ts";
 import { services } from "./helpers/services.ts";
 
@@ -44,6 +45,7 @@ function openSession(): Promise<AgentSession> {
     { current: config },
     {
       fetch: services.fetch,
+      vm: getNativeExec,
       host: createAgentHost(services),
       userId: null,
       integrationCommands: [],
@@ -242,7 +244,7 @@ describe("Vektor's agent", () => {
     const requested = new URL(String(requests[0]?.url));
     expect(requested.pathname).toBe("/api/v1/spaces/space/uploads");
     expect(requested.searchParams.get("filename")).toBe("report.txt");
-    expect(requested.searchParams.get("documentId")).toBe("document-1");
+    expect(requested.searchParams.get("referenceId")).toBe("document-1");
     const headers = new Headers(requests[0]?.init?.headers);
     expect(headers.get("content-type")).toBe("text/plain");
     expect(String(requests[0]?.init?.body)).toBe("report body");

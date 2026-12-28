@@ -21,15 +21,14 @@ import { invoke } from "#core/client.ts";
 import { getExtensionPackage, listExtensions } from "#extensions/store.ts";
 import { type McpToolRef, mcpSurface, runMcpTool } from "#integrations/mcp/servers.ts";
 import { runJob } from "#jobs/run.ts";
-import { appLogger } from "#observability/logger.ts";
-import type { Services } from "#services/services.ts";
+import type { AgentProcess, Services } from "#services/services.ts";
 import { spacePreferenceKeys } from "#utils/spacePreferences.ts";
 import type {
   AgentHostCall,
   AgentWorkerProvider,
   AgentWorkerRequest,
   AgentWorkerResponse,
-} from "./worker.ts";
+} from "./runtime.ts";
 
 /** `screen` comes from agents on a runner that work on a remote desktop. */
 export type AgentEvent =
@@ -49,7 +48,7 @@ export type ScreenEvent = {
 /** The bot handed a task to its runner agent, whose work shows in this thread. */
 export type ThreadEvent = { type: "thread"; sessionId: string; title: string };
 
-export async function runAgentInWorker(
+export async function runAgentTurn(
   services: Services,
   options: {
     chatId: string;
@@ -98,8 +97,8 @@ export async function runAgentInWorker(
   signal?.throwIfAborted();
 
   const turnId = nextTurnId++;
-  const target = getWorker(services);
-  const abort = () => target.postMessage({ type: "abort", turnId });
+  const target = agentProcess(services);
+  const abort = () => target.post({ type: "abort", turnId });
   signal?.addEventListener("abort", abort, { once: true });
   try {
     return await new Promise<AgentTurnResult>((resolve, reject) => {
@@ -126,7 +125,7 @@ export async function runAgentInWorker(
           hasRunnerAgent: !!runnerAgent,
         },
       };
-      target.postMessage(message);
+      target.post(message);
     });
   } finally {
     signal?.removeEventListener("abort", abort);
@@ -149,52 +148,41 @@ type PendingTurn = {
   runnerAgent?: RunnerAgent;
 };
 
-const workers = new WeakMap<Services, Worker>();
+const processes = new WeakMap<Services, AgentProcess>();
 let nextTurnId = 1;
 let nextReservationId = 1;
 const turns = new Map<number, PendingTurn>();
 const reservations = new Map<number, SettleTokens>();
 
-function getWorker(services: Services): Worker {
-  const existing = workers.get(services);
+function agentProcess(services: Services): AgentProcess {
+  const existing = processes.get(services);
   if (existing) return existing;
   const host = createAgentHost(services);
-  const workerUrl = import.meta.url.includes("$bunfs")
-    ? new URL("./src/agent/worker.js", import.meta.url)
-    : new URL("./worker.ts", import.meta.url);
-  const spawned = new Worker(workerUrl, { type: "module" });
-  spawned.addEventListener("message", (event: MessageEvent<AgentWorkerResponse>) =>
-    handleWorkerMessage(host, spawned, event.data),
-  );
-  const fail = (reason: string) => {
-    if (workers.get(services) !== spawned) return;
-    workers.delete(services);
-    spawned.terminate();
-    reservations.clear();
-    for (const [turnId, turn] of turns) {
-      turns.delete(turnId);
-      turn.reject(new Error(reason));
-    }
-  };
-  spawned.addEventListener("error", (event) => {
-    appLogger.error("Agent worker crashed", { message: event.message });
-    fail(`Agent worker crashed: ${event.message}`);
+  const started: AgentProcess = services.startAgent({
+    onMessage: (message) => handleAgentMessage(host, started, message),
+    onExit(reason) {
+      if (processes.get(services) !== started) return;
+      processes.delete(services);
+      reservations.clear();
+      for (const [turnId, turn] of turns) {
+        turns.delete(turnId);
+        turn.reject(new Error(reason));
+      }
+    },
   });
-  spawned.addEventListener("close", () => fail("Agent worker exited"));
-  // The DOM's `Worker` type shadows Bun's, which has `unref`.
-  (spawned as Worker & Pick<Bun.Worker, "unref">).unref();
-  workers.set(services, spawned);
-  return spawned;
+  processes.set(services, started);
+  return started;
 }
 
-export function stopAgentWorker(services: Services): void {
-  workers.get(services)?.terminate();
-  workers.delete(services);
+export function stopAgent(services: Services): void {
+  const running = processes.get(services);
+  processes.delete(services);
+  running?.stop();
 }
 
-function handleWorkerMessage(
+function handleAgentMessage(
   host: AgentHost,
-  source: Worker,
+  source: AgentProcess,
   message: AgentWorkerResponse,
 ): void {
   if (message.type === "hostCall") {
@@ -228,7 +216,7 @@ function handleWorkerMessage(
 
 async function answerHostCall(
   host: AgentHost,
-  source: Worker,
+  source: AgentProcess,
   message: { callId: number } & AgentHostCall,
 ): Promise<void> {
   const request: AgentWorkerRequest = await callHost(host, message).then(
@@ -240,7 +228,7 @@ async function answerHostCall(
       error: error instanceof Error ? error.message : String(error),
     }),
   );
-  source.postMessage(request);
+  source.post(request);
 }
 
 function runningTurn(turnId: number): PendingTurn {

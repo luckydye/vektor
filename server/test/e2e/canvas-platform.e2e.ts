@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { expect, type Page, test } from "@playwright/test";
-import { openCanvasCopy } from "./canvasCopy.ts";
+import { openCanvasCopy, scenePixel } from "./canvasCopy.ts";
 
 const CANVAS = process.env.VEKTOR_E2E_CANVAS_PLATFORM;
 const IMAGE = '[data-shape-id="shape-fixture-image"]';
@@ -15,23 +15,6 @@ async function box(page: Page, selector: string) {
   const found = await page.locator(selector).boundingBox();
   if (!found) throw new Error(`${selector} has no box`);
   return found;
-}
-
-function scenePixel(page: Page, point: { x: number; y: number }) {
-  return page.evaluate(({ x, y }) => {
-    const canvas = document.querySelector<HTMLCanvasElement>("canvas.canvas-scene");
-    if (!canvas) throw new Error("no scene layer");
-    const rect = canvas.getBoundingClientRect();
-    const copy = document.createElement("canvas");
-    copy.width = canvas.width;
-    copy.height = canvas.height;
-    const context = copy.getContext("2d")!;
-    context.drawImage(canvas, 0, 0);
-    const scale = canvas.width / rect.width;
-    const px = Math.round((x - rect.left) * scale);
-    const py = Math.round((y - rect.top) * scale);
-    return Array.from(context.getImageData(px, py, 1, 1).data);
-  }, point);
 }
 
 const isRed = ([r, g, b, a]: number[]) => a > 200 && r > 180 && g < 90 && b < 90;

@@ -29,11 +29,11 @@ mod spaces;
 pub struct Args(Map<String, Value>);
 
 impl Args {
-    pub fn new(value: Value) -> std::result::Result<Self, napi::Error> {
+    pub fn new(value: Value) -> Result<Self> {
         match value {
             Value::Object(map) => Ok(Self(map)),
             Value::Null => Ok(Self(Map::new())),
-            _ => Err(napi::Error::from_reason("arguments must be a JSON object")),
+            _ => Err(Error::invalid("arguments must be a JSON object")),
         }
     }
 

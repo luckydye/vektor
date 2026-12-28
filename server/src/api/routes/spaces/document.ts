@@ -375,7 +375,7 @@ export const GET: ApiRouteHandler = (context) =>
       const rev = parseQueryInt(new URL(context.req.url).searchParams, "rev", { min: 1 });
 
       const access = await verifyRevisionAccess(
-        context.var.services.identity,
+        context.var.services,
         spaceId,
         id,
         aclUserId,
@@ -529,7 +529,7 @@ export const PUT: ApiRouteHandler = (context) =>
       userId = parsed.userId ?? undefined;
     } else {
       const auth = await authenticateRequest(
-        context.var.services.identity,
+        context.var.services,
         context.var.credentials,
         spaceId,
       );

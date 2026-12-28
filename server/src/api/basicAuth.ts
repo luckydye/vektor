@@ -49,7 +49,7 @@ async function verifyBasicAuth(
     };
   }
 
-  const result = await validateAccessToken(services.identity, spaceId, token);
+  const result = await validateAccessToken(services, spaceId, token);
   if (!result) return null;
 
   const foundUser = await services.identity.users.get(result.token.createdBy);

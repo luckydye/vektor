@@ -1,4 +1,4 @@
-use argon2::{Algorithm, Argon2, Params, Version};
+use argon2::{Algorithm, Argon2, Params, PasswordHash, PasswordVerifier, Version};
 use base64::engine::general_purpose::STANDARD_NO_PAD;
 use base64::Engine;
 use rand::rngs::OsRng;
@@ -80,6 +80,33 @@ pub fn hash_password(password: &str) -> Result<String> {
     let mut salt = [0u8; 16];
     OsRng.fill_bytes(&mut salt);
     phc_string(bun_params()?, password.as_bytes(), &salt)
+}
+
+fn verify_password(password: &str, hash: &str) -> Result<bool> {
+    let hash = PasswordHash::new(hash).map_err(|e| Error::other(format!("argon2 hash: {e}")))?;
+    match Argon2::default().verify_password(password.as_bytes(), &hash) {
+        Ok(()) => Ok(true),
+        Err(argon2::password_hash::Error::Password) => Ok(false),
+        Err(e) => Err(Error::other(format!("argon2 verify: {e}"))),
+    }
+}
+
+/// Whether a visitor may open the link; one without a password lets everyone in.
+pub(crate) async fn check_share_link_password(
+    s: &SpaceStore,
+    link_id: &str,
+    password: Option<&str>,
+) -> Result<bool> {
+    let link = validate_share_link(s, link_id).await?;
+    let link = link.ok_or_else(|| Error::NotFound(format!("share link {link_id}")))?;
+    let Some(hash) = link.secret else { return Ok(true) };
+    let Some(password) = password.map(str::to_owned) else { return Ok(false) };
+    #[cfg(target_arch = "wasm32")]
+    return verify_password(&password, &hash);
+    #[cfg(not(target_arch = "wasm32"))]
+    tokio::task::spawn_blocking(move || verify_password(&password, &hash))
+        .await
+        .map_err(|e| Error::other(format!("argon2 verify: {e}")))?
 }
 
 /// Creates a link credential and returns its id; the URL it lives under is the caller's.
@@ -187,5 +214,7 @@ mod tests {
     fn password_hash_has_the_bun_format() {
         let hash = phc_string(bun_params().unwrap(), b"hunter2", &[7u8; 16]).unwrap();
         assert!(hash.starts_with("$argon2id$v=19$m=19456,t=2,p=1$"));
+        assert!(verify_password("hunter2", &hash).unwrap());
+        assert!(!verify_password("hunter3", &hash).unwrap());
     }
 }

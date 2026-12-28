@@ -1,4 +1,9 @@
-import type { AgentTool, ChatMessage, WorkspaceOptions } from "@vektorapp/agent";
+import type {
+  AgentTool,
+  ChatMessage,
+  ScriptVm,
+  WorkspaceOptions,
+} from "@vektorapp/agent";
 import type { AgentHost, IntegrationAgentCommand } from "#agent/agent.ts";
 import { getRecipe } from "#agent/recipes/recipes.ts";
 import { spaceRequest } from "#agent/toolkit/api.ts";
@@ -18,7 +23,6 @@ import { type AskApproval, requestApproval } from "#agent/tools/requestApproval.
 import { type RunnerAgent, runRunnerAgent } from "#agent/tools/runRunnerAgent.ts";
 import { webSearch } from "#agent/tools/webSearch.ts";
 import type { ImageProvider } from "#integrations/aiConfig.ts";
-import { getNativeExec } from "#services/bun/native.ts";
 import type { SafeFetch } from "#utils/ssrf.ts";
 import systemPromptRaw from "./system-prompt.txt" with { type: "text" };
 
@@ -102,6 +106,8 @@ export function vektorWorkspace(
   configRef: { current: ToolConfig },
   options: {
     fetch: SafeFetch;
+    /** Runs the scripts agents write. */
+    vm: () => Promise<ScriptVm>;
     host: Pick<AgentHost, "runIntegrationCommand">;
     userId: string | null;
     integrationCommands: IntegrationAgentCommand[];
@@ -110,7 +116,7 @@ export function vektorWorkspace(
   return {
     fetch: options.fetch,
     commands: bashCommands(configRef, options),
-    javascript: { vm: getNativeExec, functions: javascriptFunctions(configRef) },
+    javascript: { vm: options.vm, functions: javascriptFunctions(configRef) },
   };
 }
 

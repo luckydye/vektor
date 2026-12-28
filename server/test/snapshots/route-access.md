@@ -50,6 +50,7 @@
 | `/api/v1/spaces/[spaceId]/chat/sessions/[sessionId]` | DELETE | 401 | 403 | 404 | 404 | 404 |  |
 | `/api/v1/spaces/[spaceId]/chat/sessions/[sessionId]` | GET | 401 | 403 | 404 | 404 | 404 |  |
 | `/api/v1/spaces/[spaceId]/chat/sessions/[sessionId]` | PATCH | 401 | 403 | 404 | 404 | 404 |  |
+| `/api/v1/spaces/[spaceId]/chat/sessions/[sessionId]/approvals` | POST | 401 | 403 | 404 | 404 | 404 |  |
 | `/api/v1/spaces/[spaceId]/chat/sessions/[sessionId]/direct-message` | POST | 401 | 403 | 404 | 404 | 404 |  |
 | `/api/v1/spaces/[spaceId]/chat/sessions/[sessionId]/events` | POST | 401 | 403 | 404 | 404 | 404 |  |
 | `/api/v1/spaces/[spaceId]/chat/sessions/[sessionId]/messages` | GET | 401 | 403 | 404 | 404 | 404 |  |
@@ -106,6 +107,7 @@
 | `/api/v1/spaces/[spaceId]/integrations/[provider]/callback` | GET | 401 | 403 | 302 | 302 | 302 |  |
 | `/api/v1/spaces/[spaceId]/integrations/[provider]/connect` | POST | 401 | 403 | 400 | 400 | 400 |  |
 | `/api/v1/spaces/[spaceId]/integrations/[provider]/proxy` | POST | 401 | 403 | 400 | 400 | 400 |  |
+| `/api/v1/spaces/[spaceId]/integrations/[provider]/start` | GET | 302 | 403 | 400 | 400 | 400 |  |
 | `/api/v1/spaces/[spaceId]/jobs/blobs/[blobId]` | GET | 401 | 403 | 404 | 404 | 404 | no fixture for blobId |
 | `/api/v1/spaces/[spaceId]/jobs/run` | POST | 401 | 403 | 403 | 400 | 400 |  |
 | `/api/v1/spaces/[spaceId]/leave` | POST | 401 | 403 | 200 | 200 | 404 |  |

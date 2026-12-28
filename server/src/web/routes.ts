@@ -332,7 +332,7 @@ export function registerWebRoutes(app: Hono<ApiBindings>, web: WebRuntime): void
         ? (
             await invoke(link.spaceId, "documents.children", {
               parentId: documentId,
-              readable: await readableDocumentIds(services.identity, link.spaceId, {
+              readable: await readableDocumentIds(services, link.spaceId, {
                 userId: link.aclUserId,
                 userGroups: [],
               }),
@@ -493,9 +493,7 @@ export function registerWebRoutes(app: Hono<ApiBindings>, web: WebRuntime): void
       });
     }
 
-    const userRole = user
-      ? await getUserSpaceRole(services.identity, space, user.id)
-      : undefined;
+    const userRole = user ? await getUserSpaceRole(services, space, user.id) : undefined;
     const initialSpace = JSON.parse(JSON.stringify({ ...space, userRole }));
 
     const initialSidebarWidth = parseSidebarWidth(getCookie(c, SIDEBAR_WIDTH_KEY));

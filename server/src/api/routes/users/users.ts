@@ -115,9 +115,7 @@ export const GET: ApiRouteHandler = (context) =>
         Permission.VIEWER,
       );
 
-      const memberIds = [
-        ...(await getSpaceMemberIds(context.var.services.identity, spaceId)),
-      ];
+      const memberIds = [...(await getSpaceMemberIds(context.var.services, spaceId))];
       if (!memberIds.includes(caller.id)) {
         memberIds.push(caller.id);
       }

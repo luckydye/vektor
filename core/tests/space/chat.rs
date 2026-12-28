@@ -7,7 +7,7 @@ use vektor_core::Error;
 
 use crate::TestSpace;
 
-fn channel(title: &str) -> NewChatSession {
+pub fn channel(title: &str) -> NewChatSession {
     NewChatSession {
         title: title.into(),
         source: ChatSessionSource::Chat,
@@ -44,7 +44,9 @@ async fn unread_counts_leave_out_your_own_messages() {
         let space = &space;
         async move {
             let channels = space.chat().channels(viewer).await.unwrap();
-            assert_eq!(channels.len(), 1, "private sessions are no channels");
+            let titles: Vec<_> = channels.iter().map(|c| c.session.title.as_str()).collect();
+            let visible: &[&str] = if viewer == "user_1" { &["General", "Mine"] } else { &["General"] };
+            assert_eq!(titles, visible, "a private session is listed for its creator only");
             assert_eq!(channels[0].last_message_preview.as_deref(), Some("two"));
             channels[0].unread_count
         }

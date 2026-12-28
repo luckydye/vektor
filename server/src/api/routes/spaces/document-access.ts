@@ -28,6 +28,6 @@ export const GET: ApiRouteHandler = (context) =>
       Permission.EDITOR,
     );
 
-    const access = await listDocumentAccess(spaceId, documentId);
+    const access = await listDocumentAccess(context.var.services, spaceId, documentId);
     return jsonResponse({ access });
   }, "Failed to list document access");

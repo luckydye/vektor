@@ -38,7 +38,7 @@ export const GET: ApiRouteHandler = (context) =>
     const documentIds = rows.flatMap((row) => (row.documentId ? [row.documentId] : []));
     const readable = aclUserId
       ? await filterReadableResources(
-          context.var.services.identity,
+          context.var.services,
           spaceId,
           ResourceType.DOCUMENT,
           documentIds,

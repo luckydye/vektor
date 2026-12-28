@@ -1,4 +1,3 @@
-import { randomBytes } from "node:crypto";
 import { isPermission } from "#acl/permissions.ts";
 import { listUserSpaces } from "#acl/spaceAccess.ts";
 import {
@@ -8,19 +7,10 @@ import {
   withApiErrorHandling,
 } from "#api/http.ts";
 import type { ApiRouteHandler } from "#api/server/types.ts";
+import { createCliLogin, takeCliLogin } from "#db/cliLogins.ts";
 import type { AccessServices } from "#services/services.ts";
 import type { Space } from "#spaces/spaces.ts";
 import { escapeHtml } from "#utils/html.ts";
-
-export const pendingCliCodes = new Map<
-  string,
-  { userId: string; spaceId: string; expiresAt: number }
->();
-
-const pendingCliApprovals = new Map<
-  string,
-  { userId: string; redirectUri: string; state: string; expiresAt: number }
->();
 
 const CODE_TTL_MS = 60_000;
 const APPROVAL_TTL_MS = 5 * 60_000;
@@ -474,21 +464,13 @@ export const GET: ApiRouteHandler = (context) =>
       return redirectToCli(redirectUri, state, { error });
     }
 
-    const approval = createCliApproval(user.id, redirectUri, state);
+    const approval = await createCliLogin(
+      context.var.services.authDb,
+      { userId: user.id, redirectUri, state, spaceId: null },
+      APPROVAL_TTL_MS,
+    );
     return renderCliAuthPage({ spaces, redirectUri, state, approval });
   }, "CLI auth failed");
-
-function createCliApproval(userId: string, redirectUri: string, state: string): string {
-  const approval = randomBytes(32).toString("hex");
-  pendingCliApprovals.set(approval, {
-    userId,
-    redirectUri,
-    state,
-    expiresAt: Date.now() + APPROVAL_TTL_MS,
-  });
-  setTimeout(() => pendingCliApprovals.delete(approval), APPROVAL_TTL_MS);
-  return approval;
-}
 
 /**
  * Start a CLI login and mint a pairing code
@@ -526,14 +508,14 @@ export const POST: ApiRouteHandler = (context) =>
       throw badRequestResponse("approval is required");
     }
 
-    const approvalEntry = pendingCliApprovals.get(approval);
-    pendingCliApprovals.delete(approval);
+    const { authDb } = context.var.services;
+    const approvalEntry = await takeCliLogin(authDb, approval);
     if (
       !approvalEntry ||
       approvalEntry.userId !== user.id ||
       approvalEntry.redirectUri !== redirectUri ||
       approvalEntry.state !== state ||
-      Date.now() > approvalEntry.expiresAt
+      approvalEntry.spaceId !== null
     ) {
       throw badRequestResponse("Approval has expired. Restart CLI login.");
     }
@@ -548,7 +530,11 @@ export const POST: ApiRouteHandler = (context) =>
     }
 
     if (typeof spaceId !== "string") {
-      const nextApproval = createCliApproval(user.id, redirectUri, state);
+      const nextApproval = await createCliLogin(
+        authDb,
+        { userId: user.id, redirectUri, state, spaceId: null },
+        APPROVAL_TTL_MS,
+      );
       return renderCliAuthPage({
         spaces,
         redirectUri,
@@ -563,14 +549,11 @@ export const POST: ApiRouteHandler = (context) =>
       throw badRequestResponse("Selected space is not available to this user");
     }
 
-    const code = randomBytes(32).toString("hex");
-    pendingCliCodes.set(code, {
-      userId: user.id,
-      spaceId,
-      expiresAt: Date.now() + CODE_TTL_MS,
-    });
-
-    setTimeout(() => pendingCliCodes.delete(code), CODE_TTL_MS);
+    const code = await createCliLogin(
+      authDb,
+      { userId: user.id, redirectUri, state, spaceId },
+      CODE_TTL_MS,
+    );
 
     return renderCliCallbackPage(
       cliCallbackUrl(redirectUri, state, { code, space: selectedSpace.id }),

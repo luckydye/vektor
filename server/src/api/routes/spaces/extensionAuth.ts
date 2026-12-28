@@ -24,7 +24,7 @@ export async function authorizeExtensionInstall(
       );
     }
     const canManage = await hasFeature(
-      context.var.services.identity,
+      context.var.services,
       spaceId,
       Feature.MANAGE_EXTENSIONS,
       await resolveIdentity(context.var.services.identity, parsed.userId),
@@ -38,13 +38,13 @@ export async function authorizeExtensionInstall(
   }
 
   const auth = await authenticateRequest(
-    context.var.services.identity,
+    context.var.services,
     context.var.credentials,
     spaceId,
   );
   if (auth.type === "user") {
     await verifyFeatureAccess(
-      context.var.services.identity,
+      context.var.services,
       spaceId,
       Feature.MANAGE_EXTENSIONS,
       auth.user.id,
@@ -53,7 +53,7 @@ export async function authorizeExtensionInstall(
   }
 
   await verifyTokenFeature(
-    context.var.services.identity,
+    context.var.services,
     auth.token,
     spaceId,
     Feature.MANAGE_EXTENSIONS,

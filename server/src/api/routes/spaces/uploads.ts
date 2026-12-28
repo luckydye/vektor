@@ -84,7 +84,7 @@ export const GET: ApiRouteHandler = (context) =>
         paths: files.map((f) => f.key),
       });
       const visible = await filterAccessibleFiles(
-        context.var.services.identity,
+        context.var.services,
         spaceId,
         files.map((f) => {
           const entry = index[f.key];

@@ -1,4 +1,3 @@
-import { invoke } from "#core/client.ts";
 import type { Services } from "#services/services.ts";
 import "./canvas/platform-node.ts";
 import { existsSync } from "node:fs";
@@ -13,14 +12,14 @@ import { createBunServices } from "#services/bun/index.ts";
 import { attachNodeWebSocketServer } from "#services/bun/nodeServer.ts";
 import { attachRealtimeWebSocketServer } from "#services/bun/realtimeServer.ts";
 import { stopSerializationPool } from "#services/bun/serializationPool.ts";
-import { purgeExpiredSpaces } from "#spaces/spaces.ts";
-import { stopAgentWorker } from "./agent/agent.ts";
+import { adoptSpace, purgeExpiredSpaces } from "#spaces/spaces.ts";
+import { prepareSpace, startSpace } from "#spaces/startup.ts";
+import { stopAgent } from "./agent/agent.ts";
 import { apiRoutes } from "./api/routes.ts";
 import { sendWebResponse } from "./api/server/response.ts";
 import { createApiRouter, isApiPath } from "./api/server/router.ts";
 import type { ApiBindings } from "./api/server/types.ts";
 import { startEventTriggers, stopEventTriggers } from "./chat/eventTriggers.ts";
-import { RESUME_NOTE, resumeChatTurns } from "./chat/turns.ts";
 import { config, isTrustProxyEnabled } from "./config.ts";
 import { initializeDatabases } from "./db/client/db.ts";
 import { listActiveSpaceIds } from "./db/spaceIndex.ts";
@@ -188,13 +187,8 @@ export async function startServer(services: Services): Promise<void> {
 
   const interruptedTurns = new Map<string, string[]>();
   for (const spaceId of await listActiveSpaceIds(services.authDb)) {
-    interruptedTurns.set(
-      spaceId,
-      await invoke(spaceId, "chat.restoreInterrupted", {
-        note: RESUME_NOTE,
-      }),
-    );
-    await invoke(spaceId, "canvas.migrate");
+    await adoptSpace(services, spaceId);
+    interruptedTurns.set(spaceId, await prepareSpace(spaceId));
   }
 
   const generateOpenApiScript = join(import.meta.dir, "../scripts/generate-openapi.ts");
@@ -300,15 +294,10 @@ export async function startServer(services: Services): Promise<void> {
   server.listen(port, host, () => {
     appLogger.info("Server listening", { host, port });
     for (const [spaceId, sessionIds] of interruptedTurns) {
-      resumeChatTurns(services, spaceId, sessionIds).catch((error) => {
-        appLogger.error("Resuming chat rounds failed", { spaceId, error });
-      });
+      startSpace(services, spaceId, sessionIds);
     }
   });
 
-  for (const spaceId of await listActiveSpaceIds(services.authDb)) {
-    services.spaceHost.at(spaceId, new Date());
-  }
   if (!isEmailDeliveryAvailable(services.mailer)) {
     appLogger.warn(
       "Email notification delivery is disabled; configure VEKTOR_EMAIL_FROM and VEKTOR_SMTP_HOST",
@@ -342,7 +331,7 @@ export async function startServer(services: Services): Promise<void> {
     stopDiscordBots();
     stopEventTriggers();
     stopSerializationPool();
-    stopAgentWorker(services);
+    stopAgent(services);
 
     forcedShutdownTimer = setTimeout(() => {
       appLogger.error("Forced shutdown timeout reached", { reason, timeoutMs: 10_000 });

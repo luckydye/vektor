@@ -1,7 +1,8 @@
 import type { Identity } from "@vektorapp/identity";
-import { PUBLIC_GROUP, ResourceType } from "#acl/permissions.ts";
+import { PUBLIC_GROUP } from "#acl/permissions.ts";
+import { countMembers, listSpaceRoles } from "#acl/spaceRoles.ts";
 import { getUserGroups } from "#acl/userGroups.ts";
-import { invoke } from "#core/client.ts";
+import type { AccessServices } from "#services/services.ts";
 import { resolveProfileImage } from "#utils/gravatar.ts";
 
 interface GroupPeer {
@@ -52,22 +53,22 @@ export async function resolveGranteeName(
 }
 
 export async function countSpaceMembers(
-  identity: Identity,
+  { authDb, identity }: AccessServices,
   spaceId: string,
 ): Promise<number> {
-  const memberIds = await getSpaceMemberIds(identity, spaceId);
-  return memberIds.size;
+  const counts = await countMembers(identity, await listSpaceRoles(authDb, spaceId));
+  return counts.get(spaceId) ?? 0;
 }
 
 export async function getSpaceMemberIds(
-  identity: Identity,
+  { authDb, identity }: AccessServices,
   spaceId: string,
 ): Promise<Set<string>> {
-  const grantees = await invoke(spaceId, "acl.spaceGrantees");
+  const roles = await listSpaceRoles(authDb, spaceId);
+  const memberIds = new Set(roles.flatMap(({ userId }) => userId ?? []));
+  const groupIds = roles.flatMap(({ groupId }) => groupId ?? []);
 
-  const memberIds = new Set<string>(grantees.userIds);
-
-  for (const memberId of await getGroupMemberIds(identity, grantees.groupIds)) {
+  for (const memberId of await getGroupMemberIds(identity, groupIds)) {
     memberIds.add(memberId);
   }
 
@@ -75,17 +76,14 @@ export async function getSpaceMemberIds(
 }
 
 export async function getSpaceMembersWithGroups(
-  identity: Identity,
+  { authDb, identity }: AccessServices,
   spaceId: string,
 ): Promise<{
   directUserIds: Set<string>;
   groupMembers: Map<string, string[]>;
   groupsToCheck: string[];
 }> {
-  const results = await invoke(spaceId, "access.list", {
-    resourceType: ResourceType.SPACE,
-    resourceId: spaceId,
-  });
+  const results = await listSpaceRoles(authDb, spaceId);
 
   const directUserIds = new Set<string>();
   const groupsToCheck: string[] = [];

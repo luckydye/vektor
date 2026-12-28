@@ -31,7 +31,7 @@ export const POST: ApiRouteHandler = (context) =>
       Permission.VIEWER,
     );
 
-    const result = await leaveSpace(context.var.services.identity, spaceId, user.id);
+    const result = await leaveSpace(context.var.services, spaceId, user.id);
     if (result.outcome === "owner") {
       throw badRequestResponse(
         "Owners cannot leave a space; transfer ownership or delete it instead",
