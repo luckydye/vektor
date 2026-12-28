@@ -11,7 +11,7 @@ import {
   IDLE_TIMEOUT_MS,
   openRealtimeConnection,
 } from "#realtime/websocket.ts";
-import { isNodeUpgradePath } from "#services/bun/nodeServer.ts";
+import { headersOf, isNodeUpgradePath } from "#services/bun/nodeServer.ts";
 import type { Services } from "#services/services.ts";
 import { every } from "#utils/every.ts";
 
@@ -86,7 +86,7 @@ export function attachRealtimeWebSocketServer(
     }
 
     websocketServer.handleUpgrade(request, socket, head, (websocket) =>
-      serveSocket(services, websocket, request.headers as unknown as Headers, match[1]),
+      serveSocket(services, websocket, headersOf(request.headers), match[1]),
     );
   });
 
