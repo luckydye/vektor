@@ -53,7 +53,8 @@ export function usePullToReveal(options: Options) {
     }
 
     const root = options.element();
-    if (!root || !options.enabled() || event.ctrlKey || scrollsItself(event, root)) return;
+    if (!root || !options.enabled() || event.ctrlKey || scrollsItself(event, root))
+      return;
     if (Math.abs(event.deltaX) > Math.abs(event.deltaY)) return;
     event.preventDefault();
     clearTimeout(settleTimer);
@@ -72,7 +73,10 @@ export function usePullToReveal(options: Options) {
     const root = options.element();
     const touch = event.touches[0];
     touchStart =
-      root && options.enabled() && event.touches.length === 1 && !scrollsItself(event, root)
+      root &&
+      options.enabled() &&
+      event.touches.length === 1 &&
+      !scrollsItself(event, root)
         ? { x: touch.clientX, y: touch.clientY }
         : null;
     setPull(0);
