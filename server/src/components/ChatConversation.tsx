@@ -32,6 +32,7 @@ interface Props {
   onOpenThread?: (seq: number) => void;
   existingThreadsOnly?: boolean;
   onOpenAgentThread?: (threadId: string) => void;
+  isThreadRunning?: (threadId: string) => boolean;
   onOpenDocument?: (document: ChatDocumentRef) => void;
   typing?: string;
   roleProposals?: RoleProposals;
@@ -232,6 +233,7 @@ export function ChatConversation(props: Props) {
         onOpenThread={props.onOpenThread}
         existingThreadsOnly={props.existingThreadsOnly}
         onOpenAgentThread={props.onOpenAgentThread}
+        isThreadRunning={props.isThreadRunning}
         documentHref={documentHref}
         onOpenDocument={props.onOpenDocument}
         canRevert={props.readonlyReason ? undefined : chat().canRevert}

@@ -30,7 +30,9 @@ type OllamaRequest = {
   tools?: unknown[];
 };
 
-/** Hands each message's text to the runner agent, then answers with what came back. */
+const REPORT = "subagent (event): ";
+
+/** Hands each message's text to a subagent on a node, and passes on what it reports. */
 const model = Bun.serve({
   port: 0,
   hostname: "127.0.0.1",
@@ -40,15 +42,18 @@ const model = Bun.serve({
     const posted = messages.findLast(
       ({ role, content }) => role === "user" && !content.startsWith("Context for this"),
     );
-    const task = posted?.content.split("\n")[0].split(": ").at(-1);
+    const line = posted?.content.split("\n")[0] ?? "";
+    const args = { title: "Do it", task: line.split(": ").at(-1), onRunner: true };
     const message = !tools?.length
       ? { content: "ok" }
       : last?.role === "tool"
-        ? { content: `It said: ${last.content}` }
-        : {
-            content: "",
-            tool_calls: [{ function: { name: "run_runner_agent", arguments: { task } } }],
-          };
+        ? { content: "Started." }
+        : line.startsWith(REPORT)
+          ? { content: `It said: ${line.slice(REPORT.length)}` }
+          : {
+              content: "",
+              tool_calls: [{ function: { name: "start_subagent", arguments: args } }],
+            };
     return new Response(
       `${JSON.stringify({ message: { role: "assistant", ...message }, done: true })}\n`,
       { headers: { "Content-Type": "application/x-ndjson" } },
@@ -321,7 +326,7 @@ describe("runners", () => {
 describe("a bot with an ACP agent on a node", () => {
   const client = acpHttpClient(`${BASE_URL}/api/v1/chat/acp`, { Origin: BASE_URL });
 
-  async function ask(sessionId: string, text: string, onToolCall = () => {}) {
+  async function ask(sessionId: string, text: string, onText = () => {}) {
     const stream = await client.stream("session/prompt", {
       spaceId,
       sessionId,
@@ -333,55 +338,78 @@ describe("a bot with an ACP agent on a node", () => {
       onUpdate(update) {
         const event = readUpdate(update);
         events.push(event);
-        if (event?.type === "tool_call") onToolCall();
+        if (event?.type === "text") onText();
       },
     });
     return { ended, events };
   }
 
-  it("answers itself, hands the agent tasks and stops it when asked", async () => {
+  async function answered(sessionId: string, content: unknown) {
+    const messages = async () =>
+      (
+        await apiJson<{ messages: Array<{ content: string }> }>(
+          `/api/v1/spaces/${spaceId}/chat/sessions/${sessionId}/messages`,
+        )
+      ).messages;
+    await expect
+      .poll(messages, { timeout: 30_000 })
+      .toContainEqual(expect.objectContaining({ role: "assistant", content }));
+    return messages();
+  }
+
+  it("runs subagents there, which report back and take messages", async () => {
     const { sessionId } = await client.call<{ sessionId: string }>("session/new", {
       spaceId,
       title: "With a node",
     });
-    const result = (content: string, isError: boolean) =>
-      expect.objectContaining({
-        type: "tool_result",
-        toolName: "run_runner_agent",
-        content,
-        isError,
-      });
     expect(await ask(sessionId, "hello")).toEqual({
       ended: "end_turn",
-      events: expect.arrayContaining([
-        result("echo hello", false),
-        { type: "text", text: "It said: echo hello" },
-      ]),
+      events: expect.arrayContaining([{ type: "text", text: "Started." }]),
     });
-    const threads = async () =>
-      (
-        await apiJson<{ sessions: Array<{ id: string; title: string }> }>(
-          `/api/v1/spaces/${spaceId}/chat/sessions?parent=${sessionId}`,
-        )
-      ).sessions;
-    const [thread] = await threads();
-    expect(thread.title).toBe("fake on test-node");
-    const { messages } = await apiJson<{ messages: unknown[] }>(
-      `/api/v1/spaces/${spaceId}/chat/sessions/${thread.id}/messages`,
+    await answered(sessionId, "It said: echo hello");
+
+    const { sessions } = await apiJson<{ sessions: Array<{ id: string }> }>(
+      `/api/v1/spaces/${spaceId}/chat/sessions?parent=${sessionId}`,
     );
-    expect(messages).toMatchObject([
-      { role: "user", content: "hello", metadata: { agent: "fake" } },
-      { role: "assistant", content: "echo hello", metadata: { agent: "fake" } },
+    expect(sessions).toMatchObject([
+      {
+        title: "Do it",
+        managedBy: sessionId,
+        runner: expect.stringMatching(/^node:.*\/test-node$/),
+        running: false,
+      },
     ]);
-    const stopped = await ask(sessionId, "wait", () => {
-      void client.call("session/cancel", { spaceId, sessionId });
+    const threadId = sessions[0].id;
+    expect(await answered(threadId, "echo hello")).toMatchObject([
+      { role: "user", content: "hello", authorId: `bot:${sessionId}` },
+      { role: "assistant", content: "echo hello" },
+    ]);
+
+    expect(await ask(threadId, "again")).toEqual({
+      ended: "end_turn",
+      events: expect.arrayContaining([{ type: "text", text: "echo again" }]),
+    });
+    const stopped = await ask(threadId, "wait", () => {
+      void client.call("session/cancel", { spaceId, sessionId: threadId });
     });
     expect(stopped.ended).toBe("cancelled");
-    expect(await ask(sessionId, "refuse")).toEqual({
-      ended: "end_turn",
-      events: expect.arrayContaining([
-        result(expect.stringContaining("refused the task"), true),
-      ]),
-    });
+
+    await ask(sessionId, "refuse");
+    await answered(sessionId, expect.stringMatching(/^It said: .*refused the task/));
+
+    // More than the two sessions the node takes; those that are done make room.
+    for (const task of ["one", "two", "three"]) {
+      await ask(sessionId, task);
+      await answered(sessionId, `It said: echo ${task}`);
+    }
+
+    node.kill();
+    const runners = `/api/v1/spaces/${spaceId}/runners`;
+    await expect
+      .poll(async () => (await apiJson<{ nodes: unknown[] }>(runners)).nodes)
+      .toEqual([]);
+    await expect(ask(threadId, "still there")).rejects.toThrow(
+      '"test-node", which is offline',
+    );
   });
 });

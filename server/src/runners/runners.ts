@@ -12,6 +12,7 @@ import {
 } from "./contract.ts";
 
 export type Runner = {
+  /** Ends in "/" and the name, by which a runner that comes back is the same one. */
   key: string;
   name: string;
   description: RunnerDescription;
@@ -21,6 +22,8 @@ export type Runner = {
   send(request: RunnerRequest, signal?: AbortSignal): Promise<void>;
   screens?: NodeScreens;
 };
+
+export const runnerName = (key: string): string => key.slice(key.indexOf("/") + 1);
 
 export function runnerTarget(runner: Runner): RunnerTarget {
   return {
@@ -116,7 +119,7 @@ export async function describeRunner(
 async function httpRunners(safeFetch: SafeFetch, spaceId: string): Promise<Runner[]> {
   const runners = await invoke(spaceId, "runners.listWithSecrets");
   return runners.map((runner) => ({
-    key: `http:${spaceId}:${runner.id}`,
+    key: `http:${spaceId}/${runner.name}`,
     name: runner.name,
     description: runner.description,
     async send(request, signal) {

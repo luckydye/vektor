@@ -341,9 +341,9 @@ A session is one of:
     `attachments?` (array of `{ key, name, type, size }` for non-image files). Appends
     the message and streams the round that answers it. A round answers every message
     posted before it started; messages posted while one runs wait for the next round.
-    Rounds survive client disconnects. When the bot hands its runner agent a task, the
-    stream carries a `vektor/thread` notification `{ sessionId, title }`: a thread on the
-    message being answered, whose rows with `metadata.agent` are that agent's work.
+    Rounds survive client disconnects. A subagent the bot starts works in a thread of its
+    own, with `managedBy` set to the session that started it, and reports back to that
+    session as an event from `subagent` with `{ threadId, title, outcome }`.
   - `session/load` — params: `sessionId`. Attaches to the session's latest round, running
     or finished in the last five minutes (`404` if there is none).
   - `session/cancel` — params: `sessionId`. Stops the running round; every message it

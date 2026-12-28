@@ -16,6 +16,8 @@ export type NodeHelloFrame = {
 export type ServerToNodeFrame =
   | { type: "run"; request: RunnerRequest }
   | { type: "cancel"; runId: string }
+  /** First on each connection: the agent sessions to keep, as the server may have forgotten others. */
+  | { type: "sessions"; open: string[] }
   | { type: "screen.open"; sessionId: string; screenId: string }
   | { type: "screen.input"; screenId: string; events: ScreenInputEvent[] }
   | { type: "screen.close"; screenId: string }

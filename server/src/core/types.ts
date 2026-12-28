@@ -441,6 +441,8 @@ export interface NewChatSession {
   managedBy: string | null;
   parentSessionId: string | null;
   threadRootSeq: number | null;
+  /** Key of the runner whose agent answers its messages; the server's own agent does without one. */
+  runner?: string | null;
 }
 
 /** Chat timestamps stay epoch milliseconds, unlike every other row's. */
@@ -454,6 +456,7 @@ export interface StoredChatSession extends NewChatSession {
   memoryThroughSeq: number;
   repliedThroughSeq: number;
   archived: boolean;
+  runner: string | null;
 }
 
 export type ChatSessionSummary = Omit<
@@ -469,6 +472,8 @@ export type ChatChannelListing = StoredChatSession & {
   lastMessagePreview: string | null;
   lastMessageAuthorId: string | null;
 };
+
+export type SubagentOutcome = "finished" | "failed" | "stopped";
 
 export interface ChatAttachment {
   key: string;
@@ -498,11 +503,13 @@ interface ChatMessageMetadata {
   idAliases?: Record<string, string>;
   event?: { source: string; sentBy: string; data?: unknown };
   fromBot?: string;
+  /** The person whose request a bot passed on, so that the answer may use their accounts. */
+  onBehalfOf?: string;
   quiet?: boolean;
   roleApplied?: { callId: string };
   interrupted?: true;
   restart?: true;
-  /** The runner agent that wrote this row, or on a user row, that got it as a task. */
+  /** @deprecated Only on rows from before runner agents became subagents. */
   agent?: string;
 }
 

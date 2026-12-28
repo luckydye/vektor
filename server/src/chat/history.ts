@@ -14,6 +14,7 @@ import {
 import type { AgentEvent } from "#agent/agent.ts";
 import { reserveAITokens } from "#ai/usage.ts";
 import { CANVAS_COMMENT_SESSION_TITLE } from "#canvas/comments.ts";
+import { canBeWoken, isSubagent } from "#chat/subagents.ts";
 import { invoke } from "#core/client.ts";
 import type {
   NewChatMessage,
@@ -35,14 +36,14 @@ const MAX_CHAT_IMAGE_BYTES = 20 * 1024 * 1024;
 
 const VOICE_HISTORY_USER_MESSAGES = 10;
 
-type RoundContext = {
+export type RoundContext = {
   channel: StoredChatSession;
   ownerId: string;
   principal: string;
   jobToken: string;
   bot: { name: string; rolePrompt: string | null } | null;
   root: StoredChatMessage | null;
-  /** Where a runner agent can work for this chat. */
+  /** Where a subagent of this chat can run besides the server. */
   runners: RunnerTarget[];
 };
 
@@ -117,7 +118,13 @@ export async function authorNames(
   spaceId: string,
   rows: StoredChatMessage[],
 ): Promise<Map<string, string>> {
-  const ids = [...new Set(rows.flatMap((row) => (row.authorId ? [row.authorId] : [])))];
+  const ids = [
+    ...new Set(
+      rows.flatMap(({ authorId, metadata }) =>
+        [authorId, metadata.onBehalfOf].filter((id): id is string => !!id),
+      ),
+    ),
+  ];
   const names = await Promise.all(
     ids.map(async (id) => {
       const source = sourceOfEventAuthor(id);
@@ -145,25 +152,12 @@ function authorName(row: StoredChatMessage, names: Map<string, string>): string 
   return name;
 }
 
-/** A runner agent's tool use, which a thread shows but the bot did not do itself. */
-export function isAgentStep({ role, metadata }: StoredChatMessage): boolean {
-  return !!metadata.agent && (role === "tool" || !!metadata.tool_calls);
-}
-
 export function toModelMessage(
   row: StoredChatMessage,
   names: Map<string, string>,
   facts: boolean,
 ): ChatMessage {
-  const { agent, tool_calls, tool_call_id, thinking, images, imageAttachments } =
-    row.metadata;
-  if (agent) {
-    const what =
-      row.role === "user"
-        ? `You gave your runner agent "${agent}" this task`
-        : `Your runner agent "${agent}" said`;
-    return { role: "user", content: `(${what}:)\n${row.content}` };
-  }
+  const { tool_calls, tool_call_id, thinking, images, imageAttachments } = row.metadata;
   let content = row.content;
   if (row.authorId) {
     const name = authorName(row, names);
@@ -196,9 +190,33 @@ function rowLine(row: StoredChatMessage, names: Map<string, string>): string {
   if (row.role === "tool") {
     return `[${row.metadata.toolName ?? "tool"} result]: ${row.content.slice(0, 500)}`;
   }
-  const { agent } = row.metadata;
-  if (agent && row.role === "user") return `Task for ${agent}: ${row.content}`;
-  return `${agent ?? "Assistant"}: ${row.content}`;
+  return row.role === "user" ? row.content : `Assistant: ${row.content}`;
+}
+
+const subagentInstructions = (botName: string) =>
+  `You are a subagent of "${botName}", a bot in Vektor, working in a background thread. ` +
+  `Messages from "${botName} (bot)" are your task and come from the chat that started you, not from another bot. ` +
+  "When you end your turn, your last message goes back to that chat by itself; never send it with `send_bot_message`. " +
+  "Work until the task is done, then end with a short, complete result: what you did or found, with links to it. " +
+  "Before anything irreversible or externally visible that your task does not ask for, or when you need a decision, " +
+  "end with the question instead. Someone may also write to you in this thread; answer them here.";
+
+/** What an agent on a runner is told: all of the thread when its session is new, else what it has not seen. */
+export function runnerPrompt(
+  session: StoredChatSession,
+  botName: string,
+  rows: { history: StoredChatMessage[]; batch: StoredChatMessage[] },
+  names: Map<string, string>,
+): { first: string; next: string } {
+  const lines = (list: StoredChatMessage[]) =>
+    list.map((row) => rowLine(row, names)).join("\n\n");
+  const first = [
+    subagentInstructions(botName),
+    "To show a screenshot or any other file, upload it with `upload_artifact` and put the returned url in your message.",
+    ...(session.memory.trim() ? [`## Memory\n${session.memory.trim()}`] : []),
+    `## This thread; answer what is new at its end\n${lines(rows.history)}`,
+  ].join("\n\n");
+  return { first, next: lines(rows.batch) };
 }
 
 async function formatExtensionUiComponents(spaceId: string): Promise<string> {
@@ -251,7 +269,7 @@ export async function sessionSections(
         "and environment. " +
         "Give it a complete role and task, and archive_bot the ones you no longer need " +
         "(remove_bot deletes one for good).\n" +
-        "You run on the Vektor server, not on one of the space's machines.\n" +
+        "You run on the Vektor server, not on one of the space's nodes.\n" +
         "Your role below is written by the people who run you. When someone lastingly contradicts or refines it — " +
         "a changed opinion, a new audience, a different tone — call `propose_role_update` with the complete " +
         "revised text rather than silently drifting from it; an editor applies it. In the conversation itself, " +
@@ -264,14 +282,31 @@ export async function sessionSections(
         (context.bot.rolePrompt?.trim() || "You are a general assistant."),
     );
   }
-  if (context.runners.length) {
-    const machines = context.runners.map(
+  if (context.bot && !isSubagent(session) && canBeWoken(session)) {
+    sections.push(
+      "## Subagents\nYou can work on several tasks at once. Hand a task that takes more than a few steps to " +
+        "`start_subagent`, one subagent for each independent task, then say briefly what you started and end your turn, " +
+        "so that people can give you the next task meanwhile. Do quick things and plain answers yourself.\n" +
+        'Each result arrives as a message from "subagent (event)" that names its thread; other subagents may still be working. ' +
+        "People do not see the result itself, so tell them what came out of it. " +
+        "If the subagent has a question that you cannot answer, ask the people here and pass the answer on with `message_subagent`.",
+    );
+  }
+  if (context.bot && !isSubagent(session) && !canBeWoken(session)) {
+    sections.push(
+      "## Subagents\nThis session belongs to a job and is over when you end your turn. " +
+        "To hand off a task with `start_subagent` or `message_subagent`, set `wait`, then use the result in your answer.",
+    );
+  }
+  if (isSubagent(session)) {
+    sections.push(`## Your task\n${subagentInstructions(context.channel.title)}`);
+  }
+  if (context.runners.length && !isSubagent(session)) {
+    const runners = context.runners.map(
       (target) => `- "${target.name}": ${targetFacts(target).join(" · ")}`,
     );
     sections.push(
-      `## Runner agents\n\`run_runner_agent\` hands a task to an agent on one of these machines, picked for you:\n${machines.join("\n")}\n` +
-        "For a screenshot or any file from there, tell the agent to upload the file with `upload_artifact` " +
-        "and answer with the returned url, then put that url in your reply.",
+      `## Runners\n\`start_subagent\` with \`onRunner\` runs a subagent on one of these nodes and other runners, picked for you:\n${runners.join("\n")}`,
     );
   }
   const memory: string[] = [];
@@ -394,6 +429,7 @@ export function isAnsweredRow(row: StoredChatMessage): boolean {
 export function speakerOf(batch: StoredChatMessage[]): string | null {
   const authors = new Set(
     batch.filter(isAnsweredRow).map(({ authorId, metadata }) => {
+      if (metadata.onBehalfOf) return metadata.onBehalfOf;
       const id = authorId as string;
       const isPerson =
         !metadata.fromBot &&

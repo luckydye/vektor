@@ -1130,6 +1130,11 @@ const { sessionId, text } = await agentPrompt("Summarize yesterday's changes");
 const { text: draft } = await agentPrompt("Draft a doc from that", { sessionId });
 ```
 
+The agent can hand work to subagents, on the server or on one of the space's
+runners, and waits for them before it answers. With the `sessionId` of a bot's
+chat, the bot may instead start one in the background and answer at once; tell it
+in the text to wait if the job needs the result.
+
 A run needs a user for this: one started by nobody cannot call it.
 
 Prefer the native helpers over bundling a library: `spreadsheet.toRows()` reads
@@ -1345,7 +1350,7 @@ are the `agent.instructions` appended to the system prompt.
 
 In a bot's channel, the agent uses the accounts of the person it is answering, never those of others in the channel. When a task needs an integration they have not connected, the chat shows them a **Connect** button. It opens `/api/v1/spaces/:spaceId/integrations/:provider/start` in a new tab, which asks for a Vektor sign-in if there is none and goes on to the provider. Back in the chat, a message that the account is connected is sent in their name, and the bot continues.
 
-If several people wrote before the bot answered, or a bot, an event or a schedule did, no personal accounts are used in that turn. Private chats get the address as a link instead of the button. A bot's runner agent and the Discord bot use nobody's accounts.
+If several people wrote before the bot answered, or a bot, an event or a schedule did, no personal accounts are used in that turn. Private chats get the address as a link instead of the button. A subagent on a node or other runner and the Discord bot use nobody's accounts.
 
 Integrations with a `redirectUri` are connected under Settings → Integrations only.
 

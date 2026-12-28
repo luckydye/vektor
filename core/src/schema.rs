@@ -164,7 +164,6 @@ pub const SPACE_SCHEMA: &[&str] = &[
   "created_at" INTEGER NOT NULL,
   "updated_at" INTEGER NOT NULL,
   "source" TEXT NOT NULL DEFAULT 'chat',
-  "node" TEXT,
   "visibility" TEXT NOT NULL DEFAULT 'private',
   "access" TEXT NOT NULL DEFAULT 'editor',
   "role_prompt" TEXT,
@@ -174,9 +173,9 @@ pub const SPACE_SCHEMA: &[&str] = &[
   "replied_through_seq" INTEGER NOT NULL DEFAULT 0,
   "parent_session_id" TEXT,
   "thread_root_seq" INTEGER,
-  "node_agent" TEXT,
   "managed_by" TEXT,
-  "archived" INTEGER NOT NULL DEFAULT 0
+  "archived" INTEGER NOT NULL DEFAULT 0,
+  "runner" TEXT
 )"#,
     r#"CREATE TABLE IF NOT EXISTS chat_message (
   seq INTEGER PRIMARY KEY AUTOINCREMENT,

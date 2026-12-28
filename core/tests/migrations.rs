@@ -31,6 +31,17 @@ async fn upgrades_a_v29_space_to_the_current_schema() {
         store.db.execute("DROP INDEX document_id_archived_updated_idx", params![]).await.unwrap();
         store.db.execute("DROP TABLE extension_version", params![]).await.unwrap();
         store.db.execute("DROP TABLE extension_draft", params![]).await.unwrap();
+        store.db.execute("ALTER TABLE chat_session DROP COLUMN runner", params![]).await.unwrap();
+        store.db.execute("ALTER TABLE chat_session ADD COLUMN node TEXT", params![]).await.unwrap();
+        store.db.execute("ALTER TABLE chat_session ADD COLUMN node_agent TEXT", params![]).await.unwrap();
+        store
+            .db
+            .execute(
+                "INSERT INTO chat_session (id, title, created_by, created_at, updated_at, node, node_agent) VALUES ('chat_1', 'Old', 'user_1', 1, 1, 'laptop', 'claude')",
+                params![],
+            )
+            .await
+            .unwrap();
         assert_eq!(applied_version(&store.db).await.unwrap(), Some(29));
     }
 
@@ -59,4 +70,21 @@ async fn upgrades_a_v29_space_to_the_current_schema() {
         .await
         .unwrap();
     assert_eq!(tables, ["extension_draft", "extension_version"]);
+
+    let columns = store
+        .db
+        .query_all(
+            "SELECT name FROM pragma_table_info('chat_session') WHERE name IN ('node', 'node_agent', 'runner')",
+            params![],
+            |r| r.string(0),
+        )
+        .await
+        .unwrap();
+    assert_eq!(columns, ["runner"]);
+    let chats = store
+        .db
+        .query_all("SELECT title FROM chat_session", params![], |r| r.string(0))
+        .await
+        .unwrap();
+    assert_eq!(chats, ["Old"]);
 }

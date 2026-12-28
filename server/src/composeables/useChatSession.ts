@@ -23,6 +23,7 @@ import { useSpace } from "#composeables/useSpace.ts";
 import { useSync } from "#composeables/useSync.ts";
 import { realtimeTopics } from "#realtime/protocol.ts";
 import { connectRequestIn } from "#utils/connectRequest.ts";
+import { reportedTaskIn, startedTaskIn } from "#utils/subagentTask.ts";
 import { formatFileSize } from "#utils/utils.ts";
 
 const PAGE_SIZE = 200;
@@ -258,9 +259,12 @@ function rowsToMessages(rows: ChatMessageRow[]): AIChatMessage[] {
         applied.applied = { by: row.authorId, at: timestamp };
         return [];
       }
+      const task = reportedTaskIn(metadata);
       return [
         {
           role: "user",
+          ...(task ? { task } : {}),
+          ...(metadata.fromBot ? { fromBot: true } : {}),
           content: row.content,
           timestamp,
           seq: row.seq,
@@ -284,10 +288,14 @@ function rowsToMessages(rows: ChatMessageRow[]): AIChatMessage[] {
       const connect = metadata.isError
         ? null
         : connectRequestIn(metadata.toolName, row.content);
+      const task = metadata.isError
+        ? null
+        : startedTaskIn(metadata.toolName, row.content);
       return [
         {
-          role: connect ? "connect" : "tool",
+          role: connect ? "connect" : task ? "task" : "tool",
           ...(connect ? { connect } : {}),
+          ...(task ? { task } : {}),
           content: row.content,
           timestamp,
           seq: row.seq,

@@ -52,6 +52,7 @@ interface Props {
   /** Set where messages take no new threads, but may have some. */
   existingThreadsOnly?: boolean;
   onOpenAgentThread?: (threadId: string) => void;
+  isThreadRunning?: (threadId: string) => boolean;
   canRevert?: (message: AIChatMessage) => boolean;
   onRevert?: (seq: number) => void;
   documentHref?: (document: ChatDocumentRef) => string;
@@ -313,6 +314,14 @@ function groupToolRuns(messages: readonly AIChatMessage[]): Map<AIChatMessage, T
   }
   return runs;
 }
+
+const TASK_STATES = {
+  running: { label: "Working", icon: "spinner", class: "animate-spin text-ink-subtle" },
+  finished: { label: "Done", icon: "confirmation", class: "text-ink-subtle" },
+  failed: { label: "Failed", icon: "alert-circle", class: "text-red-600" },
+  stopped: { label: "Stopped", icon: "cancel", class: "text-ink-subtle" },
+  idle: { label: "", icon: "comment", class: "text-ink-subtle" },
+} as const satisfies Record<string, { label: string; icon: IconName; class: string }>;
 
 export function toolLabel(name: string | undefined): string {
   if (!name) return "Tool";
@@ -1088,20 +1097,78 @@ export function AIChatMessages(props: Props) {
     return undefined;
   }
 
+  const taskOutcomes = createMemo(
+    () =>
+      new Map(
+        props.messages.flatMap(({ task }) =>
+          task?.outcome ? [[task.threadId, task.outcome] as const] : [],
+        ),
+      ),
+  );
+
+  function renderTask(task: NonNullable<AIChatMessage["task"]>) {
+    const state = () =>
+      props.isThreadRunning?.(task.threadId)
+        ? TASK_STATES.running
+        : TASK_STATES[taskOutcomes().get(task.threadId) ?? "idle"];
+    return (
+      <button
+        type="button"
+        class="mt-1 flex max-w-full items-center gap-2 rounded-control border border-line bg-surface-sunken px-2.5 py-1.5 text-ui-sm transition-colors hover:border-line-emphasis hover:bg-surface-hover"
+        onClick={() => props.onOpenAgentThread?.(task.threadId)}
+      >
+        <Icon class={`h-3.5 w-3.5 shrink-0 ${state().class}`} name={state().icon} />
+        <span class="truncate font-medium text-accent-text">{task.title}</span>
+        <span class="shrink-0 text-ink-subtle">{state().label}</span>
+        <Icon class="h-3 w-3 shrink-0 text-ink-subtle" name="chevron-right-small" />
+      </button>
+    );
+  }
+
+  function describeInternalRow(message: AIChatMessage, author: ChatAuthor) {
+    if (message.task) {
+      return {
+        name: message.task.title,
+        action: message.task.outcome,
+        label: "Result",
+        icon: "agent-chat" as const,
+      };
+    }
+    if (message.fromBot) {
+      return {
+        name: author.name,
+        action: "sent a message",
+        label: "Message",
+        icon: "agent-chat" as const,
+      };
+    }
+    if (author.bot) {
+      return {
+        name: author.name,
+        action: "ran a scheduled task",
+        label: "Trigger prompt",
+        icon: "refresh" as const,
+      };
+    }
+    return {
+      name: author.name,
+      action: "posted an event",
+      label: "Event",
+      icon: "bolt" as const,
+    };
+  }
+
   function renderInternalRow(message: AIChatMessage, author: ChatAuthor) {
-    const scheduled = !!author.bot;
+    const row = describeInternalRow(message, author);
     return (
       <div class="mx-2 my-1 px-2">
-        <details class="group/trigger">
+        <details class="group/trigger" open={message.fromBot}>
           <summary class="flex cursor-pointer list-none items-center gap-2 text-ink-subtle text-ui-xs">
             <span class="h-px flex-1 bg-surface-active" />
             <span class="flex items-center gap-1.5 whitespace-nowrap rounded-full px-2 py-0.5 transition-colors hover:bg-surface-sunken0/5 hover:text-ink-muted">
-              <Icon
-                class="h-3 w-3 shrink-0 text-ink-subtle"
-                name={scheduled ? "refresh" : "bolt"}
-              />
-              <span class="font-medium text-ink-muted">{author.name}</span>
-              <span>{scheduled ? "ran a scheduled task" : "posted an event"}</span>
+              <Icon class="h-3 w-3 shrink-0 text-ink-subtle" name={row.icon} />
+              <span class="font-medium text-ink-muted">{row.name}</span>
+              <span>{row.action}</span>
               <span class="text-ink-disabled">{formatTime(message.timestamp, lang)}</span>
               <Icon
                 class="h-3 w-3 shrink-0 transition-transform group-open/trigger:rotate-90"
@@ -1111,13 +1178,11 @@ export function AIChatMessages(props: Props) {
             <span class="h-px flex-1 bg-surface-active" />
           </summary>
           <div class="mt-1 rounded-control border border-line bg-surface-sunken px-3 py-2 text-ui-xs leading-relaxed">
-            <div class="mb-1 font-medium text-ink-subtle">
-              {scheduled ? "Trigger prompt" : "Event"}
-            </div>
+            <div class="mb-1 font-medium text-ink-subtle">{row.label}</div>
             <pre class="max-h-80 overflow-auto whitespace-pre-wrap font-mono text-ink-subtle">
               {message.content}
             </pre>
-            <Show when={message.eventFields?.length || message.quiet}>
+            <Show when={!message.task && (message.eventFields?.length || message.quiet)}>
               <EventFields fields={message.eventFields ?? []} quiet={!!message.quiet} />
             </Show>
           </div>
@@ -1919,30 +1984,8 @@ export function AIChatMessages(props: Props) {
                   }
                 </Show>
 
-                <Show when={message.role === "thread" && message.threadId}>
-                  {(threadId) =>
-                    renderRow(
-                      message,
-                      <button
-                        type="button"
-                        class="mt-1 flex items-center gap-2 rounded-control border border-line bg-surface-sunken px-2.5 py-1.5 text-ui-sm transition-colors hover:border-line-emphasis hover:bg-surface-hover"
-                        onClick={() => props.onOpenAgentThread?.(threadId())}
-                      >
-                        <Icon
-                          class="h-3.5 w-3.5 animate-spin text-ink-subtle"
-                          name="spinner"
-                        />
-                        <span class="font-medium text-accent-text">
-                          {message.content}
-                        </span>
-                        <Icon
-                          class="h-3 w-3 text-ink-subtle"
-                          name="chevron-right-small"
-                        />
-                      </button>,
-                      false,
-                    )
-                  }
+                <Show when={message.role === "task" && message.task}>
+                  {(task) => renderRow(message, renderTask(task()), false)}
                 </Show>
 
                 <Show when={message.role === "tool" && toolRuns().get(message)}>

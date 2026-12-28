@@ -14,6 +14,7 @@ import type { AgentSpace, ToolConfig } from "#agent/toolkit/config.ts";
 import type { ConnectOffer } from "#agent/tools/connectIntegration.ts";
 import type { ScreenContext } from "#agent/tools/readScreen.ts";
 import type { AskApproval } from "#agent/tools/requestApproval.ts";
+import type { SubagentCall } from "#agent/tools/subagents.ts";
 import type { PdfReader } from "#files/pdf.ts";
 import { getAIProvider, getImageProvider } from "#integrations/aiConfig.ts";
 import type { McpSurface, McpToolRef } from "#integrations/mcp/servers.ts";
@@ -51,7 +52,7 @@ type AgentTurnRequest = {
   screen?: ScreenContext;
   voiceTurn?: boolean;
   voiceContext?: string;
-  hasRunnerAgent: boolean;
+  subagents: "turn" | "threads" | "none";
 };
 
 export type AgentHostCall =
@@ -73,7 +74,7 @@ export type AgentHostCall =
       method: "askApproval";
       args: [turnId: number, request: Parameters<AskApproval>[0]];
     }
-  | { method: "runRunnerAgent"; args: [turnId: number, task: string] };
+  | { method: "manageSubagents"; args: [turnId: number, call: SubagentCall] };
 
 export type AgentWorkerRequest =
   | { type: "run"; turnId: number; request: AgentTurnRequest }
@@ -218,9 +219,12 @@ export function createAgentRuntime(options: {
             callHost({ method: "callMcpTool", args: [turnId, ref, args] }),
         })),
         askApproval,
-        runnerAgent: request.hasRunnerAgent
-          ? (task) => callHost({ method: "runRunnerAgent", args: [turnId, task] })
-          : undefined,
+        subagents: {
+          turn: undefined,
+          threads: (call: SubagentCall) =>
+            callHost({ method: "manageSubagents", args: [turnId, call] }),
+          none: null,
+        }[request.subagents],
       })),
       provider,
       fetch: providerFetch(fetch, provider),
