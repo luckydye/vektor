@@ -89,7 +89,6 @@ const CATEGORIES = [
 ];
 
 const NARRATIVE_HTML = `
-<h1>Spring launch narrative</h1>
 <p>The spring release gives creative teams a calmer place to turn scattered thinking into durable, connected knowledge.</p>
 <h2>The promise</h2>
 <blockquote><p><em>One collaborative workspace for the notes, decisions, data, and visual thinking that move a team forward.</em></p></blockquote>
