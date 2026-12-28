@@ -1,10 +1,15 @@
-import { and, desc, eq, inArray, like, lt, or, sql } from "drizzle-orm";
+import { and, desc, eq, like, lt, or, type SQL, type SQLWrapper, sql } from "drizzle-orm";
 import { GROUP_NAME_PATTERN, PUBLIC_GROUP } from "./groups.ts";
 import { user } from "./schema.ts";
 import type { Database, UserAccount, UserDirectory } from "./types.ts";
 
 /** D1 takes 100 parameters in a statement, and each group is one. */
 const GROUPS_PER_QUERY = 50;
+
+/** An `IN` whose list is one parameter, however long it is. */
+function inList(column: SQLWrapper, values: string[]): SQL {
+  return sql`${column} IN (SELECT value FROM json_each(${JSON.stringify(values)}))`;
+}
 
 function parseGroups(stored: string | null): string[] {
   if (!stored) return [];
@@ -50,7 +55,7 @@ export function createUserDirectory(db: () => Database): UserDirectory {
       const rows = await db()
         .select()
         .from(user)
-        .where(inArray(user.id, [...userIds]))
+        .where(inList(user.id, [...userIds]))
         .$withCache();
       return rows.map(toAccount);
     },
@@ -61,7 +66,7 @@ export function createUserDirectory(db: () => Database): UserDirectory {
       const rows = await db()
         .select({ id: user.id })
         .from(user)
-        .where(inArray(sql<string>`lower(${user.email})`, normalized));
+        .where(inList(sql`lower(${user.email})`, normalized));
       return rows.map(({ id }) => id);
     },
 
