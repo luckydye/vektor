@@ -89,6 +89,7 @@ export interface OidcConfig {
   AUTH_AUDIENCE?: string;
   AUTH_SCOPES?: string;
   AUTH_GROUPS_CLAIM?: string;
+  AUTH_LINK_BY_EMAIL?: string;
 }
 
 export interface IdentityLogger {

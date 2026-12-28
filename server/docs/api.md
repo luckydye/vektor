@@ -117,6 +117,7 @@ since most access tokens carry no email to create the person with.
 | `VEKTOR_AUTH_AUDIENCE` | The `aud` bearer access tokens must carry; the client id when unset |
 | `VEKTOR_AUTH_SCOPES` | Scopes asked at sign-in; `openid profile email offline_access` when unset |
 | `VEKTOR_AUTH_GROUPS_CLAIM` | The claim naming the user's groups; `groups` when unset |
+| `VEKTOR_AUTH_LINK_BY_EMAIL` | `1` keeps the accounts of an instance that signed people in itself |
 
 The issuer must allow `<VEKTOR_SITE_URL>/api/auth/oidc/callback` as a redirect URI and
 `<VEKTOR_SITE_URL>/` as a post-logout redirect URI. `AUTH_SECRET` seals the session
@@ -124,6 +125,12 @@ cookie and `VEKTOR_SITE_URL` is required. A session lasts as long as the issuer'
 and is renewed with its refresh token, which is also when the user's groups are re-read.
 Behind a load balancer with several replicas, use sticky sessions if the issuer rotates
 refresh tokens.
+
+To move an instance with existing accounts, set `VEKTOR_AUTH_LINK_BY_EMAIL=1`. A person's
+first sign-in at the issuer is then linked to the account with the same email, which keeps
+its id, permissions and content. Without it that sign-in is refused. Set it only for an
+issuer whose emails you trust: whoever it says has an address gets that account. An address
+the issuer marks as unverified is never linked.
 
 ## Authorization
 

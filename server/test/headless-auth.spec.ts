@@ -1,6 +1,10 @@
 import { createPublicKey, generateKeyPairSync, sign } from "node:crypto";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
+  createTestUser,
   startTestServer,
   type TestServerProcess,
   testBaseUrl,
@@ -307,3 +311,79 @@ describe("headless auth", () => {
     expect(cookiesFrom(response)).toContain("vektor.oidc_session=");
   });
 });
+
+describe.skipIf(process.env.VEKTOR_TEST_WORKER === "1" || process.env.VEKTOR_TEST_BASE_URL)(
+  "moving an instance with accounts to an issuer",
+  () => {
+    const port = 7594;
+    const baseUrl = testBaseUrl(port);
+    const dataDir = mkdtempSync(join(tmpdir(), "vektor-link-"));
+    const settings = {
+      VEKTOR_DATA_DIR: dataDir,
+      VEKTOR_API_ONLY: "1",
+      VEKTOR_SITE_URL: baseUrl,
+      AUTH_SECRET: "headless-auth-test-secret-do-not-use-in-production",
+    };
+    let server: ReturnType<typeof Bun.spawn> | undefined;
+
+    async function restart(env: Record<string, string>) {
+      server?.kill();
+      await server?.exited;
+      server = startTestServer(port, { ...settings, ...env }) as ReturnType<
+        typeof Bun.spawn
+      >;
+      await waitForServer(baseUrl);
+    }
+
+    function me(sub: string, email: string, claims: Record<string, unknown> = {}) {
+      const now = Math.floor(Date.now() / 1000);
+      const token = signJwt({
+        iss: issuer.origin,
+        aud: CLIENT_ID,
+        sub,
+        email,
+        iat: now,
+        exp: now + 300,
+        ...claims,
+      });
+      return fetch(`${baseUrl}/api/v1/users/me`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+    }
+
+    afterAll(async () => {
+      server?.kill();
+      await server?.exited;
+      rmSync(dataDir, { recursive: true, force: true });
+    });
+
+    it("links people to their account by email, once and only when told to", async () => {
+      await restart({ VEKTOR_EMAIL_AUTH: "1" });
+      const person = await createTestUser(baseUrl, "Existing Person", "existing");
+
+      const headless = {
+        VEKTOR_AUTH_ISSUER: issuer.origin,
+        VEKTOR_AUTH_CLIENT_ID: CLIENT_ID,
+      };
+      await restart(headless);
+      expect((await me("subject-a", person.email)).status).toBe(401);
+
+      await restart({ ...headless, VEKTOR_AUTH_LINK_BY_EMAIL: "1" });
+      const unverified = await me("subject-a", person.email, { email_verified: false });
+      expect(unverified.status).toBe(401);
+
+      const together = await Promise.all(
+        Array.from({ length: 8 }, () => me("subject-a", person.email.toUpperCase())),
+      );
+      for (const response of together) {
+        expect(response.status).toBe(200);
+        expect((await response.json()).id).toBe(person.userId);
+      }
+
+      expect((await me("subject-b", person.email)).status).toBe(401);
+
+      const renamed = await me("subject-a", `renamed-${person.email}`);
+      expect((await renamed.json()).id).toBe(person.userId);
+    }, 60_000);
+  },
+);

@@ -39,4 +39,5 @@ signs people in before the request arrives, has little left to write:
 - Set `email_verified` in the claims when the issuer vouches for the address but
   does not say so: notification emails only go to verified addresses.
 - An account is found by the token's `sub`. Someone who already has an account
-  with the same email from another provider cannot sign in until it is migrated.
+  with the same email from another provider is refused, unless `linkByEmail` is
+  set; then the `sub` is linked to that account.
