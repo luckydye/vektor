@@ -55,7 +55,13 @@ export function Navigation(props: {
   const drafts = useExtensionDrafts();
   const { isOpen: isDraftOpen, toggle: toggleDraft } = useDraftPanels();
   const visibleApps = createMemo(() =>
-    layout.sidebarApps().filter(({ id }) => !layout.sidebar().hiddenApps.includes(id)),
+    layout
+      .sidebarApps()
+      .filter(
+        ({ id }) =>
+          !layout.sidebar().hiddenApps.includes(id) &&
+          !(layout.homeAvailable() && layout.homeApp()?.id === id),
+      ),
   );
   const visibleSections = createMemo(() =>
     layout
