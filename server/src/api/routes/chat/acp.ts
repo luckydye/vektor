@@ -419,11 +419,22 @@ export const POST: ApiRouteHandler = (context) =>
         const parsedVoice = parseVoiceRequest(params.voice);
         const screen = parseScreenContext(params.screen);
 
+        const MAX_PROMPT_CHARS = 20_000;
+        const MAX_ADDITIONAL_CONTEXT_CHARS = 10_000;
+
         if (documentId !== undefined && typeof documentId !== "string") {
           return badRequestResponse("params.documentId must be a string");
         }
         if (additionalContext !== undefined && typeof additionalContext !== "string") {
           return badRequestResponse("params.additionalContext must be a string");
+        }
+        if (
+          typeof additionalContext === "string" &&
+          additionalContext.length > MAX_ADDITIONAL_CONTEXT_CHARS
+        ) {
+          return badRequestResponse(
+            `params.additionalContext must be at most ${MAX_ADDITIONAL_CONTEXT_CHARS} characters`,
+          );
         }
         if (timeZone !== undefined && !isTimeZone(timeZone)) {
           return badRequestResponse("params.timeZone must be an IANA time zone");
@@ -446,6 +457,12 @@ export const POST: ApiRouteHandler = (context) =>
         ) {
           return badRequestResponse(
             "params.prompt must be a non-empty array with a text entry",
+          );
+        }
+        const promptText = (prompt[0] as { text: string }).text;
+        if (promptText.length > MAX_PROMPT_CHARS) {
+          return badRequestResponse(
+            `params.prompt text must be at most ${MAX_PROMPT_CHARS} characters`,
           );
         }
         const { session, userId, jobToken } = await requireChatSession(
@@ -476,15 +493,19 @@ export const POST: ApiRouteHandler = (context) =>
           return badRequestResponse("This bot is archived; restore it before posting");
         }
 
+        const allowHiddenContext =
+          session.visibility !== "space" || Boolean(credentials.jobToken);
         const round = postChatMessage(
           services,
           session,
           {
             authorId: userId,
-            text: (prompt[0] as { text: string }).text,
+            text: promptText,
             attachments,
             imageAttachments,
-            additionalContext: (additionalContext as string | undefined) || undefined,
+            additionalContext: allowHiddenContext
+              ? (additionalContext as string | undefined) || undefined
+              : undefined,
             documentId: documentId as string | undefined,
             timeZone: timeZone as string | undefined,
             screen,
