@@ -37,6 +37,8 @@ export function useBotChannels() {
   return data;
 }
 
+const RECENT_THREADS = 5;
+
 export function useChatThreads(channelId: Accessor<string | null>) {
   const { currentSpaceId } = useSpace();
   useChatSync(currentSpaceId);
@@ -48,6 +50,16 @@ export function useChatThreads(channelId: Accessor<string | null>) {
   });
   return {
     byId: createMemo(() => new Map((data() ?? []).map((thread) => [thread.id, thread]))),
+    /** Each with the latest first, as the server lists them. */
+    groups: createMemo(() => {
+      const threads = data() ?? [];
+      const finished = threads.filter((thread) => !thread.running);
+      return {
+        running: threads.filter((thread) => thread.running),
+        recent: finished.slice(0, RECENT_THREADS),
+        older: finished.slice(RECENT_THREADS),
+      };
+    }),
     /** The threads on a message; a subagent's hangs on none. */
     byRootSeq: createMemo(
       () =>

@@ -15,6 +15,7 @@ import {
 } from "#components/DocumentPanel.tsx";
 import { FilePreviews } from "#components/FilePreviews.tsx";
 import { Icon } from "#components/Icon.tsx";
+import { ThreadsMenu } from "#components/ThreadsMenu.tsx";
 import { useQueryClient } from "#composeables/query.ts";
 import {
   useBotActions,
@@ -383,6 +384,11 @@ export function BotChannelView() {
                     </div>
                   </div>
                   <span class="flex-1 max-md:hidden" />
+                  <ThreadsMenu
+                    threads={threads.groups()}
+                    openThreadId={thread()?.id}
+                    onOpen={showThread}
+                  />
                   <button
                     type="button"
                     aria-label="Chat images"
