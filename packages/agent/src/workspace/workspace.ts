@@ -1,11 +1,15 @@
-import { Bash, type CustomCommand } from "just-bash";
+import type { Bash, CustomCommand } from "just-bash";
 import type { AgentFetch } from "#agent-lib/types.ts";
 import { shellFetch } from "./fetch.ts";
 import { JavascriptRunner, type RunScript, type ScriptFunctions } from "./javascript.ts";
 import { captureSnapshot, fingerprint, parseSnapshot, restoreFiles } from "./snapshot.ts";
 import { unzipCommand, zipCommand, zipinfoCommand } from "./zip.ts";
 
+export type LoadShell = () => Promise<Pick<typeof import("just-bash"), "Bash">>;
+
 export type WorkspaceOptions = {
+  /** Loads the shell once it is needed, since it is too large to be part of every start. */
+  loadShell: LoadShell;
   /** Serves `curl` and the scripts' `fetch`; it decides what the model may reach. */
   fetch: AgentFetch;
   /** Commands of the host, next to the usual ones. */
@@ -30,6 +34,7 @@ export class Workspace {
     snapshot?: Uint8Array | null,
   ): Promise<Workspace> {
     const state = snapshot ? parseSnapshot(snapshot) : undefined;
+    const { Bash } = await options.loadShell();
     const bash = new Bash({
       cwd: state?.cwd,
       env: state?.env,

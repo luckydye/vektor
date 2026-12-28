@@ -1,9 +1,12 @@
 import type { PdfReader } from "#files/pdf.ts";
 import { __wbg_reset_state, initSync, inspect, renderPage } from "./wasm/pdf.js";
-import pdfModule from "./wasm/pdf_bg.wasm";
 
-/** Starts over afterwards: WebAssembly memory never shrinks, and a crash leaves it broken. */
-function withReader<T>(read: () => T): T {
+/**
+ * Loads the reader only when used, to keep it out of the startup of the Worker. Starts over
+ * afterwards: WebAssembly memory never shrinks, and a crash leaves it broken.
+ */
+async function withReader<T>(read: () => T): Promise<T> {
+  const { default: pdfModule } = await import("./wasm/pdf_bg.wasm");
   initSync({ module: pdfModule });
   try {
     return read();

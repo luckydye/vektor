@@ -27,7 +27,11 @@ type ModelRequest = {
   // biome-ignore lint/suspicious/noExplicitAny: the body has the shape of whichever provider is called
   body: any;
 };
-type Script = Reply | number | Response | ((request: ModelRequest) => Reply | Promise<Reply>);
+type Script =
+  | Reply
+  | number
+  | Response
+  | ((request: ModelRequest) => Reply | Promise<Reply>);
 
 /** What the model answers, one entry per request; a number is an HTTP failure. */
 let script: Script[] = [];
@@ -141,7 +145,7 @@ const agentWith = (options: Partial<AgentOptions> = {}) =>
     instructions: "Be helpful.",
     tools: [bashTool()],
     fetch: fakeFetch,
-    workspace: { fetch: fakeFetch },
+    workspace: { fetch: fakeFetch, loadShell: () => import("just-bash") },
     ...options,
   });
 
@@ -444,6 +448,7 @@ describe("the workspace", () => {
       tools: [bashTool(), javascriptTool()],
       workspace: {
         fetch: fakeFetch,
+        loadShell: () => import("just-bash"),
         javascript: {
           run: runNativeScript,
           functions: (bash) => ({
@@ -530,9 +535,9 @@ describe("providers", () => {
       type: "input_image",
       image_url: "data:image/png;base64,iVBORw0KGgo=",
     });
-    await expect(session.prompt(image, { provider: openCode("glm-5.2") })).rejects.toThrow(
-      "does not support image input",
-    );
+    await expect(
+      session.prompt(image, { provider: openCode("glm-5.2") }),
+    ).rejects.toThrow("does not support image input");
   });
 
   it.each([

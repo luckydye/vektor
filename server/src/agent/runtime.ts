@@ -6,6 +6,7 @@ import {
   createAgent,
   type InstanceAIProvider,
   type IntegrationAIProvider,
+  type LoadShell,
   type RunScript,
 } from "@vektorapp/agent";
 import type { AgentEvent } from "#agent/agent.ts";
@@ -126,9 +127,10 @@ export function createAgentRuntime(options: {
   pdf: PdfReader;
   /** Runs the scripts agents write. */
   runScript: RunScript;
+  loadShell: LoadShell;
   post(message: AgentWorkerResponse): void;
 }): (message: AgentWorkerRequest) => void {
-  const { fetch, fetchWorkersAI, fetchApi, pdf, runScript, post } = options;
+  const { fetch, fetchWorkersAI, fetchApi, pdf, runScript, loadShell, post } = options;
   const chats = new Map<string, ChatWorkspace>();
 
   function dropIdleChats(now: number) {
@@ -247,6 +249,7 @@ export function createAgentRuntime(options: {
       workspace: vektorWorkspace(configRef, {
         fetch,
         runScript,
+        loadShell,
         host,
         userId: request.userId ?? null,
         integrationCommands: integrationSurface.commands,

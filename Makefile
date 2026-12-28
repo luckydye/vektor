@@ -94,6 +94,7 @@ $(JOBS_WASM): $(call wasm_sources,jobs-wasm) server/native/exec/src/run.rs $(job
 build-worker: native-core-wasm native-pdf-wasm native-exec-wasm native-jobs-wasm ## Build the web client and the WebAssembly modules for Cloudflare Workers.
 	cd server && bun ./scripts/build-web.ts
 	cd server && bun ./scripts/client-manifest.ts
+	cd server && bun ./scripts/worker-shell.ts
 	cd server && cp src/services/cloudflare/assets/_headers src/services/cloudflare/assets/.assetsignore dist/client/
 
 .PHONY: r2-expire

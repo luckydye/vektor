@@ -20,6 +20,7 @@ const receive = createAgentRuntime({
   fetchApi: fetchApiByUrl,
   pdf: nativePdfReader,
   runScript: runNativeScript,
+  loadShell: () => import("just-bash"),
   post: (message) => ctx.postMessage(message),
 });
 

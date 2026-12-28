@@ -1,12 +1,7 @@
 import { posix } from "node:path";
 import { bashTool, isToolImage } from "@vektorapp/agent";
 import { htmlTableToCsv } from "@vektorapp/spreadsheet/table";
-import {
-  type Command,
-  type CommandContext,
-  defineCommand,
-  type ExecResult,
-} from "just-bash";
+import type { Command, CommandContext, ExecResult } from "just-bash";
 import type { AgentHost, IntegrationAgentCommand } from "#agent/agent.ts";
 import { apiRequest, apiResponse, spacePath } from "#agent/toolkit/api.ts";
 import type { ToolConfig } from "#agent/toolkit/config.ts";
@@ -33,15 +28,20 @@ export function bashCommands(
 ): Command[] {
   const { host, userId, integrationCommands } = options;
   const { spaceId } = configRef.current;
+  const command = (name: string, execute: Command["execute"]): Command => ({
+    name,
+    trusted: true,
+    execute,
+  });
   return [
-    defineCommand("vektor", (args, ctx) => vektor(args, ctx, configRef.current)),
+    command("vektor", (args, ctx) => vektor(args, ctx, configRef.current)),
     ...["html-to-csv", "html-table-to-csv"].map((name) =>
-      defineCommand(name, (args, ctx) => htmlToCsv(name, args, ctx)),
+      command(name, (args, ctx) => htmlToCsv(name, args, ctx)),
     ),
-    ...integrationCommands.map((command) =>
-      defineCommand(command.name, (args) =>
+    ...integrationCommands.map((integrationCommand) =>
+      command(integrationCommand.name, (args) =>
         host.runIntegrationCommand({
-          command,
+          command: integrationCommand,
           spaceId,
           userId,
           jobToken: configRef.current.jobToken,

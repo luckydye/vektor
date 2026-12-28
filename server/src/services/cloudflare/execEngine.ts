@@ -2,7 +2,6 @@ import { randomFillSync } from "node:crypto";
 import type { RunScript } from "@vektorapp/agent";
 import type { JsModule } from "#services/services.ts";
 import { attempt } from "./answer.ts";
-import execModule from "./wasm/exec.wasm";
 
 type Question = (address: number, length: number) => bigint;
 
@@ -31,7 +30,13 @@ const decoder = new TextDecoder();
 export class ExecEngine {
   readonly exports: Exports;
 
-  constructor() {
+  /** Loads the engine only here, because all that a Worker imports up front counts against its startup limit. */
+  static async open(): Promise<ExecEngine> {
+    const { default: execModule } = await import("./wasm/exec.wasm");
+    return new ExecEngine(execModule);
+  }
+
+  constructor(execModule: WebAssembly.Module) {
     const { exports } = new WebAssembly.Instance(execModule, {
       env: {
         now: () => Date.now(),

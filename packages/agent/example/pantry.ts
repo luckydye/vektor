@@ -52,7 +52,7 @@ export function createPantryAgent(provider: AIProvider, pantry: Record<string, n
     instructions: "You help in a kitchen. Look at the pantry before you suggest a dish.",
     tools: [checkPantry, takeFromPantry, bashTool()],
     fetch,
-    workspace: { fetch },
+    workspace: { fetch, loadShell: () => import("just-bash") },
     steps: [stopLongTurns],
   });
 }

@@ -1,6 +1,7 @@
 import type {
   AgentTool,
   ChatMessage,
+  LoadShell,
   RunScript,
   WorkspaceOptions,
 } from "@vektorapp/agent";
@@ -109,6 +110,7 @@ export function vektorWorkspace(
     fetch: SafeFetch;
     /** Runs the scripts agents write. */
     runScript: RunScript;
+    loadShell: LoadShell;
     host: Pick<AgentHost, "runIntegrationCommand">;
     userId: string | null;
     integrationCommands: IntegrationAgentCommand[];
@@ -116,6 +118,7 @@ export function vektorWorkspace(
 ): WorkspaceOptions {
   return {
     fetch: options.fetch,
+    loadShell: options.loadShell,
     commands: bashCommands(configRef, options),
     javascript: { run: options.runScript, functions: javascriptFunctions(configRef) },
   };

@@ -2,6 +2,7 @@ import { type AgentWorkerRequest, createAgentRuntime } from "#agent/runtime.ts";
 import type { AgentProcess, Services, StartAgent } from "#services/services.ts";
 import { currentCore, type RunningCore } from "./core.ts";
 import { runObjectScript } from "./jobs.ts";
+import { loadShell } from "./shell/index.ts";
 import { stayAwake } from "./stayAwake.ts";
 
 type AgentParts = Pick<Services, "fetch" | "fetchWorkersAI" | "fetchApi" | "pdf">;
@@ -21,6 +22,7 @@ function openRuntime(
     fetchApi,
     pdf,
     runScript: runObjectScript,
+    loadShell,
     post(message) {
       if (message.type === "done" || message.type === "failed") {
         turns.get(message.turnId)?.();

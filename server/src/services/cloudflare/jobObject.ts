@@ -1,7 +1,7 @@
 import { DurableObject } from "cloudflare:workers";
 import { posix } from "node:path";
 import type { ScriptHost } from "@vektorapp/agent";
-import { InMemoryFs } from "just-bash";
+import type { InMemoryFs } from "just-bash";
 import { VEKTOR_JOB_GLOBALS } from "#jobs/globals.ts";
 import {
   asBuffer,
@@ -15,6 +15,7 @@ import type { JobRequest } from "#runners/contract.ts";
 import { type Answer, attempt, unwrapAnswer } from "./answer.ts";
 import { ExecEngine } from "./execEngine.ts";
 import { workerFetch } from "./fetch.ts";
+import { loadShell } from "./shell/index.ts";
 
 const MAX_SLEEP_MS = 5 * 60_000;
 
@@ -31,26 +32,32 @@ function scratchPath(path: unknown): string {
 
 /** The scratch directory of one run, in memory because the object has no disk. */
 function scratchFunctions(): Functions {
-  const files = new InMemoryFs();
+  let files: Promise<InMemoryFs> | undefined;
+  const scratch = () => {
+    files ??= loadShell().then((shell) => new shell.InMemoryFs());
+    return files;
+  };
   return {
-    scratchRead: async (path) => toBytes(await files.readFileBuffer(scratchPath(path))),
-    scratchReadText: (path) => files.readFile(scratchPath(path)),
+    scratchRead: async (path) =>
+      toBytes(await (await scratch()).readFileBuffer(scratchPath(path))),
+    scratchReadText: async (path) => (await scratch()).readFile(scratchPath(path)),
     async scratchWrite(path, content) {
       const file = scratchPath(path);
       const data = asBuffer(content);
       checkPayloadSize(data.length, `scratch write to ${asText(path)}`);
-      await files.mkdir(posix.dirname(file), { recursive: true });
-      await files.writeFile(file, data);
+      const fs = await scratch();
+      await fs.mkdir(posix.dirname(file), { recursive: true });
+      await fs.writeFile(file, data);
     },
     async scratchList(path) {
-      const entries = await files.readdirWithFileTypes(
-        asText(path) ? scratchPath(path) : "/",
-      );
+      const directory = asText(path) ? scratchPath(path) : "/";
+      const entries = await (await scratch()).readdirWithFileTypes(directory);
       return entries.map(({ name, isDirectory }) => ({ name, directory: isDirectory }));
     },
-    scratchRemove: (path) =>
-      files.rm(scratchPath(path), { recursive: true, force: true }),
-    scratchMkdir: (path) => files.mkdir(scratchPath(path), { recursive: true }),
+    scratchRemove: async (path) =>
+      (await scratch()).rm(scratchPath(path), { recursive: true, force: true }),
+    scratchMkdir: async (path) =>
+      (await scratch()).mkdir(scratchPath(path), { recursive: true }),
   };
 }
 
@@ -81,7 +88,7 @@ export class JobObject extends DurableObject {
       if (!answer) throw new Error("This run is over");
       return unwrapAnswer(answer);
     };
-    const engine = new ExecEngine();
+    const engine = await ExecEngine.open();
     const local: Functions = {
       ...engineFunctions(engine),
       ...scratchFunctions(),
@@ -130,7 +137,10 @@ export class JobObject extends DurableObject {
       },
       log,
     };
-    return attempt(() => new ExecEngine().run(script, host, this.stopped.signal));
+    return attempt(async () => {
+      const engine = await ExecEngine.open();
+      return engine.run(script, host, this.stopped.signal);
+    });
   }
 
   stop(reason: string): void {

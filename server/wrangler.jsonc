@@ -6,7 +6,15 @@
   "compatibility_flags": [
     "nodejs_compat"
   ],
+  // The modules in here are uploaded on their own and load once something imports them.
+  "find_additional_modules": true,
+  "base_dir": "src/services/cloudflare/shell",
   "rules": [
+    {
+      "type": "ESModule",
+      "globs": ["**/*.mjs"],
+      "fallthrough": true
+    },
     {
       "type": "Data",
       "globs": ["**/*.ttf"],

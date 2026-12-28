@@ -21,6 +21,7 @@ src/core/wasm/*
 native/pdf-wasm/target/
 native/exec-wasm/target/
 native/jobs-wasm/target/
+src/services/cloudflare/shell/just-bash.mjs
 src/services/cloudflare/wasm/*
 !src/services/cloudflare/wasm/jobs.d.ts
 !src/services/cloudflare/wasm/pdf.d.ts
