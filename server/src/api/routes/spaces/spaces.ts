@@ -23,6 +23,7 @@ import {
   InvalidSpaceSlugError,
   SpaceSlugTakenError,
 } from "#spaces/spaces.ts";
+import { spaceSlugOfHost } from "#utils/spaceAddress.ts";
 import {
   splitPreferencesByScope,
   validateSpacePreferences,
@@ -39,6 +40,7 @@ import {
  */
 export const GET: ApiRouteHandler = (context) =>
   withApiErrorHandling(async () => {
+    const hostSlug = spaceSlugOfHost(new URL(context.req.url).host);
     const rawToken = extractAccessToken(context.var.credentials);
     if (rawToken) {
       const spaceId = requireSpaceQuery(context);
@@ -47,14 +49,18 @@ export const GET: ApiRouteHandler = (context) =>
       if (!(await validateAccessToken(context.var.services, spaceId, rawToken)))
         return jsonResponse([]);
       const space = await getSpace(context.var.services, spaceId);
-      return jsonResponse(space ? [space] : []);
+      return jsonResponse(space && (!hostSlug || space.slug === hostSlug) ? [space] : []);
     }
     const user = context.var.user;
     if (user) {
-      const spaces = await listUserSpaces(context.var.services, user.id);
+      const spaces = (await listUserSpaces(context.var.services, user.id)).filter(
+        (space) => !hostSlug || space.slug === hostSlug,
+      );
       return jsonResponse(spaces);
     }
-    const spaces = await listPublicSpaces(context.var.services);
+    const spaces = (await listPublicSpaces(context.var.services)).filter(
+      (space) => !hostSlug || space.slug === hostSlug,
+    );
     return jsonResponse(spaces);
   }, "Failed to list spaces");
 
