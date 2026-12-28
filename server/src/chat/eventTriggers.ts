@@ -1,3 +1,5 @@
+import { canAccess } from "#acl/guards.ts";
+import { Permission, ResourceType } from "#acl/permissions.ts";
 import { postChatEvents, waitForChatIdle } from "#chat/turns.ts";
 import { invoke } from "#core/client.ts";
 import type { EventTrigger } from "#core/types.ts";
@@ -162,6 +164,37 @@ async function flush(services: Services, spaceId: string, key: string): Promise<
   );
 }
 
+function eventDocumentId(topic: string, data: unknown): string | null {
+  if (topic.startsWith("document:")) return topic.slice("document:".length) || null;
+  if (topic.startsWith("document-comments:")) {
+    return topic.slice("document-comments:".length) || null;
+  }
+  if (data && typeof data === "object" && "documentId" in data) {
+    const value = (data as { documentId?: unknown }).documentId;
+    if (typeof value === "string" && value) return value;
+  }
+  return null;
+}
+
+async function triggerMaySeeEvent(
+  services: Services,
+  spaceId: string,
+  trigger: EventTrigger,
+  topic: string,
+  data: unknown,
+): Promise<boolean> {
+  const documentId = eventDocumentId(topic, data);
+  const target = documentId
+    ? { type: ResourceType.DOCUMENT, id: documentId }
+    : { type: ResourceType.SPACE, id: spaceId };
+  const botPrincipal = `bot:${trigger.sessionId}`;
+  const [creatorOk, botOk] = await Promise.all([
+    canAccess(services, spaceId, target, trigger.createdBy, Permission.VIEWER),
+    canAccess(services, spaceId, target, botPrincipal, Permission.VIEWER),
+  ]);
+  return creatorOk && botOk;
+}
+
 async function dispatch(
   services: Services,
   envelope: RealtimeEventEnvelope,
@@ -180,6 +213,17 @@ async function dispatch(
         continue;
       }
       if (trigger.match !== null && !matchesTriggerPattern(event.data, trigger.match)) {
+        continue;
+      }
+      if (
+        !(await triggerMaySeeEvent(
+          services,
+          envelope.spaceId,
+          trigger,
+          event.topic,
+          event.data ?? null,
+        ))
+      ) {
         continue;
       }
       const entry = fired.get(trigger.id) ?? { trigger, events: [] };
