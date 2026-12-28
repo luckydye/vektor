@@ -1,6 +1,7 @@
 import {
   badRequestResponse,
   errorResponse,
+  forbiddenResponse,
   jsonResponse,
   notFoundResponse,
   parseJsonBody,
@@ -26,12 +27,14 @@ const sameRole = (a: string | null | undefined, b: string | null | undefined) =>
  * what marks the proposal applied, and how the bot learns of it.
  *
  * @tag AI
- * @jobToken
  * @body
  */
 export const POST: ApiRouteHandler = (context) =>
   withApiErrorHandling(async () => {
     const { services, credentials } = context.var;
+    if (credentials.jobToken) {
+      throw forbiddenResponse("Only a person can apply a role proposal");
+    }
     const spaceId = requireParam(context.var.params, "spaceId");
     const sessionId = requireParam(context.var.params, "sessionId");
     const { session, channel, userId } = await requireChatSession(

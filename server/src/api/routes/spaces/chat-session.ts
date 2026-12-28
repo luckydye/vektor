@@ -80,6 +80,7 @@ export const PATCH: ApiRouteHandler = (context) =>
     if (session.parentSessionId) {
       throw badRequestResponse("Only a bot's channel can be edited");
     }
+    assertMayManage(userId, session);
 
     const body = await parseJsonBody<Record<string, unknown>>(context.req.raw);
     const title = optionalText(body, "title");
@@ -105,7 +106,6 @@ export const PATCH: ApiRouteHandler = (context) =>
     if (archived !== undefined && typeof archived !== "boolean") {
       throw badRequestResponse("archived must be a boolean");
     }
-    if (archived !== undefined) assertMayManage(userId, session);
 
     await invoke(
       spaceId,
