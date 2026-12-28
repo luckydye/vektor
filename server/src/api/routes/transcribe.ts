@@ -45,13 +45,17 @@ export const POST: ApiRouteHandler = (context) =>
 
       const url = new URL(context.req.url);
       const sampleRate = readSampleRate(url.searchParams.get("sampleRate"));
-      const body = new Uint8Array(await context.req.arrayBuffer());
+      const declaredLength = Number(context.req.header("content-length") ?? "");
+      if (Number.isFinite(declaredLength) && declaredLength > MAX_BODY_BYTES) {
+        return errorResponse("recording is too large", 413);
+      }
 
+      const body = await readBodyCapped(context.req.raw, MAX_BODY_BYTES);
+      if (body === null) {
+        return errorResponse("recording is too large", 413);
+      }
       if (body.byteLength === 0) {
         throw badRequestResponse("request body is empty");
-      }
-      if (body.byteLength > MAX_BODY_BYTES) {
-        return errorResponse("recording is too large", 413);
       }
 
       const { samples, sampleRate: detectedRate } = decodeRecording(body, sampleRate);
@@ -97,4 +101,36 @@ function readSampleRate(raw: string | null): number {
     throw badRequestResponse("sampleRate must be between 8000 and 192000");
   }
   return Math.round(value);
+}
+
+async function readBodyCapped(
+  request: Request,
+  maxBytes: number,
+): Promise<Uint8Array | null> {
+  const stream = request.body;
+  if (!stream) return new Uint8Array(0);
+  const reader = stream.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel().catch(() => {});
+        return null;
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  const out = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    out.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return out;
 }

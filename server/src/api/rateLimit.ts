@@ -70,6 +70,7 @@ const ROUTE_RULES: readonly RouteRule[] = [
   { pattern: "/api/v1/search", max: 60, windowMs: MINUTE },
   { pattern: "/api/v1/url-metadata", max: 120, windowMs: MINUTE },
   { pattern: "/api/v1/proxy-media", max: 120, windowMs: MINUTE },
+  { pattern: "/api/v1/transcribe", methods: ["POST"], max: 30, windowMs: MINUTE },
   {
     pattern: "/api/v1/spaces/[spaceId]/uploads/[...path]",
     max: 300,
