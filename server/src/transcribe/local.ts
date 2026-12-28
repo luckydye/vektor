@@ -325,7 +325,10 @@ export function createLocalTranscriber(): Transcriber {
       assertOutsideTransaction("platform.transcriber.transcribe");
 
       const started = performance.now();
-      if (input.sampleRate <= 0 || input.samples.length / input.sampleRate > engine.maxSeconds) {
+      if (
+        input.sampleRate <= 0 ||
+        input.samples.length / input.sampleRate > engine.maxSeconds
+      ) {
         throw new TranscriptionRejectedError(
           `recordings are limited to ${engine.maxSeconds} seconds`,
         );
