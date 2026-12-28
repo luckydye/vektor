@@ -39,12 +39,12 @@ export const GET: ApiRouteHandler = (context) =>
       Permission.VIEWER,
     );
 
-    if (auth.type === "user") {
+    if (auth.type !== "job") {
       await verifyAccess(
         context.var.services,
         spaceId,
         { type: ResourceType.EXTENSION, id: extensionId },
-        auth.user.id,
+        auth.type === "user" ? auth.user.id : auth.userId,
         Permission.VIEWER,
       );
     }

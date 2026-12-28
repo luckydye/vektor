@@ -49,6 +49,7 @@ export const GET: ApiRouteHandler = (context) =>
         includeDisabled: true,
       });
 
+    const principal = auth.type === "user" ? auth.user.id : auth.userId;
     const extensions =
       auth.type === "job"
         ? allExtensions
@@ -59,7 +60,7 @@ export const GET: ApiRouteHandler = (context) =>
                   context.var.services,
                   spaceId,
                   { type: ResourceType.EXTENSION, id: ext.id },
-                  auth.user.id,
+                  principal,
                   Permission.VIEWER,
                 );
                 return hasAccess ? ext : null;

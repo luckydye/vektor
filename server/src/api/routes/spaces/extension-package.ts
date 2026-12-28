@@ -1,4 +1,8 @@
-import { authenticateJobTokenOrSpaceRole, verifyFeatureAccess } from "#acl/guards.ts";
+import {
+  authenticateJobTokenOrSpaceRole,
+  verifyFeatureAccess,
+  verifyTokenFeature,
+} from "#acl/guards.ts";
 import { Feature, Permission } from "#acl/permissions.ts";
 import { notFoundResponse, requireParam, withApiErrorHandling } from "#api/http.ts";
 import type { ApiRouteHandler } from "#api/server/types.ts";
@@ -35,6 +39,13 @@ export const GET: ApiRouteHandler = (context) =>
         spaceId,
         Feature.MANAGE_EXTENSIONS,
         auth.user.id,
+      );
+    } else if (auth.type === "token") {
+      await verifyTokenFeature(
+        context.var.services,
+        auth.token,
+        spaceId,
+        Feature.MANAGE_EXTENSIONS,
       );
     }
 

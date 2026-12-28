@@ -78,14 +78,14 @@ export const POST: ApiRouteHandler = (context) =>
         }
       }
 
-      // Deliberate: the extension VIEWER check applies to user auth only; job tokens may run any enabled extension's job in their space, matching list_extensions.
+      // Deliberate: the extension VIEWER check applies to user and access-token auth only; job tokens may run any enabled extension's job in their space, matching list_extensions.
       if (
-        auth.type === "user" &&
+        auth.type !== "job" &&
         !(await canAccess(
           context.var.services,
           spaceId,
           { type: ResourceType.EXTENSION, id: extensionId },
-          auth.user.id,
+          auth.type === "user" ? auth.user.id : auth.userId,
           Permission.VIEWER,
         ))
       ) {

@@ -180,6 +180,7 @@ export async function authenticateJobTokenOrSpaceRole(
   resource?: { type: ResourceType; id: string },
 ): Promise<
   | { type: "job"; userId: string | null }
+  | { type: "token"; userId: string; token: ValidateTokenResult }
   | { type: "user"; user: NonNullable<App.Locals["user"]> }
 > {
   const target = resource ?? { type: ResourceType.SPACE, id: spaceId };
@@ -205,7 +206,7 @@ export async function authenticateJobTokenOrSpaceRole(
       tokenResult.tokenId,
       requiredRole,
     );
-    return { type: "job", userId: tokenResult.tokenId };
+    return { type: "token", userId: tokenResult.tokenId, token: tokenResult };
   }
 
   const user = credentials.user;
