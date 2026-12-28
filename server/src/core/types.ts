@@ -441,8 +441,8 @@ export interface NewChatSession {
   managedBy: string | null;
   parentSessionId: string | null;
   threadRootSeq: number | null;
-  /** Its messages are answered by an agent on one of the space's runners. */
-  runsOnRunner?: boolean;
+  /** Key of the runner whose agent answers its messages; the server's own agent does without one. */
+  runner?: string | null;
 }
 
 /** Chat timestamps stay epoch milliseconds, unlike every other row's. */
@@ -456,7 +456,7 @@ export interface StoredChatSession extends NewChatSession {
   memoryThroughSeq: number;
   repliedThroughSeq: number;
   archived: boolean;
-  runsOnRunner: boolean;
+  runner: string | null;
 }
 
 export type ChatSessionSummary = Omit<

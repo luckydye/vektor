@@ -40,7 +40,7 @@ memoryThroughSeq  integer               default 0
 repliedThroughSeq integer               default 0; last user row answered
 parentSessionId   text | null
 threadRootSeq     integer | null
-nodeAgent         text | null           deprecated, like `node`: runners are picked per agent session
+nodeAgent         text | null           deprecated, like `node`: a subagent's `runner` replaces them
 ```
 
 `shellSnapshot`, `source`, `node`, `createdBy` (the bot owner), and timestamps stay. `messages`, `conversationHistory`, and `lastMessageRole` are dropped.
@@ -127,10 +127,11 @@ Built fresh every turn. In channels, attached documents are visible to the model
 
 ## Nodes
 
-- The bot itself always runs on the built-in agent. A subagent started with `onRunner` (`runs_on_runner` on its thread) is an agent on a runner: it answers the thread's messages in place of the built-in agent, and is otherwise like any subagent.
-- Nobody picks a runner. The server takes the one with the fewest open agent sessions from the bot's pool (`agentRunners`: the space's HTTP runners and shared nodes, plus the owner's own nodes for a private bot). The prompt lists the pool.
+- The bot itself always runs on the built-in agent. A subagent started with `onRunner` (`runner` on its thread names it) is an agent on a runner: it answers the thread's messages in place of the built-in agent, and is otherwise like any subagent.
+- Nobody picks a runner. When a subagent starts, the server takes the one with the fewest agent sessions at work from the bot's pool (`agentRunners`: the space's HTTP runners and shared nodes, plus the owner's own nodes for a private bot). The prompt lists the pool.
 - Runner sessions are keyed by session (drop `userId` from `chatKey`) and opened with the owner's scope and the bot's token. Identity never changes between turns, so the screen checks still hold, and only the owner sees the screen.
-- The agent gets only its thread, never the bot's conversation. Its session remembers the thread until it fails or sits idle; the next one is given the thread so far.
+- The agent gets only its thread, never the bot's conversation. Its session remembers the thread until it fails, sits idle, or has to make room on a full runner; the next one is given the thread so far.
+- The thread keeps its runner for good. If that is offline, removed or no longer usable, a message fails with an error that names it, and the work never moves to another one.
 - Offline, at-capacity, and timeout fail the subagent, which is reported to the bot. Without any runner, `start_subagent` fails at once.
 
 ## API

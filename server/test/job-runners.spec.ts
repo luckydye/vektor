@@ -372,7 +372,12 @@ describe("a bot with an ACP agent on a node", () => {
       `/api/v1/spaces/${spaceId}/chat/sessions?parent=${sessionId}`,
     );
     expect(sessions).toMatchObject([
-      { title: "Do it", managedBy: sessionId, runsOnRunner: true, running: false },
+      {
+        title: "Do it",
+        managedBy: sessionId,
+        runner: expect.stringMatching(/^node:.*\/test-node$/),
+        running: false,
+      },
     ]);
     const threadId = sessions[0].id;
     expect(await answered(threadId, "echo hello")).toMatchObject([
@@ -391,5 +396,20 @@ describe("a bot with an ACP agent on a node", () => {
 
     await ask(sessionId, "refuse");
     await answered(sessionId, expect.stringMatching(/^It said: .*refused the task/));
+
+    // More than the two sessions the node takes; those that are done make room.
+    for (const task of ["one", "two", "three"]) {
+      await ask(sessionId, task);
+      await answered(sessionId, `It said: echo ${task}`);
+    }
+
+    node.kill();
+    const runners = `/api/v1/spaces/${spaceId}/runners`;
+    await expect
+      .poll(async () => (await apiJson<{ nodes: unknown[] }>(runners)).nodes)
+      .toEqual([]);
+    await expect(ask(threadId, "still there")).rejects.toThrow(
+      '"test-node", which is offline',
+    );
   });
 });

@@ -41,8 +41,10 @@ export function chatSubagents(options: {
   session: StoredChatSession;
   channel: StoredChatSession;
   ownerId: string;
-  /** Whether the chat can use a runner with an agent. */
-  hasRunners: boolean;
+  /** Creates the thread for an agent on the runner that it picks. */
+  openOnRunner(
+    create: (runner: string) => Promise<StoredChatSession>,
+  ): Promise<StoredChatSession>;
   /** Resolves when the thread starts on the message. */
   post(thread: StoredChatSession, text: string): Promise<SubagentRound>;
   isRunning(threadId: string): boolean;
@@ -51,8 +53,8 @@ export function chatSubagents(options: {
   /** Of the turn that starts them. */
   signal: AbortSignal;
 }): SubagentThreads {
-  const { session, channel, ownerId, hasRunners, signal } = options;
-  const { post, isRunning, stop, onError } = options;
+  const { session, channel, ownerId, signal } = options;
+  const { openOnRunner, post, isRunning, stop, onError } = options;
   const { spaceId } = session;
 
   async function find(threadId: string): Promise<StoredChatSession> {
@@ -83,7 +85,9 @@ export function chatSubagents(options: {
       row.metadata.event?.source === SUBAGENT_SOURCE;
     const lastOther = rows.findLastIndex((row) => !!row.authorId && !isReport(row));
     if (rows.slice(lastOther + 1).filter(isReport).length >= MAX_REPORTS_WITHOUT_PERSON) {
-      throw new Error("Too many subagents ran without a person writing; report and stop.");
+      throw new Error(
+        "Too many subagents ran without a person writing; report and stop.",
+      );
     }
   }
 
@@ -115,19 +119,18 @@ export function chatSubagents(options: {
       throw new Error("Nothing can wake this session after your turn; set wait.");
     }
     if (call.action === "start") {
-      if (call.onRunner && !hasRunners) {
-        throw new Error("No runner or shared node of this space can run an agent.");
-      }
       await assertMayStart();
-      const thread = await createThread({
-        channel,
-        rootSeq: null,
-        title: call.title,
-        source: session.source,
-        userId: ownerId,
-        managedBy: session.id,
-        runsOnRunner: call.onRunner,
-      });
+      const create = (runner: string | null) =>
+        createThread({
+          channel,
+          rootSeq: null,
+          title: call.title,
+          source: session.source,
+          userId: ownerId,
+          managedBy: session.id,
+          runner,
+        });
+      const thread = call.onRunner ? await openOnRunner(create) : await create(null);
       if (call.wait) return postAndWait(thread, call.task);
       await post(thread, call.task);
       return { threadId: thread.id, title: thread.title };

@@ -142,7 +142,7 @@ const AFTER_CHAT_SESSIONS: &[Pending] = &[
     Pending {
         id: 37,
         name: "subagents on runners",
-        columns: &[("chat_session", "runs_on_runner INTEGER NOT NULL DEFAULT 0")],
+        columns: &[("chat_session", "runner TEXT")],
         statements: &[],
     },
 ];

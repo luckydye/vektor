@@ -33,7 +33,7 @@ fn session(args: &Args) -> Result<NewChatSession> {
         managed_by: get("managedBy").map(str::to_owned),
         parent_session_id: get("parentSessionId").map(str::to_owned),
         thread_root_seq: value.get("threadRootSeq").and_then(Value::as_i64),
-        runs_on_runner: value.get("runsOnRunner").and_then(Value::as_bool).unwrap_or(false),
+        runner: get("runner").map(str::to_owned),
     })
 }
 

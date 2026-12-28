@@ -41,11 +41,12 @@ type ConnectedNode = {
 };
 
 const nodeKey = (spaceId: string, userId: string, name: string) =>
-  `${spaceId}\0${userId}\0${name}`;
+  `${spaceId}:${userId}/${name}`;
 
 class NodeRegistry {
   private nodes = new Map<string, ConnectedNode>();
   private screens = new Map<string, OpenScreen>();
+  openSessions: (runnerKey: string) => string[] = () => [];
   private screenWatchers = new Set<(sessionId: string, runnerKey: string) => void>();
 
   connect(
@@ -57,6 +58,7 @@ class NodeRegistry {
     this.nodes.get(key)?.transport.close();
     const node: ConnectedNode = { key, ...scope, hello, transport };
     this.nodes.set(key, node);
+    transport.send({ type: "sessions", open: this.openSessions(`node:${key}`) });
 
     return {
       handle: (frame: NodeToServerFrame) => this.handleFrame(node, frame),

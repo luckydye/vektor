@@ -53,7 +53,9 @@ export function useChatThreads(channelId: Accessor<string | null>) {
       () =>
         new Map(
           (data() ?? []).flatMap((thread) =>
-            thread.threadRootSeq === null ? [] : [[thread.threadRootSeq, thread] as const],
+            thread.threadRootSeq === null
+              ? []
+              : [[thread.threadRootSeq, thread] as const],
           ),
         ),
     ),

@@ -24,12 +24,7 @@ import {
   toModelMessage,
 } from "#chat/history.ts";
 import { scheduleProfileUpdate } from "#chat/profileUpdater.ts";
-import {
-  chatSubagents,
-  isAwaited,
-  isSubagent,
-  subagentReport,
-} from "#chat/subagents.ts";
+import { chatSubagents, isAwaited, isSubagent, subagentReport } from "#chat/subagents.ts";
 import { getLocalOrigin } from "#config";
 import { coreTx, invoke } from "#core/client.ts";
 import type {
@@ -43,8 +38,8 @@ import { listConnectOffers } from "#integrations/oauthFlow.ts";
 import { appLogger } from "#observability/logger.ts";
 import { sendSyncEvent } from "#realtime/events.ts";
 import { realtimeTopics } from "#realtime/protocol.ts";
-import { closeChat } from "#runners/agents.ts";
-import { runRunnerTurn } from "#runners/chat.ts";
+import { closeChat, openChatAgent } from "#runners/agents.ts";
+import { agentScope, runRunnerTurn } from "#runners/chat.ts";
 import type { Services } from "#services/services.ts";
 
 export type ChatRound = {
@@ -651,7 +646,8 @@ async function runRound(
             session,
             channel: context.channel,
             ownerId: context.ownerId,
-            hasRunners: context.runners.length > 0,
+            openOnRunner: (create) =>
+              openChatAgent(services.fetch, agentScope(context), create),
             post: (thread, text) =>
               postChatMessage(
                 services,
@@ -746,12 +742,11 @@ async function runRound(
     };
   };
 
-  const answerOnRunner = (context: RoundContext) =>
+  const answerOnRunner = (context: RoundContext, runner: string) =>
     runRunnerTurn(services, {
       session,
-      channel: context.channel,
-      ownerId: context.ownerId,
-      jobToken: context.jobToken,
+      runner,
+      scope: agentScope(context),
       prompt: runnerPrompt(session, context.channel.title, { history, batch }, names),
       signal,
       onEvent: (event) => emitRoundEvent(round, event),
@@ -762,8 +757,8 @@ async function runRound(
   let finalShellSnapshot: Uint8Array | null = null;
   try {
     const context = await roundContext(services, spaceId, session, loop.jobToken);
-    if (session.runsOnRunner) {
-      closing = await answerOnRunner(context);
+    if (session.runner) {
+      closing = await answerOnRunner(context, session.runner);
     } else {
       const answered = await answer(context);
       closing = answered.rows;

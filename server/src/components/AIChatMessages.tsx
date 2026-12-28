@@ -1178,9 +1178,7 @@ export function AIChatMessages(props: Props) {
             <span class="h-px flex-1 bg-surface-active" />
           </summary>
           <div class="mt-1 rounded-control border border-line bg-surface-sunken px-3 py-2 text-ui-xs leading-relaxed">
-            <div class="mb-1 font-medium text-ink-subtle">
-              {row.label}
-            </div>
+            <div class="mb-1 font-medium text-ink-subtle">{row.label}</div>
             <pre class="max-h-80 overflow-auto whitespace-pre-wrap font-mono text-ink-subtle">
               {message.content}
             </pre>

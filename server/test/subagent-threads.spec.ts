@@ -56,7 +56,8 @@ const model = Bun.serve({
         /Write the report|Second task|It is 42|Make it 43|a number/.test(content),
     );
     if (messages[0]?.content.includes("You are a subagent of")) {
-      if (asked?.content.includes("Make it 43")) return reply({ content: "Now it is 43." });
+      if (asked?.content.includes("Make it 43"))
+        return reply({ content: "Now it is 43." });
       if (asked?.content.includes("Find a number")) return reply({ content: "Seven." });
       await subagentReleased;
       return reply({ content: "It is 42." });
@@ -71,7 +72,8 @@ const model = Bun.serve({
     }
     if (asked?.content.includes("Pick a number")) return startSubagent(NUMBER);
     if (asked?.content.includes("Second task")) return reply({ content: "Second done." });
-    if (asked?.content.includes("It is 42")) return reply({ content: "The report says 42." });
+    if (asked?.content.includes("It is 42"))
+      return reply({ content: "The report says 42." });
     return startSubagent({ title: "Report", task: "Write the report" });
   },
 });

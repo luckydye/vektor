@@ -4,7 +4,13 @@ import type { ScreenInputEvent } from "#runners/nodes/protocol.ts";
 import { nodeRegistry, type ScreenViewer } from "#runners/nodes/registry.ts";
 import type { JobEngine, Services } from "#services/services.ts";
 import type { AgentRequest, PromptResult } from "./contract.ts";
-import { agentRunners, callbackOrigin, type Runner, runnerLink } from "./runners.ts";
+import {
+  agentRunners,
+  callbackOrigin,
+  type Runner,
+  runnerLink,
+  runnerName,
+} from "./runners.ts";
 
 const FINISHED_RETENTION_MS = 10 * 60_000;
 const MAX_OUTPUT_CHARS = 200_000;
@@ -26,6 +32,8 @@ type AgentSession = {
   agent: string;
   jobToken: string;
   status: AgentSessionStatus;
+  /** It knows nothing of the chat yet. */
+  isNew: boolean;
   output: string;
   error?: string;
   screen: boolean;
@@ -43,12 +51,19 @@ const prompting = new Set<string>();
 
 type ChatScope = { spaceId: string; chatId: string };
 
-type AgentRequestOptions = ChatScope & {
+/** What an agent works with, the same for each turn of a chat. */
+export type AgentScope = {
+  spaceId: string;
   userId: string;
   /** The owner of a private bot, whose own nodes it may use. */
   privateTo: string | null;
   environmentId?: string;
   jobToken: string;
+};
+
+type AgentRequestOptions = AgentScope & {
+  chatId: string;
+  runnerKey: string;
   signal: AbortSignal;
 };
 
@@ -65,16 +80,21 @@ const chatKey = (scope: ChatScope) => `${scope.spaceId}\0${scope.chatId}`;
 const isOpen = (session: AgentSession) =>
   session.status === "running" || session.status === "idle";
 
-function openOn(runner: Runner) {
-  let count = 0;
-  for (const session of sessions.values()) {
-    if (session.runner.key === runner.key && isOpen(session)) count++;
-  }
-  return count;
-}
+const openOn = (runnerKey: string) =>
+  [...sessions.values()].filter(
+    (session) => session.runner.key === runnerKey && isOpen(session),
+  );
+
+nodeRegistry.openSessions = (runnerKey) => openOn(runnerKey).map(({ id }) => id);
+
+/** Has answered and only waits for more, so it can go: a next one is given the whole chat. */
+const isSpare = (session: AgentSession) => session.status === "idle" && !session.isNew;
+
+const busyOn = (runner: Runner) =>
+  openOn(runner.key).filter((session) => !isSpare(session)).length;
 
 const hasRoom = (runner: Runner) =>
-  runner.maxSessions === undefined || openOn(runner) < runner.maxSessions;
+  runner.maxSessions === undefined || busyOn(runner) < runner.maxSessions;
 
 nodeRegistry.watchScreens((sessionId, runnerKey) => {
   const session = sessions.get(sessionId);
@@ -83,30 +103,65 @@ nodeRegistry.watchScreens((sessionId, runnerKey) => {
   session.turn?.onScreen(session.id);
 });
 
-/** Opens a session on the runner with the fewest, so that work spreads over the pool. */
-function open(runners: Runner[], request: AgentRequestOptions): AgentSession {
+/** Takes the place of a spare one if the runner is full. */
+function open(runner: Runner, scope: AgentScope): AgentSession {
+  const others = openOn(runner.key);
+  if (runner.maxSessions !== undefined && others.length >= runner.maxSessions) {
+    const spare = others.find(isSpare);
+    if (!spare) throw new Error(`"${runner.name}" is at its maximum of agent sessions.`);
+    settle(spare, "cancelled", "Another chat needed its place.");
+  }
+  const session: AgentSession = {
+    id: `as-${randomUUID()}`,
+    spaceId: scope.spaceId,
+    userId: scope.userId,
+    runner,
+    agent: runner.description.agents[0],
+    jobToken: scope.jobToken,
+    status: "idle",
+    isNew: true,
+    output: "",
+    screen: false,
+    chat: null,
+    environmentId: scope.environmentId ?? null,
+  };
+  sessions.set(session.id, session);
+  closeWhenIdle(session);
+  return session;
+}
+
+function attach(session: AgentSession, scope: ChatScope) {
+  session.chat = chatKey(scope);
+  chats.set(session.chat, session.id);
+}
+
+/**
+ * Opens an agent for the chat that `create` makes, on the least busy runner, so that work spreads
+ * over the pool. The chat keeps that runner.
+ */
+export async function openChatAgent<T extends { id: string }>(
+  safeFetch: Services["fetch"],
+  scope: AgentScope,
+  create: (runnerKey: string) => Promise<T>,
+): Promise<T> {
+  const runners = await agentRunners(safeFetch, scope);
   if (runners.length === 0) {
     throw new Error("No runner or shared node of this space can run an agent.");
   }
-  const [runner] = runners.filter(hasRoom).sort((a, b) => openOn(a) - openOn(b));
+  const [runner] = runners
+    .filter(hasRoom)
+    .sort((a, b) => busyOn(a) - busyOn(b) || openOn(a.key).length - openOn(b.key).length);
   if (!runner) throw new Error("Every runner is at its maximum of agent sessions.");
-  const key = chatKey(request);
-  const session: AgentSession = {
-    id: `as-${randomUUID()}`,
-    spaceId: request.spaceId,
-    userId: request.userId,
-    runner,
-    agent: runner.description.agents[0],
-    jobToken: request.jobToken,
-    status: "idle",
-    output: "",
-    screen: false,
-    chat: key,
-    environmentId: request.environmentId ?? null,
-  };
-  sessions.set(session.id, session);
-  chats.set(key, session.id);
-  return session;
+  // Before the chat exists, so that one started meanwhile already counts it.
+  const session = open(runner, scope);
+  try {
+    const chat = await create(runner.key);
+    attach(session, { spaceId: scope.spaceId, chatId: chat.id });
+    return chat;
+  } catch (error) {
+    settle(session, "failed", "Its chat could not be created.");
+    throw error;
+  }
 }
 
 function onUpdate(session: AgentSession, update: AcpUpdate) {
@@ -130,6 +185,7 @@ async function prompt(
   cancelled: AbortSignal,
 ): Promise<PromptResult> {
   session.status = "running";
+  session.isNew = false;
   clearTimeout(session.idleTimer);
   const controller = new AbortController();
   session.cancelTurn = () => controller.abort();
@@ -199,6 +255,14 @@ function settle(session: AgentSession, status: AgentSessionStatus, output: strin
   setTimeout(() => sessions.delete(session.id), FINISHED_RETENTION_MS).unref?.();
 }
 
+function closeWhenIdle(session: AgentSession) {
+  session.idleTimer = setTimeout(
+    () => settle(session, "cancelled", "Closed after being idle."),
+    CHAT_IDLE_MS,
+  );
+  session.idleTimer.unref?.();
+}
+
 function endTurn(session: AgentSession, result: PromptResult) {
   if (!isOpen(session)) return;
   if (result.stopReason === "error") {
@@ -207,11 +271,7 @@ function endTurn(session: AgentSession, result: PromptResult) {
   }
   session.turn = undefined;
   session.status = "idle";
-  session.idleTimer = setTimeout(
-    () => settle(session, "cancelled", "Closed after being idle."),
-    CHAT_IDLE_MS,
-  );
-  session.idleTimer.unref?.();
+  closeWhenIdle(session);
 }
 
 function chatSession(scope: ChatScope) {
@@ -235,17 +295,25 @@ export async function withChatAgent<T>(
   try {
     const runners = await agentRunners(services.fetch, request);
     request.signal.throwIfAborted();
+    const runner = runners.find(({ key }) => key === request.runnerKey);
     const current = chatSession(request);
-    const usable = runners.some((runner) => runner.key === current?.runner.key);
-    // Its runner went offline, or is no longer one this chat may use.
-    if (current && !usable) settle(current, "cancelled", "The runner is gone.");
-    const session = current && usable ? current : open(runners, request);
+    if (!runner) {
+      if (current) settle(current, "cancelled", "The runner is gone.");
+      throw new Error(
+        `This subagent works on "${runnerName(request.runnerKey)}", which is offline, was removed ` +
+          "or can no longer be used here. Bring it back, or start a new subagent.",
+      );
+    }
+    const session = current ?? open(runner, request);
+    attach(session, request);
+    session.runner = runner;
     return await work({
       runner: session.runner.name,
       agent: session.agent,
-      isNew: session !== current,
+      isNew: session.isNew,
       async prompt(text, turn) {
-        if (!isOpen(session)) throw new Error("The session of the agent on the runner was closed.");
+        if (!isOpen(session))
+          throw new Error("The session of the agent on the runner was closed.");
         session.turn = turn;
         if (session.screen) turn.onScreen(session.id);
         const result = await prompt(services.jobs, session, text, request.signal);

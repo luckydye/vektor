@@ -2,16 +2,27 @@ import { acpUpdateReader } from "@vektorapp/agent/acp";
 import type { AgentEvent } from "#agent/agent.ts";
 import type { NewChatMessage, StoredChatSession } from "#core/types.ts";
 import type { Services } from "#services/services.ts";
-import { withChatAgent } from "./agents.ts";
+import { type AgentScope, withChatAgent } from "./agents.ts";
+
+export const agentScope = (context: {
+  channel: StoredChatSession;
+  ownerId: string;
+  jobToken: string;
+}): AgentScope => ({
+  spaceId: context.channel.spaceId,
+  userId: context.ownerId,
+  privateTo: context.channel.visibility === "private" ? context.ownerId : null,
+  environmentId: context.channel.managedBy ? undefined : context.channel.id,
+  jobToken: context.jobToken,
+});
 
 /** Has an agent on a runner answer a chat; resolves with the rows that `onRows` did not get. */
 export function runRunnerTurn(
   services: Pick<Services, "fetch" | "jobs">,
   options: {
     session: StoredChatSession;
-    channel: StoredChatSession;
-    ownerId: string;
-    jobToken: string;
+    runner: string;
+    scope: AgentScope;
     /** `first` is for an agent that knows nothing of the chat yet. */
     prompt: { first: string; next: string };
     signal: AbortSignal;
@@ -19,16 +30,8 @@ export function runRunnerTurn(
     onRows: (rows: NewChatMessage[]) => void;
   },
 ): Promise<NewChatMessage[]> {
-  const { session, channel, ownerId, jobToken, signal, onEvent, onRows } = options;
-  const request = {
-    spaceId: session.spaceId,
-    chatId: session.id,
-    userId: ownerId,
-    privateTo: session.visibility === "private" ? ownerId : null,
-    environmentId: channel.managedBy ? undefined : channel.id,
-    jobToken,
-    signal,
-  };
+  const { session, scope, signal, onEvent, onRows } = options;
+  const request = { ...scope, chatId: session.id, runnerKey: options.runner, signal };
   return withChatAgent(services, request, async ({ runner, agent, isNew, prompt }) => {
     onEvent({ type: "status", text: `Working on ${runner} with ${agent}` });
     const readUpdate = acpUpdateReader();

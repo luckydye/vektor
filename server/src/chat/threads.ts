@@ -11,7 +11,7 @@ type NewThread = {
   source: ChatSessionSource;
   userId: string;
   managedBy: string | null;
-  runsOnRunner: boolean;
+  runner: string | null;
 };
 
 type ThreadRequest = Pick<NewThread, "channel" | "title" | "source" | "userId"> & {
@@ -25,11 +25,11 @@ async function findOrCreate(request: ThreadRequest): Promise<StoredChatSession> 
   const existing = (
     await invoke(channel.spaceId, "chat.threads", { parentSessionId: channel.id })
   ).find((thread) => thread.threadRootSeq === rootSeq);
-  return existing ?? createThread({ ...request, managedBy: null, runsOnRunner: false });
+  return existing ?? createThread({ ...request, managedBy: null, runner: null });
 }
 
 export async function createThread(request: NewThread): Promise<StoredChatSession> {
-  const { channel, rootSeq, title, source, userId, managedBy, runsOnRunner } = request;
+  const { channel, rootSeq, title, source, userId, managedBy, runner } = request;
   const { spaceId } = channel;
   const thread = await invoke(
     spaceId,
@@ -45,7 +45,7 @@ export async function createThread(request: NewThread): Promise<StoredChatSessio
         managedBy,
         parentSessionId: channel.id,
         threadRootSeq: rootSeq,
-        runsOnRunner,
+        runner,
       },
     },
     { userId },
