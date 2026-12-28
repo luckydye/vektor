@@ -176,6 +176,9 @@ function isRiffWav(bytes: Uint8Array): boolean {
   );
 }
 
+const MIN_WAV_SAMPLE_RATE = 8_000;
+const MAX_WAV_SAMPLE_RATE = 192_000;
+
 /**
  * Parse a 16-bit PCM RIFF/WAVE file and downmix it to mono.
  * Returns null for anything this helper does not understand.
@@ -200,6 +203,7 @@ export function decodeWav(bytes: Uint8Array): DecodedAudio | null {
     const body = offset + 8;
 
     if (id === "fmt ") {
+      if (size < 16 || body + 16 > bytes.byteLength) return null;
       const format = view.getUint16(body, true);
       if (format !== 1 && format !== 0xfffe) return null;
       channels = Math.max(1, view.getUint16(body + 2, true));
@@ -212,7 +216,14 @@ export function decodeWav(bytes: Uint8Array): DecodedAudio | null {
     offset = body + size + (size % 2);
   }
 
-  if (!data || bitsPerSample !== 16 || sampleRate <= 0) return null;
+  if (
+    !data ||
+    bitsPerSample !== 16 ||
+    sampleRate < MIN_WAV_SAMPLE_RATE ||
+    sampleRate > MAX_WAV_SAMPLE_RATE
+  ) {
+    return null;
+  }
 
   const interleaved = decodePcm16le(data);
   if (channels === 1) return { samples: interleaved, sampleRate };
