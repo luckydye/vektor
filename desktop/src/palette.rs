@@ -9,6 +9,7 @@ pub struct Palette {
     pub muted: Rgba,
     pub surface: Rgba,
     pub border: Rgba,
+    pub selected: Rgba,
     pub hover: Rgba,
 }
 
@@ -23,6 +24,7 @@ impl Palette {
                 muted: rgba(0x14141499),
                 surface: rgb(0xffffff),
                 border: rgba(0x0000002e),
+                selected: rgba(0x18181b14),
                 hover: rgba(0x0000001a),
             }
         } else {
@@ -32,6 +34,7 @@ impl Palette {
                 muted: rgba(0xfbfbfb99),
                 surface: rgba(0xffffff1a),
                 border: rgba(0xffffff26),
+                selected: rgba(0xffffff17),
                 hover: rgba(0xffffff1a),
             }
         }

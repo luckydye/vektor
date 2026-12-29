@@ -40,7 +40,7 @@ use crate::{
     palette::Palette,
     tab_bar::{self, TabBar, TabLabel},
     text_input::type_into,
-    titlebar::{self, Cutout, ns_window},
+    titlebar::{self, Cutout, Strip, ns_window},
     tokens::Tokens,
 };
 
@@ -238,6 +238,7 @@ pub struct Browser {
     /// Open while the find bar is shown.
     pub find: Option<FindState>,
     pub find_focus: FocusHandle,
+    pub strip: Retained<Strip>,
     /// The host picker's address field.
     pub address_focus: FocusHandle,
     /// The browser sign-in in progress, with the tab and the host it is for.
@@ -274,11 +275,13 @@ pub fn window_options(bounds: Bounds<Pixels>, focus: bool) -> WindowOptions {
         titlebar: Some(TitlebarOptions {
             title: Some("Vektor".into()),
             appears_transparent: true,
-            traffic_light_position: Some(point(px(18.), px(18.))),
+            traffic_light_position: Some(point(px(16.), px(17.))),
         }),
         focus,
         window_min_size: Some(size(px(480.), px(320.))),
+        // macOS would move the window when a tab is dragged; the tab bar moves it instead.
         is_movable: false,
+        app_owns_titlebar_drag: true,
         ..Default::default()
     }
 }
@@ -402,6 +405,7 @@ impl Browser {
             active: 0,
             find: None,
             find_focus: cx.focus_handle(),
+            strip: Strip::new(window),
             address_focus: cx.focus_handle(),
             sign_in: None,
             drag: None,
@@ -779,7 +783,10 @@ impl Browser {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let drag = self.drag.as_ref().expect("no tab is being dragged");
+        // The pointer can still move between the drop and the next frame, which stops listening.
+        let Some(drag) = self.drag.as_ref() else {
+            return;
+        };
         if let Some(torn) = drag.torn {
             let grab = drag.grab;
             torn.update(cx, |browser, window, _| {
@@ -844,7 +851,8 @@ impl Browser {
     pub fn set_title(&mut self, id: u64, title: String, cx: &mut Context<Self>) {
         // A title can arrive after its tab was closed.
         if let Some(tab) = self.tabs.iter_mut().find(|tab| tab.id == id) {
-            tab.title = title.into();
+            let title = title.strip_suffix(" - Vektor").unwrap_or(&title);
+            tab.title = title.to_owned().into();
             cx.notify();
         }
     }
@@ -1242,6 +1250,7 @@ impl Browser {
 impl Render for Browser {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let active = self.tabs[self.active].webview.clone();
+        let strip = self.strip.clone();
         let sidebar = self.tabs[self.active].sidebar;
         let leading = self.leading(window);
         let cover = self.render_cover(window, cx);
@@ -1400,9 +1409,11 @@ impl Render for Browser {
                         // The native webview sits on top of this area and follows its layout bounds.
                         canvas(
                             move |bounds, window, _| {
+                                let height = f32::from(bounds.origin.y).into();
+                                strip.place(height);
                                 let cutout = sidebar.map(|sidebar| Cutout {
                                     sidebar: sidebar.into(),
-                                    height: f32::from(bounds.origin.y).into(),
+                                    height,
                                 });
                                 let bounds = match cutout {
                                     Some(_) => {

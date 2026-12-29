@@ -1,17 +1,17 @@
 use std::rc::Rc;
 
 use gpui::{
-    App, Context, ElementId, IntoElement, MouseButton, Pixels, Point, Render, RenderOnce,
-    SharedString, Window, div, point, prelude::*, px, rgba, svg,
+    App, Context, ElementId, FontWeight, IntoElement, MouseButton, Pixels, Point, Render, RenderOnce,
+    SharedString, Window, div, point, prelude::*, px, svg,
 };
 
-use crate::{palette::Palette, titlebar};
+use crate::palette::Palette;
 
 pub struct TabLabel {
     pub title: SharedString,
 }
 
-/// Mirrors the web kit's `Tabs`: the active tab is an outlined pill.
+/// The active tab is a filled pill, but a lone one is just the page's title.
 #[derive(IntoElement)]
 pub struct TabBar {
     pub tabs: Vec<TabLabel>,
@@ -34,6 +34,7 @@ pub struct TabBar {
 impl RenderOnce for TabBar {
     fn render(self, _: &mut Window, _: &mut App) -> impl IntoElement {
         let palette = self.palette;
+        let is_only = self.tabs.len() == 1;
         let tabs = self.tabs.into_iter().enumerate().map(|(index, tab)| {
             let is_active = index == self.active;
             let on_select = self.on_select.clone();
@@ -57,19 +58,18 @@ impl RenderOnce for TabBar {
                 .h_8()
                 .w(px(200.))
                 .min_w(px(72.))
-                .pl_4()
-                .pr_1()
-                .rounded_md()
-                .border_1()
-                .text_size(px(14.))
-                .text_color(palette.foreground)
-                .when(is_active, |tab| {
-                    tab.bg(palette.surface).border_color(palette.border)
+                .pl_3()
+                .pr(px(6.))
+                .rounded_lg()
+                .text_size(px(13.))
+                .font_weight(FontWeight::MEDIUM)
+                .text_color(match is_active {
+                    true => palette.foreground,
+                    false => palette.muted,
                 })
-                .when(!is_active, |tab| {
-                    tab.border_color(rgba(0x00000000))
-                        .opacity(0.6)
-                        .hover(|tab| tab.opacity(1.))
+                .when(is_active && !is_only, |tab| tab.bg(palette.selected))
+                .when(!is_active || is_only, |tab| {
+                    tab.hover(|tab| tab.bg(palette.hover))
                 })
                 .on_mouse_down(MouseButton::Left, move |_, window, cx| {
                     cx.stop_propagation();
@@ -106,7 +106,6 @@ impl RenderOnce for TabBar {
                         .size(px(20.))
                         .rounded_sm()
                         .invisible()
-                        .when(is_active, |close| close.visible())
                         .group_hover("tab", |close| close.visible())
                         .hover(|close| close.bg(palette.hover))
                         .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
@@ -135,10 +134,10 @@ impl RenderOnce for TabBar {
                 if event.click_count == 2 {
                     window.titlebar_double_click();
                 } else {
-                    titlebar::drag_window(window);
+                    window.start_window_move();
                 }
             })
-            .child(div().flex().min_w_0().p(px(2.)).children(tabs))
+            .child(div().flex().min_w_0().gap_1().children(tabs))
             .child(
                 div()
                     .id("new-tab")
@@ -147,16 +146,15 @@ impl RenderOnce for TabBar {
                     .items_center()
                     .justify_center()
                     .size_8()
-                    .rounded_md()
-                    .opacity(0.6)
-                    .hover(|button| button.opacity(1.))
+                    .rounded_lg()
+                    .hover(|button| button.bg(palette.hover))
                     .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                     .on_click(move |_, window, cx| on_new(window, cx))
                     .child(
                         svg()
                             .path("icons/add.svg")
                             .size(px(16.))
-                            .text_color(palette.foreground),
+                            .text_color(palette.muted),
                     ),
             )
             .child(div().flex_1())
@@ -166,15 +164,15 @@ impl RenderOnce for TabBar {
                     .flex()
                     .flex_none()
                     .items_center()
-                    .gap_2()
+                    .gap_1()
                     .h_8()
                     .max_w(px(240.))
-                    .px_3()
-                    .rounded_md()
-                    .border_1()
-                    .border_color(palette.border)
+                    .pl_3()
+                    .pr_2()
+                    .rounded_lg()
                     .text_size(px(13.))
-                    .text_color(palette.foreground)
+                    .font_weight(FontWeight::MEDIUM)
+                    .text_color(palette.muted)
                     .hover(|button| button.bg(palette.hover))
                     // Pressed rather than clicked, so that one drag can open the menu and choose.
                     .on_mouse_down(MouseButton::Left, move |_, window, cx| {
@@ -206,7 +204,7 @@ pub const HOST_MENU_CORNER: (f64, f64) = (8., 44.);
 
 /// Where the first tab sits in a tab bar with this much at its left.
 pub fn first_tab_origin(leading: Pixels) -> Point<Pixels> {
-    point(leading + px(2.), TAB_TOP)
+    point(leading, TAB_TOP)
 }
 
 /// The tab being dragged, rendered under the cursor as the active pill.
@@ -230,13 +228,12 @@ impl Render for DraggedTab {
             .items_center()
             .h_8()
             .w(px(200.))
-            .pl_4()
-            .pr_1()
-            .rounded_md()
-            .border_1()
-            .bg(self.palette.surface)
-            .border_color(self.palette.border)
-            .text_size(px(14.))
+            .pl_3()
+            .pr(px(6.))
+            .rounded_lg()
+            .bg(self.palette.selected)
+            .text_size(px(13.))
+            .font_weight(FontWeight::MEDIUM)
             .text_color(self.palette.foreground)
             .child(
                 div()
