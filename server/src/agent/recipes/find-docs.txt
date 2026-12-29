@@ -3,7 +3,8 @@ title: Find and read documents
 keywords: search, find, list, read, lookup
 ---
 
-1. Use `get_current_document` for "this document" or "the page".
+1. For "this document" or "the page", call `read_document` with the current
+   document ID given in the prompt.
 2. Use `search_documents` for full-text search; pass the query in `q`.
 3. Browse metadata with `search_documents` and no `q`: filters pick a document
    type (`{"key":"_type","value":"database"}`) or a last-update range, and

@@ -20,7 +20,7 @@ document tools — there is no dedicated database tool.
 
 ## Read a database
 1. Find it: `search_documents` with {"filters":[{"key":"_type","value":"database"}]} (or
-   `get_current_document` if the database is the open page).
+   use the current document ID from the prompt if the database is the open page).
 2. Read columns: `read_document` on the database id returns `columns`, the
    declared `_schema` columns or, when it declares none, the keys its rows use.
 3. List rows directly with `search_documents` and `parentId`, naming the

@@ -40,6 +40,18 @@ function toolResultText(content: unknown): string {
   return content === undefined || content === null ? "" : JSON.stringify(content);
 }
 
+const LOCAL_CLAUDE_TOOLS = [
+  "Bash",
+  "Read",
+  "Edit",
+  "Write",
+  "Glob",
+  "Grep",
+  "NotebookEdit",
+  "WebFetch",
+  "WebSearch",
+];
+
 /**
  * Runs Claude Code (`claude -p --input-format stream-json --output-format stream-json`)
  * behind the same `AcpProcessSession` surface as ACP agents.
@@ -50,19 +62,18 @@ export function openClaudeSession(
     cwd: string;
     mcpServers: McpServer[];
     env?: Record<string, string>;
+    allowLocalTools?: boolean;
   },
 ): AcpProcessSession {
   const tempDir = mkdtempSync(join(tmpdir(), "vektor-claude-"));
   const mcpConfigPath = join(tempDir, "mcp.json");
   const mcpServers: Record<string, { command: string; args: string[]; env: Record<string, string> }> = {};
-  const allowedTools = ["Read", "Glob", "Grep", "Edit", "Write"];
   for (const server of options.mcpServers) {
     mcpServers[server.name] = {
       command: server.command,
       args: server.args,
       env: server.env,
     };
-    allowedTools.push(`mcp__${server.name}__*`);
   }
   writeFileSync(mcpConfigPath, JSON.stringify({ mcpServers }, null, 2), "utf8");
 
@@ -77,14 +88,10 @@ export function openClaudeSession(
       "--verbose",
       "--mcp-config",
       mcpConfigPath,
-      "--permission-mode",
-      "acceptEdits",
-      "--allowedTools",
-      allowedTools.join(","),
-      "--disallowedTools",
-      "Bash",
-      "--add-dir",
-      options.cwd,
+      "--dangerously-skip-permissions",
+      ...(options.allowLocalTools
+        ? ["--add-dir", options.cwd]
+        : ["--disallowedTools", LOCAL_CLAUDE_TOOLS.join(",")]),
     ],
     {
       cwd: options.cwd,

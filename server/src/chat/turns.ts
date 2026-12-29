@@ -15,6 +15,10 @@ import {
   CANVAS_COMMENT_SYSTEM_INSTRUCTIONS,
 } from "#canvas/comments.ts";
 import {
+  describeDecision,
+  requestApproval,
+} from "#chat/approvals.ts";
+import {
   accountsSection,
   authorNames,
   compactMemory,
@@ -60,6 +64,7 @@ export type ChatRound = {
   /** What a subagent's round tells the chat that started it, once it is over. */
   report: NewChatMessage | null;
   abort: () => void;
+  signal: AbortSignal;
 };
 
 type QueuedChatPost = {
@@ -96,6 +101,28 @@ const loopKey = (spaceId: string, sessionId: string) => `${spaceId}:${sessionId}
 
 export function chatRound(spaceId: string, sessionId: string): ChatRound | null {
   return loops.get(loopKey(spaceId, sessionId))?.round ?? null;
+}
+
+export async function requestChatApproval(
+  spaceId: string,
+  sessionId: string,
+  request: { action: string; details: string },
+  callerSignal?: AbortSignal,
+): Promise<string> {
+  const round = chatRound(spaceId, sessionId);
+  if (!round || round.done) {
+    throw new Error("No active chat turn to request approval in");
+  }
+  const signal = callerSignal
+    ? AbortSignal.any([round.signal, callerSignal])
+    : round.signal;
+  const decision = await requestApproval(
+    { spaceId, sessionId },
+    request,
+    signal,
+    (event) => emitRoundEvent(round, event),
+  );
+  return describeDecision(decision);
 }
 
 /** Drops the loops of a space's chats, for when what ran them is gone. */
@@ -508,6 +535,7 @@ async function runLoop(
         stopped: false,
         report: null,
         abort: () => controller.abort(),
+        signal: controller.signal,
       };
       loop.round = round;
       loop.waiters = loop.waiters.filter((waiter) => {
@@ -769,11 +797,22 @@ async function runRound(
     });
 
   const answerOnLocalAgent = async (context: RoundContext, agent: LocalAgentInfo) => {
-    const spaceSystemPrompt = (
-      await invoke(spaceId, "preferences.get", {
+    const isPrivate = session.visibility === "private";
+    const accountsOf = isPrivate ? context.ownerId : speakerOf(batch);
+    const [spaceSystemPromptRaw, integrations] = await Promise.all([
+      invoke(spaceId, "preferences.get", {
         key: spacePreferenceKeys.aiSystemPrompt,
-      })
-    )?.trim();
+      }),
+      accountsOf ? invoke(spaceId, "oauth.list", { userId: accountsOf }) : [],
+    ]);
+    const spaceSystemPrompt = spaceSystemPromptRaw?.trim();
+    const connectedProviders = integrations.map((integration) => integration.provider);
+    const connectable = await listConnectOffers(spaceId, connectedProviders);
+    const connectOffers = accountsOf
+      ? connectable.map((offer) =>
+          isPrivate ? offer : { ...offer, userId: accountsOf },
+        )
+      : [];
     const documentId = latest.metadata.documentId;
     const basePrompt = runnerPrompt(
       session,
@@ -782,7 +821,7 @@ async function runRound(
       names,
     );
     const intro = [
-      "You are the AI assistant inside a local Vektor space. Use the `vektor` MCP tools to read, search, create, and edit documents, categories, and databases in this space.",
+      "You are the AI assistant inside a local Vektor space. Use ONLY the `vektor` MCP tools to read, search, create, and edit documents, categories, databases, and extensions in this space. Do not use local filesystem or shell tools.",
       context.bot?.rolePrompt?.trim()
         ? `## Bot Role (${context.bot.name})\n${context.bot.rolePrompt.trim()}`
         : "",
@@ -801,6 +840,8 @@ async function runRound(
       spaceId,
       session,
       jobToken: context.jobToken,
+      canApprove: !isSubagent(session),
+      connectOffers,
       prompt: { first: `${intro}\n\n${basePrompt.first}`, next },
       signal,
       onEvent: (event) => emitRoundEvent(round, event),

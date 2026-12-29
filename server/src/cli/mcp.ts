@@ -2,6 +2,7 @@ import { isToolImage } from "@vektorapp/agent";
 import { fetchApiByUrl } from "#agent/toolkit/api.ts";
 import { assertObject, expectString } from "#agent/toolkit/arguments.ts";
 import type { ToolConfig } from "#agent/toolkit/config.ts";
+import type { ConnectOffer } from "#agent/tools/connectIntegration.ts";
 import { callTool, listTools } from "#agent/tools/index.ts";
 import { config } from "#config";
 import type { PdfReader } from "#files/pdf.ts";
@@ -383,8 +384,22 @@ async function handleLine(
   }
 }
 
+function parseConnectOffersEnv(raw: string | undefined): ConnectOffer[] | undefined {
+  if (!raw?.trim()) return undefined;
+  try {
+    const parsed = JSON.parse(raw) as unknown;
+    return Array.isArray(parsed) && parsed.length > 0
+      ? (parsed as ConnectOffer[])
+      : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 export async function commandMcp(fetch: SafeFetch, pdf: PdfReader): Promise<void> {
   const { host, token, spaceId } = await resolveConfig();
+  const chatSessionId = process.env.VEKTOR_CHAT_SESSION_ID?.trim() || undefined;
+  const connectOffers = parseConnectOffersEnv(process.env.VEKTOR_CONNECT_OFFERS);
   const mcpConfig: ToolConfig = {
     fetch,
     fetchApi: fetchApiByUrl,
@@ -393,6 +408,8 @@ export async function commandMcp(fetch: SafeFetch, pdf: PdfReader): Promise<void
     spaceId,
     accessToken: token,
     ...(config().CLI_JOB_TOKEN ? { jobToken: config().CLI_JOB_TOKEN } : {}),
+    ...(chatSessionId ? { chatSessionId } : {}),
+    ...(connectOffers ? { connectOffers } : {}),
     connectedProviders: [],
     localFiles: true,
   };

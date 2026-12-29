@@ -60,6 +60,7 @@ export function openCodexSession(
     cwd: string;
     mcpServers: McpServer[];
     env?: Record<string, string>;
+    allowLocalTools?: boolean;
   },
 ): AcpProcessSession {
   let threadId: string | null = null;
@@ -73,6 +74,9 @@ export function openCodexSession(
       cancelled = false;
 
       const mcpArgs = mcpConfigArgs(options.mcpServers);
+      const sandboxArgs = options.allowLocalTools
+        ? ["--dangerously-bypass-approvals-and-sandbox"]
+        : ["--sandbox", "read-only"];
       const argv = threadId
         ? [
             binary,
@@ -81,6 +85,9 @@ export function openCodexSession(
             threadId,
             "--json",
             "--skip-git-repo-check",
+            ...(options.allowLocalTools
+              ? ["--dangerously-bypass-approvals-and-sandbox"]
+              : []),
             ...mcpArgs,
             "-",
           ]
@@ -89,8 +96,7 @@ export function openCodexSession(
             "exec",
             "--json",
             "--skip-git-repo-check",
-            "--sandbox",
-            "workspace-write",
+            ...sandboxArgs,
             "-C",
             options.cwd,
             ...mcpArgs,

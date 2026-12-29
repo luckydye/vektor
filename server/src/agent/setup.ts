@@ -19,10 +19,8 @@ import { generateImage } from "#agent/tools/generateImage.ts";
 import { agentTools } from "#agent/tools/index.ts";
 import { javascript, javascriptFunctions } from "#agent/tools/javascript.ts";
 import { readScreen, type ScreenContext } from "#agent/tools/readScreen.ts";
-import { recipes } from "#agent/tools/recipes.ts";
 import { type AskApproval, requestApproval } from "#agent/tools/requestApproval.ts";
 import { type SubagentThreads, subagentTools } from "#agent/tools/subagents.ts";
-import { webSearch } from "#agent/tools/webSearch.ts";
 import type { ImageProvider } from "#integrations/aiConfig.ts";
 import type { SafeFetch } from "#utils/ssrf.ts";
 import systemPromptRaw from "./system-prompt.txt" with { type: "text" };
@@ -57,7 +55,7 @@ export async function prepareVektorTurn(options: {
     fetchSpaceDatabases(config),
   ]);
   const tools: AgentTool[] = [
-    ...[javascript, bash, recipes, webSearch, ...mcpTools].filter(
+    ...[javascript, bash, ...mcpTools].filter(
       (tool) => !allowedTools || allowedTools.includes(tool.name),
     ),
     ...(askApproval && !allowedTools ? [requestApproval(askApproval)] : []),
@@ -248,7 +246,7 @@ function documentEditingSection(
 
   return `
 ## Editing the current document
-- "this document" / "the page" = document ID \`${documentId}\`. Read it first with \`get_current_document\`.
+- "this document" / "the page" = document ID \`${documentId}\`. Read it first with \`read_document\`.
 ${mutationInstructions}
 ${
   recipe

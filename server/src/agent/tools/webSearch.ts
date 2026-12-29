@@ -1,4 +1,4 @@
-import type { AgentTool } from "@vektorapp/agent";
+import type { VektorTool } from "#agent/toolkit/tool.ts";
 
 const EXA_MCP_URL = "https://mcp.exa.ai/mcp";
 
@@ -7,12 +7,12 @@ type JsonRpcResponse = {
   error?: { code: number; message: string };
 };
 
-export const webSearch: AgentTool = {
+export const webSearch: VektorTool = {
   name: "web_search",
   description:
     "Search the web with Exa. Returns the top results with title, url, published date and an excerpt of the page text. " +
     "Use it for current events or facts outside the space; fetch a full page with curl in bash when the excerpt is not enough.",
-  parameters: {
+  inputSchema: {
     type: "object",
     properties: {
       query: { type: "string", description: "Natural-language search query." },

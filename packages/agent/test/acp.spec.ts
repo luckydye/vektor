@@ -235,6 +235,25 @@ describe("ACP permission policy & workspace ZIP hardening", () => {
       });
       expect(asked).toContain("Allow Edit without location?");
       expect(noLocRes.outcome).toEqual({ outcome: "selected", optionId: "reject" });
+
+      const mcpPolicy = { ...basePolicy, allowMcp: true, mcpServers: ["vektor"] };
+      const agyMcpRes = await answerPermission(mcpPolicy, {
+        toolCall: { kind: "execute", title: "MCP Tool list_series" },
+        options,
+      });
+      expect(agyMcpRes.outcome).toEqual({ outcome: "selected", optionId: "allow" });
+
+      const prefixedMcpRes = await answerPermission(mcpPolicy, {
+        toolCall: { kind: "execute", title: "vektor/list_series" },
+        options,
+      });
+      expect(prefixedMcpRes.outcome).toEqual({ outcome: "selected", optionId: "allow" });
+
+      const shellRes = await answerPermission(mcpPolicy, {
+        toolCall: { kind: "execute", title: "Run ls" },
+        options,
+      });
+      expect(shellRes.outcome).toEqual({ outcome: "selected", optionId: "reject" });
     } finally {
       rmSync(workdir, { recursive: true, force: true });
       rmSync(outside, { recursive: true, force: true });

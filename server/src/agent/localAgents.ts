@@ -11,6 +11,7 @@ import {
   spawnTransport,
 } from "@vektorapp/agent/acp/process";
 import type { AgentEvent } from "#agent/agent.ts";
+import type { ConnectOffer } from "#agent/tools/connectIntegration.ts";
 import { config, getLocalOrigin, isNoAuthMode } from "#config";
 import { invoke } from "#core/client.ts";
 import type { NewChatMessage, StoredChatSession } from "#core/types.ts";
@@ -146,7 +147,11 @@ function spaceWorkdir(spaceId: string, spaceSlug?: string | null): string {
   return workdir;
 }
 
-function vektorMcpServer(spaceId: string, jobToken: string): McpServer {
+function vektorMcpServer(
+  spaceId: string,
+  jobToken: string,
+  options: { chatSessionId?: string; connectOffers?: ConnectOffer[] } = {},
+): McpServer {
   const compiled = import.meta.url.includes("$bunfs");
   return {
     name: "vektor",
@@ -156,6 +161,12 @@ function vektorMcpServer(spaceId: string, jobToken: string): McpServer {
       VEKTOR_HOST: getLocalOrigin(),
       VEKTOR_SPACE_ID: spaceId,
       VEKTOR_JOB_TOKEN: jobToken,
+      ...(options.chatSessionId
+        ? { VEKTOR_CHAT_SESSION_ID: options.chatSessionId }
+        : {}),
+      ...(options.connectOffers?.length
+        ? { VEKTOR_CONNECT_OFFERS: JSON.stringify(options.connectOffers) }
+        : {}),
     },
   };
 }
@@ -187,17 +198,19 @@ export function closeLocalAgentSessions(spaceId: string): void {
 
 async function openLocalSession(
   agent: LocalAgentInfo,
-  options: { cwd: string; mcp: McpServer },
+  options: { cwd: string; mcp: McpServer; allowLocalTools?: boolean },
 ): Promise<AcpProcessSession> {
   const spec = LOCAL_AGENT_SPECS.find((item) => item.id === agent.id);
   if (!spec) throw new Error(`Unknown local agent: ${agent.id}`);
   const env = { PATH: extendedPath() };
+  const allowLocalTools = options.allowLocalTools ?? false;
 
   if (spec.protocol === "claude") {
     return openClaudeSession(agent.command, {
       cwd: options.cwd,
       mcpServers: [options.mcp],
       env,
+      allowLocalTools,
     });
   }
 
@@ -206,11 +219,19 @@ async function openLocalSession(
       cwd: options.cwd,
       mcpServers: [options.mcp],
       env,
+      allowLocalTools,
     });
   }
 
+  const acpArgs = [
+    ...(spec.acpArgs ?? ["acp"]),
+    ...(allowLocalTools && spec.id === "antigravity"
+      ? ["--dangerously-skip-permissions"]
+      : []),
+  ];
+
   return openAcpSession(
-    spawnTransport([agent.command, ...(spec.acpArgs ?? ["acp"])], {
+    spawnTransport([agent.command, ...acpArgs], {
       cwd: options.cwd,
       env,
     }),
@@ -220,10 +241,12 @@ async function openLocalSession(
       policy: {
         workdir: options.cwd,
         readonly: false,
-        autoApprove: true,
-        allowShell: false,
+        autoApprove: allowLocalTools,
+        allowShell: allowLocalTools,
         allowMcp: true,
-        confirm: async () => false,
+        mcpOnly: !allowLocalTools,
+        bypassPermissions: allowLocalTools,
+        confirm: async () => allowLocalTools,
       },
     },
   );
@@ -236,13 +259,25 @@ export async function runLocalAgentTurn(
     spaceId: string;
     session: StoredChatSession;
     jobToken: string;
+    canApprove?: boolean;
+    connectOffers?: ConnectOffer[];
     prompt: { first: string; next: string };
     signal: AbortSignal;
     onEvent: (event: AgentEvent) => void;
     onRows: (rows: NewChatMessage[]) => void;
   },
 ): Promise<NewChatMessage[]> {
-  const { agent, spaceId, session, jobToken, signal, onEvent, onRows } = options;
+  const {
+    agent,
+    spaceId,
+    session,
+    jobToken,
+    canApprove,
+    connectOffers,
+    signal,
+    onEvent,
+    onRows,
+  } = options;
   const key = sessionKey(spaceId, session.id);
   let entry = activeSessions.get(key);
   if (entry && entry.agentId !== agent.id) {
@@ -253,7 +288,10 @@ export async function runLocalAgentTurn(
   if (!entry) {
     const space = await getSpace(services, spaceId);
     const cwd = spaceWorkdir(spaceId, space?.slug);
-    const mcp = vektorMcpServer(spaceId, jobToken);
+    const mcp = vektorMcpServer(spaceId, jobToken, {
+      chatSessionId: canApprove ? session.id : undefined,
+      connectOffers,
+    });
     const acpSession = await openLocalSession(agent, { cwd, mcp });
     entry = { agentId: agent.id, session: acpSession, isNew: true };
     activeSessions.set(key, entry);

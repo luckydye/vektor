@@ -3,8 +3,8 @@ title: Find and set a document header image
 keywords: header, image, cover, poster, artwork, upload, document
 ---
 
-1. Read the target with `get_current_document` (current page) or
-   `read_document` so image selection is based on its actual title and content.
+1. Read the target with `read_document` (using the current document ID from the
+   prompt for the open page) so image selection is based on its actual title and content.
 2. Choose a suitable, permitted image from an identified source. If downloading
    it with `curl`, save the original image—not a search-result thumbnail—to a
    local file.

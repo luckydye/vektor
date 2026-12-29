@@ -6,7 +6,7 @@ keywords: edit, html, text, line, insert, replace, delete, document, sub, regex,
 Use this recipe for normal HTML/text documents and workflow source. Do not use
 it for JSON-backed canvas documents.
 
-1. Read the live draft with `read_document`, or `get_current_document` for the current page.
+1. Read the live draft with `read_document` (using the current document ID from the prompt for the open page).
 2. Call `edit_document` with one or more operations. To remove or rewrite a pattern
    everywhere, use `sub` — do NOT round-trip through temp files or sed:
    {"op":"sub","pattern":"<user-mention[^>]*>.*?</user-mention>","replacement":""}

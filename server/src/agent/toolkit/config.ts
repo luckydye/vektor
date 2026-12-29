@@ -1,3 +1,4 @@
+import type { ConnectOffer } from "#agent/tools/connectIntegration.ts";
 import type { PdfReader } from "#files/pdf.ts";
 import type { SafeFetch } from "#utils/ssrf.ts";
 
@@ -19,6 +20,8 @@ export type ToolConfig = ApiConfig & {
   fetch: SafeFetch;
   pdf: PdfReader;
   documentId?: string;
+  chatSessionId?: string;
+  connectOffers?: ConnectOffer[];
   connectedProviders?: string[];
   spaces?: AgentSpace[];
   localFiles?: boolean;
