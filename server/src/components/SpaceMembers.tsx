@@ -931,245 +931,272 @@ export function SpaceMembers() {
 
         <form
           onSubmit={(event) => void handleInviteRows(event)}
-          class="order-1 border-line border-t bg-transparent"
+          class="order-1"
         >
-          <div class="divide-y divide-line">
-            <Index each={inviteRows()}>
-              {(row) => (
-                <div class="grid grid-cols-[7.5rem_minmax(0,1fr)_2.5rem] items-center gap-y-3 px-4 py-3 lg:grid-cols-[6.5rem_minmax(12rem,2fr)_minmax(8rem,1fr)_7.5rem_7rem_2.5rem]">
-                  <div class="col-start-2 row-start-1 min-w-0 lg:col-start-2 lg:row-start-1">
-                    <Show
-                      when={row().type === "app"}
-                      fallback={
-                        <Show
-                          when={row().type === "user"}
-                          fallback={
-                            <input
+          <Show
+            when={inviteRows().length > 0}
+            fallback={
+              <div class="flex items-center">
+                <Button
+                  variant="secondary"
+                  size="small"
+                  icon="add"
+                  text={t("Add access")}
+                  onClick={addInviteRow}
+                />
+              </div>
+            }
+          >
+            <div class="divide-y divide-line overflow-hidden rounded-card border border-line bg-surface-sunken/40">
+              <Index each={inviteRows()}>
+                {(row) => {
+                  const typeOptions = (): FilterSelectOption[] => [
+                    { value: "user", label: t("Person") },
+                    ...(userIsOwner()
+                      ? [
+                          { value: "group", label: t("Group") },
+                          { value: "token", label: t("Token") },
+                          { value: "app", label: t("App") },
+                        ]
+                      : []),
+                  ];
+
+                  const roleOptions = (): FilterSelectOption[] =>
+                    row().type === "token"
+                      ? [
+                          { value: Permission.VIEWER, label: roleLabel("viewer", lang) },
+                          { value: Permission.EDITOR, label: roleLabel("editor", lang) },
+                          { value: "extensions", label: t("Extensions") },
+                        ]
+                      : [
+                          { value: Permission.VIEWER, label: roleLabel("viewer", lang) },
+                          { value: Permission.EDITOR, label: roleLabel("editor", lang) },
+                          ...(row().scope === "space"
+                            ? [{ value: Permission.OWNER, label: roleLabel("owner", lang) }]
+                            : []),
+                        ];
+
+                  const documentTreeOptions = (): FilterSelectOption[] => [
+                    { value: "single", label: t("This document") },
+                    { value: "tree", label: t("This document and child documents") },
+                  ];
+
+                  const expiryOptions = (): FilterSelectOption[] => [
+                    { value: "", label: t("Never") },
+                    { value: "7", label: t("7 days") },
+                    { value: "30", label: t("30 days") },
+                    { value: "90", label: t("90 days") },
+                  ];
+
+                  return (
+                    <div class="space-y-2.5 p-4">
+                      <div class="flex items-center gap-2">
+                        <FilterSelect
+                          ariaLabel={t("Type")}
+                          class="h-9 w-28 shrink-0 bg-surface"
+                          value={row().type}
+                          disabled={!userIsOwner()}
+                          options={typeOptions()}
+                          onChange={(value) => {
+                            const type = value as InviteeType;
+                            updateInviteRow(row().id, {
+                              type,
+                              value: "",
+                              role:
+                                type === "token" ? Permission.EDITOR : Permission.VIEWER,
+                              scope: type === "token" ? "space" : row().scope,
+                              includeChildren: false,
+                            });
+                          }}
+                        />
+
+                        <div class="min-w-0 flex-1">
+                          <Show
+                            when={row().type === "app"}
+                            fallback={
+                              <Show
+                                when={row().type === "user"}
+                                fallback={
+                                  <input
+                                    value={row().value}
+                                    onInput={(event) =>
+                                      updateInviteRow(row().id, {
+                                        value: event.currentTarget.value,
+                                      })
+                                    }
+                                    type="text"
+                                    autocomplete="off"
+                                    placeholder={
+                                      row().type === "group"
+                                        ? t("e.g., admins, developers")
+                                        : t("e.g., CI deploy token")
+                                    }
+                                    aria-label={t("Member")}
+                                    class="form-control h-9 bg-surface py-0 text-ui"
+                                  />
+                                }
+                              >
+                                <FilterSelect
+                                  id={`member-person-${row().id}`}
+                                  class="h-9 bg-surface"
+                                  value={row().value}
+                                  options={personOptions(row())}
+                                  placeholder={t("person@example.com")}
+                                  filterPlaceholder={t(
+                                    "Search people or type an email…",
+                                  )}
+                                  fallbackIcon={() => (
+                                    <Icon class="h-4 w-4 text-ink-subtle" name="people" />
+                                  )}
+                                  customValue={(query) =>
+                                    query.includes("@")
+                                      ? {
+                                          value: query,
+                                          label: t("Invite {email}").replace(
+                                            "{email}",
+                                            query,
+                                          ),
+                                        }
+                                      : null
+                                  }
+                                  onChange={(value) =>
+                                    updateInviteRow(row().id, { value })
+                                  }
+                                />
+                              </Show>
+                            }
+                          >
+                            <FilterSelect
+                              id={`member-app-${row().id}`}
+                              class="h-9 bg-surface"
                               value={row().value}
-                              onInput={(event) =>
+                              options={appOptions()}
+                              placeholder={t("Choose an app")}
+                              fallbackIcon={() => (
+                                <Icon class="h-4 w-4 text-ink-subtle" name="extension" />
+                              )}
+                              onChange={(value) => updateInviteRow(row().id, { value })}
+                            />
+                          </Show>
+                        </div>
+
+                        <IconButton
+                          icon="cancel"
+                          label={t("Remove")}
+                          class="h-8 w-8 shrink-0"
+                          onClick={() => removeInviteRow(row().id)}
+                        />
+                      </div>
+
+                      <div
+                        class="grid grid-cols-1 gap-2 sm:pr-10"
+                        classList={{
+                          "sm:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]":
+                            row().type !== "token",
+                          "sm:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_minmax(0,0.9fr)]":
+                            row().type === "token",
+                        }}
+                      >
+                        <div class="flex min-w-0 flex-col gap-2">
+                          <Show
+                            when={!(row().type === "token" && row().role === "extensions")}
+                            fallback={
+                              <div class="flex h-9 items-center rounded-control border border-line bg-surface px-3 text-ink-subtle text-ui">
+                                {t("Extensions (install/update)")}
+                              </div>
+                            }
+                          >
+                            <FilterSelect
+                              id={`member-scope-${row().id}`}
+                              class="h-9 bg-surface"
+                              value={row().scope}
+                              options={scopeOptions()}
+                              placeholder={t("Select access")}
+                              filterPlaceholder={t("Search pages and categories…")}
+                              onChange={(value) =>
                                 updateInviteRow(row().id, {
-                                  value: event.currentTarget.value,
+                                  scope: value,
+                                  includeChildren: false,
+                                  role:
+                                    value === "space" || row().role !== Permission.OWNER
+                                      ? row().role
+                                      : Permission.VIEWER,
                                 })
                               }
-                              type="text"
-                              autocomplete="off"
-                              placeholder={
-                                row().type === "group"
-                                  ? t("e.g., admins, developers")
-                                  : t("e.g., CI deploy token")
-                              }
-                              aria-label={t("Member")}
-                              class="focus-ring h-9 w-full rounded-control rounded-l-none border border-line border-l-0 bg-background px-2.5 py-0 text-ink text-ui-lg"
                             />
-                          }
-                        >
-                          <FilterSelect
-                            id={`member-person-${row().id}`}
-                            class="h-9 rounded-l-none border-l-0"
-                            value={row().value}
-                            options={personOptions(row())}
-                            placeholder={t("person@example.com")}
-                            filterPlaceholder={t("Search people or type an email…")}
-                            fallbackIcon={() => (
-                              <Icon class="h-4 w-4 text-ink-subtle" name="people" />
-                            )}
-                            customValue={(query) =>
-                              query.includes("@")
-                                ? {
-                                    value: query,
-                                    label: t("Invite {email}").replace("{email}", query),
-                                  }
-                                : null
+                          </Show>
+                          <Show
+                            when={
+                              row().type !== "token" &&
+                              row().scope.startsWith(DOCUMENT_SCOPE_PREFIX)
                             }
-                            onChange={(value) => updateInviteRow(row().id, { value })}
+                          >
+                            <FilterSelect
+                              ariaLabel={t("Documents")}
+                              class="h-9 bg-surface"
+                              value={row().includeChildren ? "tree" : "single"}
+                              options={documentTreeOptions()}
+                              onChange={(value) =>
+                                updateInviteRow(row().id, {
+                                  includeChildren: value === "tree",
+                                })
+                              }
+                            />
+                          </Show>
+                        </div>
+
+                        <FilterSelect
+                          ariaLabel={t("Role")}
+                          class="h-9 bg-surface"
+                          value={row().role}
+                          options={roleOptions()}
+                          onChange={(value) => updateInviteRow(row().id, { role: value })}
+                        />
+
+                        <Show when={row().type === "token"}>
+                          <FilterSelect
+                            ariaLabel={t("Expires in")}
+                            class="h-9 bg-surface"
+                            value={String(row().expiresInDays ?? "")}
+                            options={expiryOptions()}
+                            fallbackIcon={() => (
+                              <Icon class="h-4 w-4 text-ink-subtle" name="date" />
+                            )}
+                            onChange={(value) =>
+                              updateInviteRow(row().id, {
+                                expiresInDays: value ? Number(value) : null,
+                              })
+                            }
                           />
                         </Show>
-                      }
-                    >
-                      <FilterSelect
-                        id={`member-app-${row().id}`}
-                        class="h-9 rounded-l-none border-l-0"
-                        value={row().value}
-                        options={appOptions()}
-                        placeholder={t("Choose an app")}
-                        fallbackIcon={() => (
-                          <Icon class="h-4 w-4 text-ink-subtle" name="extension" />
-                        )}
-                        onChange={(value) => updateInviteRow(row().id, { value })}
-                      />
-                    </Show>
-                  </div>
-
-                  <select
-                    value={row().type}
-                    disabled={!userIsOwner()}
-                    onChange={(event) => {
-                      const type = event.currentTarget.value as InviteeType;
-                      updateInviteRow(row().id, {
-                        type,
-                        value: "",
-                        role: type === "token" ? Permission.EDITOR : Permission.VIEWER,
-                        scope: type === "token" ? "space" : row().scope,
-                        includeChildren: false,
-                      });
-                    }}
-                    aria-label={t("Type")}
-                    class="focus-ring col-start-1 row-start-1 h-9 w-full min-w-0 rounded-control rounded-r-none border border-line bg-background px-2.5 py-0 text-ink text-ui-lg disabled:cursor-default disabled:opacity-100 lg:col-start-1 lg:row-start-1"
-                  >
-                    <option value="user">{t("Person")}</option>
-                    <Show when={userIsOwner()}>
-                      <option value="group">{t("Group")}</option>
-                      <option value="token">{t("Token")}</option>
-                      <option value="app">{t("App")}</option>
-                    </Show>
-                  </select>
-
-                  <div class="col-span-3 col-start-1 row-start-2 flex min-w-0 flex-col gap-2 lg:col-span-1 lg:col-start-3 lg:row-start-1 lg:ml-3">
-                    <Show
-                      when={!(row().type === "token" && row().role === "extensions")}
-                      fallback={
-                        <div class="flex min-h-8 items-center rounded-control border border-line px-2.5 text-ink-subtle text-ui-lg">
-                          {t("Extensions (install/update)")}
-                        </div>
-                      }
-                    >
-                      <FilterSelect
-                        id={`member-scope-${row().id}`}
-                        class="h-9"
-                        value={row().scope}
-                        options={scopeOptions()}
-                        placeholder={t("Select access")}
-                        filterPlaceholder={t("Search pages and categories…")}
-                        onChange={(value) =>
-                          updateInviteRow(row().id, {
-                            scope: value,
-                            includeChildren: false,
-                            role:
-                              value === "space" || row().role !== Permission.OWNER
-                                ? row().role
-                                : Permission.VIEWER,
-                          })
-                        }
-                      />
-                    </Show>
-                    <Show
-                      when={
-                        row().type !== "token" &&
-                        row().scope.startsWith(DOCUMENT_SCOPE_PREFIX)
-                      }
-                    >
-                      <select
-                        value={row().includeChildren ? "tree" : "single"}
-                        onChange={(event) =>
-                          updateInviteRow(row().id, {
-                            includeChildren: event.currentTarget.value === "tree",
-                          })
-                        }
-                        aria-label={t("Documents")}
-                        class="focus-ring w-full rounded-control border border-line bg-background px-2.5 py-1.5 text-ink text-ui-sm"
-                      >
-                        <option value="single">{t("This document")}</option>
-                        <option value="tree">
-                          {t("This document and child documents")}
-                        </option>
-                      </select>
-                    </Show>
-                  </div>
-
-                  <select
-                    value={row().role}
-                    onChange={(event) =>
-                      updateInviteRow(row().id, { role: event.currentTarget.value })
-                    }
-                    aria-label={t("Role")}
-                    class={`focus-ring row-start-3 h-9 w-full min-w-0 rounded-control border border-line bg-background px-2.5 py-0 text-ink text-ui-lg lg:col-span-1 lg:col-start-4 lg:row-start-1 lg:ml-3 lg:w-[calc(100%_-_0.75rem)] ${row().type === "token" ? "col-start-1 rounded-r-none" : "col-span-3 col-start-1"}`}
-                  >
-                    <Show
-                      when={row().type === "token"}
-                      fallback={
-                        <>
-                          <option value={Permission.VIEWER}>
-                            {roleLabel("viewer", lang)}
-                          </option>
-                          <option value={Permission.EDITOR}>
-                            {roleLabel("editor", lang)}
-                          </option>
-                          <Show when={row().scope === "space"}>
-                            <option value={Permission.OWNER}>
-                              {roleLabel("owner", lang)}
-                            </option>
-                          </Show>
-                        </>
-                      }
-                    >
-                      <option value={Permission.VIEWER}>
-                        {roleLabel("viewer", lang)}
-                      </option>
-                      <option value={Permission.EDITOR}>
-                        {roleLabel("editor", lang)}
-                      </option>
-                      <option value="extensions">{t("Extensions")}</option>
-                    </Show>
-                  </select>
-
-                  <div
-                    class={`col-start-3 row-start-1 flex items-center self-center justify-self-end lg:row-start-1 ${row().type === "token" ? "lg:col-span-1 lg:col-start-6" : "lg:col-span-2 lg:col-start-5"}`}
-                  >
-                    <IconButton
-                      icon="cancel"
-                      label={t("Remove")}
-                      class="h-8 w-8"
-                      onClick={() => removeInviteRow(row().id)}
-                    />
-                  </div>
-                  <Show when={row().type === "token"}>
-                    <div class="col-span-2 col-start-2 row-start-3 flex h-9 min-w-0 items-center gap-1.5 rounded-control rounded-l-none border border-line border-l-0 bg-background px-2 lg:col-span-1 lg:col-start-5 lg:row-start-1">
-                      <Icon class="h-4 w-4 shrink-0 text-ink-subtle" name="date" />
-                      <div class="min-w-0 flex-1">
-                        <select
-                          value={String(row().expiresInDays ?? "")}
-                          onChange={(event) =>
-                            updateInviteRow(row().id, {
-                              expiresInDays: event.currentTarget.value
-                                ? Number(event.currentTarget.value)
-                                : null,
-                            })
-                          }
-                          aria-label={t("Expires in")}
-                          class="focus-ring w-full border-0 bg-transparent p-0 font-medium text-ink text-ui-sm outline-none"
-                        >
-                          <option value="">{t("Never")}</option>
-                          <option value="7">{t("7 days")}</option>
-                          <option value="30">{t("30 days")}</option>
-                          <option value="90">{t("90 days")}</option>
-                        </select>
                       </div>
                     </div>
+                  );
+                }}
+              </Index>
+
+              <div class="flex flex-wrap items-center justify-between gap-3 bg-surface/60 px-4 py-3">
+                <button
+                  type="button"
+                  onClick={addInviteRow}
+                  class="button-link button-link-muted flex items-center gap-1.5 font-medium text-ui-sm"
+                >
+                  <Icon class="h-4 w-4" name="add" />
+                  {t("Add another")}
+                </button>
+                <div class="flex items-center gap-3">
+                  <Show when={inviteError()}>
+                    <p class="text-danger-text text-ui-sm">{inviteError()}</p>
                   </Show>
+                  <Button
+                    type="submit"
+                    text={sendingInvites() ? t("Saving…") : t("Save access")}
+                    disabled={sendingInvites()}
+                  />
                 </div>
-              )}
-            </Index>
-          </div>
-          <div class="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
-            <button
-              type="button"
-              onClick={addInviteRow}
-              class="button-link button-link-muted flex items-center gap-1.5 font-medium text-ui-sm"
-            >
-              <Icon class="h-4 w-4" name="add" />
-              {inviteRows().length === 0 ? t("Add access") : t("Add another")}
-            </button>
-            <div class="flex items-center gap-3">
-              <Show when={inviteError()}>
-                <p class="text-danger text-ui-sm">{inviteError()}</p>
-              </Show>
-              <Button
-                type="submit"
-                text={sendingInvites() ? t("Saving…") : t("Save access")}
-                disabled={sendingInvites() || inviteRows().length === 0}
-              />
+              </div>
             </div>
-          </div>
+          </Show>
         </form>
 
         <Show
