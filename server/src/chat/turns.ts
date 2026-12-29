@@ -821,7 +821,7 @@ async function runRound(
       names,
     );
     const intro = [
-      "You are the AI assistant inside a local Vektor space. Use ONLY the `vektor` MCP tools to read, search, create, and edit documents, categories, databases, and extensions in this space. Do not use local filesystem or shell tools.",
+      "You are the AI assistant inside a local Vektor space. Use ONLY the configured MCP tools (`vektor` and any installed space extension MCP servers) to work in this space. Do not use local filesystem or shell tools.",
       context.bot?.rolePrompt?.trim()
         ? `## Bot Role (${context.bot.name})\n${context.bot.rolePrompt.trim()}`
         : "",

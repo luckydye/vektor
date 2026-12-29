@@ -15,6 +15,8 @@ import type { ConnectOffer } from "#agent/tools/connectIntegration.ts";
 import { config, getLocalOrigin, isNoAuthMode } from "#config";
 import { invoke } from "#core/client.ts";
 import type { NewChatMessage, StoredChatSession } from "#core/types.ts";
+import type { ExtensionStdioMcpServer } from "#extensions/manifest.ts";
+import { listExtensions } from "#extensions/store.ts";
 import { getSpace } from "#spaces/spaces.ts";
 import type { Services } from "#services/services.ts";
 import { spacePreferenceKeys } from "#utils/spacePreferences.ts";
@@ -171,8 +173,31 @@ function vektorMcpServer(
   };
 }
 
+async function extensionStdioMcpServers(spaceId: string): Promise<McpServer[]> {
+  if (!isNoAuthMode()) return [];
+  const extensions = await listExtensions(spaceId);
+  const servers: McpServer[] = [];
+  for (const extension of extensions) {
+    for (const server of extension.manifest.mcpServers ?? []) {
+      if (!("command" in server)) continue;
+      const stdio: ExtensionStdioMcpServer = server;
+      const command = stdio.command.includes("/")
+        ? stdio.command
+        : (findExecutable(stdio.command) ?? stdio.command);
+      servers.push({
+        name: stdio.id,
+        command,
+        args: stdio.args ?? [],
+        env: { PATH: extendedPath(), ...(stdio.env ?? {}) },
+      });
+    }
+  }
+  return servers;
+}
+
 type ActiveLocalSession = {
   agentId: LocalAgentId;
+  mcpSignature: string;
   session: AcpProcessSession;
   isNew: boolean;
   idleTimer?: ReturnType<typeof setTimeout>;
@@ -198,7 +223,7 @@ export function closeLocalAgentSessions(spaceId: string): void {
 
 async function openLocalSession(
   agent: LocalAgentInfo,
-  options: { cwd: string; mcp: McpServer; allowLocalTools?: boolean },
+  options: { cwd: string; mcpServers: McpServer[]; allowLocalTools?: boolean },
 ): Promise<AcpProcessSession> {
   const spec = LOCAL_AGENT_SPECS.find((item) => item.id === agent.id);
   if (!spec) throw new Error(`Unknown local agent: ${agent.id}`);
@@ -208,7 +233,7 @@ async function openLocalSession(
   if (spec.protocol === "claude") {
     return openClaudeSession(agent.command, {
       cwd: options.cwd,
-      mcpServers: [options.mcp],
+      mcpServers: options.mcpServers,
       env,
       allowLocalTools,
     });
@@ -217,7 +242,7 @@ async function openLocalSession(
   if (spec.protocol === "codex") {
     return openCodexSession(agent.command, {
       cwd: options.cwd,
-      mcpServers: [options.mcp],
+      mcpServers: options.mcpServers,
       env,
       allowLocalTools,
     });
@@ -237,7 +262,7 @@ async function openLocalSession(
     }),
     {
       cwd: options.cwd,
-      mcpServers: [options.mcp],
+      mcpServers: options.mcpServers,
       policy: {
         workdir: options.cwd,
         readonly: false,
@@ -279,8 +304,10 @@ export async function runLocalAgentTurn(
     onRows,
   } = options;
   const key = sessionKey(spaceId, session.id);
+  const extraMcpServers = await extensionStdioMcpServers(spaceId);
+  const mcpSignature = JSON.stringify(extraMcpServers);
   let entry = activeSessions.get(key);
-  if (entry && entry.agentId !== agent.id) {
+  if (entry && (entry.agentId !== agent.id || entry.mcpSignature !== mcpSignature)) {
     closeEntry(key);
     entry = undefined;
   }
@@ -292,8 +319,11 @@ export async function runLocalAgentTurn(
       chatSessionId: canApprove ? session.id : undefined,
       connectOffers,
     });
-    const acpSession = await openLocalSession(agent, { cwd, mcp });
-    entry = { agentId: agent.id, session: acpSession, isNew: true };
+    const acpSession = await openLocalSession(agent, {
+      cwd,
+      mcpServers: [mcp, ...extraMcpServers],
+    });
+    entry = { agentId: agent.id, mcpSignature, session: acpSession, isNew: true };
     activeSessions.set(key, entry);
   }
 
