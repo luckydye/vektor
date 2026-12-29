@@ -164,5 +164,5 @@ Implementations must treat addresses and pasted URLs as untrusted input:
 
 - Address helpers: `server/src/utils/documentAddress.ts`
 - Remote URL discovery: `server/src/api/routes/url-metadata.ts`
-- Canvas document references: `server/src/canvas/elements/documentLink.ts`
+- Canvas document references: `packages/canvas/src/extensions/documentLink.ts`
 - Drag payload emitter: `server/src/editor/elements/page-target.ts`

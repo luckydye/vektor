@@ -3,7 +3,7 @@
 - **Runtime:** Bun
 - **Frontend:** SolidJS (`@solidjs/router`) server-rendered by Hono, built with Vite, + Tailwind CSS v4
 - **Editor:** Tiptap (ProseMirror-based)
-- **Canvas:** own WebGL2 renderer (`server/src/canvas`)
+- **Canvas:** own WebGL2 renderer (`packages/canvas`)
 - **Spreadsheets:** IronCalc (wasm)
 - **Collaboration:** Yjs + y-prosemirror
 - **Backend:** Hono (API routes), better-auth (auth)
@@ -21,6 +21,7 @@
 - `mobile/` — native iOS/Android app (`make mobile-dev`, `make ios-sim`, `make android-run`)
 - `packages/agent/` — TypeScript library that runs the AI agent (model loop, tools, shell); knows nothing of Vektor, used through `server/src/agent`
 - `packages/identity/` — TypeScript library for sign-in, accounts and groups; knows nothing of Vektor, reached through `services.identity`
+- `packages/canvas/` — TypeScript library with the canvas (document model, renderer, UI); Vektor's bindings are in `server/src/canvas`
 - `packages/api/` — API client package
 - `extensions/` — first-party extensions
 
