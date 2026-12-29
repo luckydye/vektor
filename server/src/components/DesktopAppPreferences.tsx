@@ -3,6 +3,7 @@ import type { Space } from "#api/client.ts";
 import { useTranslation } from "#composeables/useTranslation.ts";
 import type { NativeApp, NativeMount } from "#utils/nativeApp.ts";
 import { Button } from "./Button.tsx";
+import { FilterSelect, type FilterSelectOption } from "./FilterSelect.tsx";
 import { SwitchToggle } from "./SwitchToggle.tsx";
 
 interface Props {
@@ -32,6 +33,9 @@ export function DesktopAppPreferences(props: Props) {
     return available().find((space) => space.id === id) ?? available()[0];
   });
   const [writable, setWritable] = createSignal(false);
+  const availableOptions = createMemo<FilterSelectOption[]>(() =>
+    available().map((option) => ({ value: option.id, label: label(option) })),
+  );
   const nameOf = (mount: NativeMount) =>
     props.spaces.find((space) => space.id === mount.spaceId)?.name ?? mount.spaceSlug;
 
@@ -143,16 +147,13 @@ export function DesktopAppPreferences(props: Props) {
           >
             {(space) => (
               <div class="flex flex-wrap items-center gap-3 p-3">
-                <select
-                  aria-label={t("Space")}
+                <FilterSelect
+                  ariaLabel={t("Space")}
+                  class="flex-1"
                   value={space().id}
-                  onChange={(event) => setPicked(event.currentTarget.value)}
-                  class="focus-ring min-w-0 flex-1 rounded-md border border-neutral-100 px-3 py-1.5 text-size-medium"
-                >
-                  <For each={available()}>
-                    {(option) => <option value={option.id}>{label(option)}</option>}
-                  </For>
-                </select>
+                  options={availableOptions()}
+                  onChange={setPicked}
+                />
                 <SwitchToggle
                   label={t("Editable")}
                   value={writable()}

@@ -10,6 +10,7 @@ import {
 } from "solid-js";
 import { Portal } from "solid-js/web";
 import { useTranslation } from "#composeables/useTranslation.ts";
+import { cn } from "#utils/cn.ts";
 import { Icon } from "./Icon.tsx";
 
 export interface FilterSelectOption {
@@ -23,6 +24,8 @@ export interface FilterSelectOption {
 interface Props {
   id?: string;
   class?: string;
+  ariaLabel?: string;
+  disabled?: boolean;
   value: string;
   options: FilterSelectOption[];
   placeholder?: string;
@@ -203,18 +206,23 @@ export function FilterSelect(props: Props) {
         ref={triggerElement}
         id={props.id}
         type="button"
+        disabled={props.disabled}
+        aria-label={props.ariaLabel}
         onClick={() => setIsOpen((open) => !open)}
-        class={`flex w-full min-w-0 items-center gap-1.5 rounded-md border border-neutral-200 bg-background px-2.5 py-1.5 text-left focus:outline-none focus:ring-1 focus:ring-neutral-400 ${props.class ?? ""}`}
+        class={cn(
+          "flex w-full min-w-0 cursor-pointer items-center gap-1.5 rounded-control border border-line bg-surface-sunken px-3 py-1.5 text-left transition-[border-color,box-shadow] duration-150 enabled:hover:border-line-strong focus:border-accent focus:outline-none focus:ring-3 focus:ring-accent/20 disabled:cursor-not-allowed disabled:opacity-60",
+          props.class,
+        )}
         classList={{ invisible: isOpen() }}
       >
         <Show when={selected()?.icon ?? props.fallbackIcon}>
           {(icon) => <span class="flex flex-none items-center">{icon()()}</span>}
         </Show>
         <span
-          class="min-w-0 flex-1 truncate text-size-medium"
+          class="min-w-0 flex-1 truncate text-ui"
           classList={{
-            "text-neutral-900": !!selected() || !!props.value,
-            "text-neutral-400": !selected() && !props.value,
+            "text-ink": !!selected() || !!props.value,
+            "text-ink-subtle": !selected() && !props.value,
           }}
         >
           {selected()?.label ?? props.value ?? ""}
@@ -222,14 +230,14 @@ export function FilterSelect(props: Props) {
             {props.placeholder ?? t("Select…")}
           </Show>
         </span>
-        <Icon class="h-4 w-4 flex-none text-neutral-400" name="chevron-down" />
+        <Icon class="h-4 w-4 flex-none text-ink-subtle" name="chevron-down" />
       </button>
 
       <Show when={isOpen()}>
         <Portal>
           <div
             ref={panelElement}
-            class="fixed z-200 flex flex-col gap-5xs overflow-hidden rounded-lg border border-neutral-100 bg-neutral-10 p-5xs shadow-large"
+            class="fixed z-200 flex flex-col gap-1 overflow-hidden rounded-panel border border-line bg-surface-elevated p-1.5 shadow-e3"
             style={{
               left: `${box().left}px`,
               top: `${box().top}px`,
@@ -238,10 +246,10 @@ export function FilterSelect(props: Props) {
             }}
           >
             <div
-              class="flex flex-none items-center gap-5xs rounded-md border border-black/15 bg-background px-4xs"
+              class="flex flex-none items-center gap-1.5 rounded-control border border-line bg-surface-sunken px-2.5"
               style={{ height: `${box().inputHeight}px` }}
             >
-              <Icon class="h-4 w-4 flex-none text-neutral-400" name="search" />
+              <Icon class="h-4 w-4 flex-none text-ink-subtle" name="search" />
               <input
                 ref={inputElement}
                 value={query()}
@@ -250,28 +258,28 @@ export function FilterSelect(props: Props) {
                 type="text"
                 autocomplete="off"
                 placeholder={props.filterPlaceholder ?? t("Search…")}
-                class="min-w-0 flex-1 bg-transparent font-normal text-neutral-950 text-size-medium outline-none placeholder:opacity-40"
+                class="min-w-0 flex-1 bg-transparent font-normal text-ink text-ui outline-none placeholder:text-ink-subtle"
               />
             </div>
 
             <Show
               when={visible().length > 0}
               fallback={
-                <p class="flex-none px-4xs py-4xs text-neutral-400 text-size-small">
+                <p class="flex-none px-2.5 py-2 text-ink-subtle text-ui-sm">
                   {t("No matches")}
                 </p>
               }
             >
-              <ul class="flex min-h-0 flex-1 flex-col gap-5xs overflow-y-auto">
+              <ul class="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto">
                 <For each={groups()}>
                   {(group) => (
                     <li>
                       <Show when={group.label}>
-                        <div class="px-4xs py-5xs text-neutral-400 text-size-small">
+                        <div class="px-2.5 py-1 text-ink-subtle text-ui-xs">
                           {group.label}
                         </div>
                       </Show>
-                      <ul class="flex flex-col gap-5xs">
+                      <ul class="flex flex-col gap-0.5">
                         <For each={group.entries}>
                           {(entry) => (
                             <li>
@@ -283,10 +291,13 @@ export function FilterSelect(props: Props) {
                                 onMouseDown={(event) => event.preventDefault()}
                                 onMouseEnter={() => setActiveIndex(entry.index)}
                                 onClick={() => select(entry.option)}
-                                class="flex w-full items-center gap-4xs rounded-md px-4xs py-4xs text-left font-normal text-neutral-950 text-size-normal transition-colors"
+                                class="flex w-full cursor-pointer items-center gap-2 rounded-control px-2.5 py-1.5 text-left font-normal text-ink text-ui transition-colors"
                                 classList={{
-                                  "bg-primary-50": entry.index === activeIndex(),
-                                  "font-medium": entry.option.value === props.value,
+                                  "bg-surface-hover":
+                                    entry.index === activeIndex() &&
+                                    entry.option.value !== props.value,
+                                  "bg-surface-selected font-medium":
+                                    entry.option.value === props.value,
                                 }}
                               >
                                 <Show when={entry.option.icon}>
@@ -297,11 +308,11 @@ export function FilterSelect(props: Props) {
                                   )}
                                 </Show>
                                 <span class="min-w-0 flex-1">
-                                  <span class="block truncate leading-[1rem]">
+                                  <span class="block truncate leading-[1.25]">
                                     {entry.option.label}
                                   </span>
                                   <Show when={entry.option.description}>
-                                    <span class="mt-5xs block truncate text-neutral-400 text-size-small">
+                                    <span class="mt-0.5 block truncate text-ink-subtle text-ui-xs">
                                       {entry.option.description}
                                     </span>
                                   </Show>
@@ -316,7 +327,7 @@ export function FilterSelect(props: Props) {
                 </For>
               </ul>
               <Show when={matches().length > visible().length}>
-                <p class="flex-none px-4xs py-5xs text-neutral-400 text-size-small">
+                <p class="flex-none px-2.5 py-1 text-ink-subtle text-ui-xs">
                   {t("{count} more — keep typing to narrow the list").replace(
                     "{count}",
                     String(matches().length - visible().length),

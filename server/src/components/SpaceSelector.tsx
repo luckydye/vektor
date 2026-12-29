@@ -301,8 +301,8 @@ export function SpaceSelector(props: Props) {
 
           {}
           <a-popover class="group popover-sheet" placements="bottom-start">
-            <div class="w-max min-w-(--trigger-width) opacity-0 transition-opacity duration-100 group-[[enabled]]:opacity-100">
-              <div class="max-h-[500px] origin-top scale-95 overflow-y-auto rounded-card border border-line bg-surface shadow-e3 transition-all duration-150 group-[[enabled]]:scale-100">
+            <div class="w-max min-w-(--trigger-width) py-1.5 max-md:w-full max-md:py-0">
+              <div class="surface-menu max-h-[500px] origin-top scale-95 overflow-y-auto rounded-panel opacity-0 transition-[scale,opacity] duration-150 ease-out group-[[enabled]]:scale-100 group-[[enabled]]:opacity-100 max-md:w-full max-md:bg-surface max-md:shadow-none">
                 {spacesList()}
               </div>
             </div>
