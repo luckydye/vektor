@@ -1,6 +1,7 @@
 import { createSignal, onCleanup, onMount } from "solid-js";
 
-export const MOBILE_QUERY = "(max-width: 767px)";
+/** The phone layout, as `max-md` in theme.css. */
+export const MOBILE_QUERY = "(width < 48rem) and (pointer: coarse)";
 
 export function useIsMobile() {
   const [isMobile, setIsMobile] = createSignal(false);

@@ -27,6 +27,8 @@ const RESIZE_DRAG_THRESHOLD = 4;
 const SNAP_THRESHOLD = 15;
 const COMPACT_SWITCH_WIDTH = 150;
 const LAYOUT_FADE_MS = 75;
+/** Too narrow for the page to share with the whole sidebar. */
+const NARROW_QUERY = "(width < 48rem) and (not (pointer: coarse))";
 
 export function Sidebar(props: Props) {
   const t = useTranslation();
@@ -137,12 +139,35 @@ export function Sidebar(props: Props) {
     window.dispatchEvent(
       new CustomEvent("sidebar:resize", { detail: { width: currentWidth() } }),
     );
+    // Only there in the desktop app, whose tabs begin where the sidebar ends.
+    const { dataset } = document.documentElement;
+    if (dataset.titleBar !== undefined) dataset.titleBar = `${currentWidth()}`;
   }
 
   function persistSidebarWidth(width: number) {
     const parsedWidth = parseSidebarWidth(width, defaultWidth());
-    writeStored(SIDEBAR_WIDTH_KEY, parsedWidth.toString(), storedText);
+    // What is chosen in a narrow window is for that window only.
+    if (!window.matchMedia(NARROW_QUERY).matches) {
+      writeStored(SIDEBAR_WIDTH_KEY, parsedWidth.toString(), storedText);
+    }
     writeSidebarWidthCookie(parsedWidth);
+  }
+
+  function applyWidth(width: number) {
+    setCurrentWidth(width);
+    setDisplayWidth(width);
+    syncCompactLayout(width, false);
+    persistSidebarWidth(width);
+    dispatchSidebarResize();
+  }
+
+  function fitWindow() {
+    const saved = readStored(SIDEBAR_WIDTH_KEY, storedText);
+    applyWidth(
+      window.matchMedia(NARROW_QUERY).matches
+        ? minWidth()
+        : parseSidebarWidth(saved, defaultWidth()),
+    );
   }
 
   function handleResize(e: MouseEvent) {
@@ -217,12 +242,7 @@ export function Sidebar(props: Props) {
       description: t("Open or close the sidebar menu"),
       group: "navigation",
       run: async () => {
-        const targetWidth = currentWidth() === minWidth() ? defaultWidth() : minWidth();
-        setCurrentWidth(targetWidth);
-        setDisplayWidth(targetWidth);
-        syncCompactLayout(targetWidth, false);
-        persistSidebarWidth(targetWidth);
-        dispatchSidebarResize();
+        applyWidth(currentWidth() === minWidth() ? defaultWidth() : minWidth());
         queueMicrotask(() => window.dispatchEvent(new Event("resize")));
       },
     });
@@ -236,16 +256,10 @@ export function Sidebar(props: Props) {
       },
     });
 
-    const savedWidth = readStored(SIDEBAR_WIDTH_KEY, storedText);
-    const resolved = savedWidth
-      ? parseSidebarWidth(savedWidth, initialSidebarWidth)
-      : initialSidebarWidth;
-    setCurrentWidth(resolved);
-    setDisplayWidth(resolved);
-    syncCompactLayout(resolved, false);
-    persistSidebarWidth(resolved);
-
-    dispatchSidebarResize();
+    const narrow = window.matchMedia(NARROW_QUERY);
+    fitWindow();
+    narrow.addEventListener("change", fitWindow);
+    onCleanup(() => narrow.removeEventListener("change", fitWindow));
   });
 
   onCleanup(() => {

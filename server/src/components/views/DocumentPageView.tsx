@@ -502,7 +502,8 @@ export function DocumentPageView(props: Props) {
         class={cn(
           "pointer-events-auto flex min-w-0 items-center gap-1 rounded-control border border-line bg-surface-sunken",
           hasToolbarProperties() && !inlineAddProperty() ? "h-9 px-1 pr-2" : "h-9 px-1",
-          !hasToolbarProperties() && "max-md:hidden",
+          // Without the room for it, the title right below has to do.
+          !hasToolbarProperties() && "@max-[28rem]:hidden max-md:hidden",
         )}
       >
         <Show
@@ -557,7 +558,7 @@ export function DocumentPageView(props: Props) {
   const documentToolbar = (transparent = false): JSX.Element => (
     <div
       class={cn(
-        "@container page-spacing sticky top-0 isolate z-30 flex min-h-7 shrink-0 flex-row items-center justify-between gap-3 py-2",
+        "@container page-spacing sticky top-(--titlebar-height) isolate z-30 flex min-h-7 shrink-0 flex-row items-center justify-between gap-3 py-2",
         !transparent &&
           "border-line border-b bg-surface-elevated/92 backdrop-blur-sm md:border-b-0 md:bg-transparent md:backdrop-blur-none",
       )}
@@ -733,7 +734,7 @@ export function DocumentPageView(props: Props) {
                 </Show>
 
                 <Show when={isCanvas()}>
-                  <div class="pointer-events-none absolute top-0 right-0 left-0 z-20 block md:top-(--content-gutter) md:right-(--inset-right) md:left-(--inset-left)">
+                  <div class="pointer-events-none absolute top-0 right-0 left-0 z-20 block md:top-(--content-top) md:right-(--inset-right) md:left-(--inset-left)">
                     {documentToolbar(true)}
                   </div>
                 </Show>
@@ -741,7 +742,7 @@ export function DocumentPageView(props: Props) {
                 <Show when={!isCanvas() && isPortraitHeader()}>
                   {documentToolbar()}
 
-                  <div class="mb-4 flex flex-col gap-xl px-xs md:flex-row md:items-start md:px-xl print:px-0">
+                  <div class="mb-4 flex flex-col gap-xl px-xs min-[48rem]:flex-row min-[48rem]:items-start min-[48rem]:px-xl print:px-0">
                     <HeaderImage
                       class="w-full max-w-[320px] shrink-0"
                       orientation="portrait"

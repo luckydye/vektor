@@ -37,7 +37,7 @@ async function authenticateNode(
 ): Promise<{ userId: string; recheck: () => Promise<boolean> } | null> {
   if (isNoAuthMode()) {
     const { user } = await services.identity.resolve(headers);
-    return user ? { userId: user.id, recheck: async () => true } : null;
+    if (user) return { userId: user.id, recheck: async () => true };
   }
 
   const authorization = headers.get("authorization");

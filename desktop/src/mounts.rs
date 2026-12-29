@@ -12,9 +12,9 @@ use gpui::{App, Global};
 use lfs::client::local::LocalMount;
 use lfs::fs::vektor::VektorSpace;
 use serde::{Deserialize, Serialize};
-use url::Url;
 
-use crate::keychain;
+use crate::hosts::{Hosts, is_local};
+use crate::{keychain, local};
 
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -93,16 +93,15 @@ pub enum MountResult {
 
 pub struct Mounts {
     pub runtime: tokio::runtime::Runtime,
-    /// The Vektor instance this app talks to; mounts of other instances are left alone.
-    pub origin: String,
-    /// `vektor://` for HTTPS, `vektor+http://` spelled out for plain HTTP.
-    pub location: String,
+    /// Saved mounts whose host has not been there yet: the server on this Mac before it runs, or
+    /// one this build does not know.
+    pub dormant: Vec<MountConfig>,
     /// By space id.
     pub entries: BTreeMap<String, Entry>,
     /// Live mounts by space id. Tasks register a mount here before reporting it, so quitting
     /// finds every mount even when its result has not been applied yet.
     pub live: Arc<Mutex<HashMap<String, LocalMount>>>,
-    /// Across all instances; only this instance's are offered to its pages.
+    /// Across all hosts; a page is only offered its own.
     pub revocations: Vec<Revocation>,
     /// See [`MountsPayload::error`]; cleared by the next mount.
     pub error: Option<String>,
@@ -132,6 +131,20 @@ pub fn mountpoint(config: &MountConfig) -> PathBuf {
         .join(&config.space_slug)
 }
 
+/// `vektor://` for HTTPS, `vektor+http://` spelled out for plain HTTP.
+fn volume_location(config: &MountConfig) -> String {
+    let (scheme, authority) = config
+        .origin
+        .split_once("://")
+        .expect("origin has a scheme");
+    let scheme = match scheme {
+        "https" => "vektor",
+        "http" => "vektor+http",
+        scheme => panic!("unsupported host scheme {scheme}"),
+    };
+    format!("{scheme}://{authority}/{}", config.space_slug)
+}
+
 /// Slugs and ids name folders, URLs and keychain items, so anything beyond this charset is refused.
 pub fn is_plain_name(value: &str) -> bool {
     !value.is_empty()
@@ -158,19 +171,12 @@ pub fn write(path: PathBuf, value: &impl Serialize) {
     .unwrap_or_else(|e| panic!("could not write {}: {e}", path.display()));
 }
 
-pub fn init(url: &Url, cx: &mut App) {
+/// Needs the hosts and the local server, which is started when a space of it is mounted.
+pub fn init(cx: &mut App) {
     let (results, mut receiver) = mpsc::unbounded();
-    let origin = url.origin().ascii_serialization();
-    let authority = &origin[origin.find("://").expect("origin has a scheme") + 3..];
-    let location = match url.scheme() {
-        "https" => format!("vektor://{authority}"),
-        "http" => format!("vektor+http://{authority}"),
-        scheme => panic!("unsupported VEKTOR_URL scheme {scheme}"),
-    };
     let mut mounts = Mounts {
         runtime: tokio::runtime::Runtime::new().expect("failed to start tokio runtime"),
-        origin,
-        location,
+        dormant: load(config_path()),
         entries: BTreeMap::new(),
         live: Arc::default(),
         revocations: load(revocations_path()),
@@ -178,12 +184,16 @@ pub fn init(url: &Url, cx: &mut App) {
         tasks: Vec::new(),
         results,
     };
-    for config in load::<Vec<MountConfig>>(config_path()) {
-        if config.origin == mounts.origin {
-            mounts.mount(config, None);
+    for origin in cx.global::<Hosts>().all() {
+        if !is_local(&origin) {
+            mounts.restore(&origin);
         }
     }
+    let needs_local = mounts.dormant.iter().any(|config| is_local(&config.origin));
     cx.set_global(mounts);
+    if needs_local {
+        local::start(cx);
+    }
 
     cx.spawn(async move |cx| {
         while let Some(result) = receiver.next().await {
@@ -201,6 +211,50 @@ pub fn init(url: &Url, cx: &mut App) {
 }
 
 impl Mounts {
+    /// Mounts what was mounted from this host when the app last ran.
+    pub fn restore(&mut self, origin: &str) {
+        let (restored, dormant) = std::mem::take(&mut self.dormant)
+            .into_iter()
+            .partition::<Vec<_>, _>(|config| config.origin == origin);
+        // Mounting saves the list, so it has to be whole while some are still to come.
+        self.dormant = dormant;
+        for config in &restored {
+            self.insert(config.clone());
+        }
+        for config in restored {
+            self.mount(config, None);
+        }
+    }
+
+    pub fn insert(&mut self, config: MountConfig) {
+        self.entries.insert(
+            config.space_id.clone(),
+            Entry {
+                config,
+                status: MountStatus::NeedsCredentials,
+            },
+        );
+    }
+
+    /// Whether the space is mounted from this host, so that no other host's page manages it.
+    pub fn owns(&self, origin: &str, space_id: &str) -> bool {
+        self.entries
+            .get(space_id)
+            .is_some_and(|entry| entry.config.origin == origin)
+    }
+
+    pub fn unmount_host(&mut self, origin: &str) {
+        let space_ids: Vec<String> = self
+            .entries
+            .values()
+            .filter(|entry| entry.config.origin == origin)
+            .map(|entry| entry.config.space_id.clone())
+            .collect();
+        for space_id in space_ids {
+            self.unmount(&space_id);
+        }
+    }
+
     /// `token` is stored in the keychain first when given; otherwise the stored one is used.
     pub fn mount(&mut self, mut config: MountConfig, token: Option<String>) {
         assert!(is_plain_name(&config.space_id) && is_plain_name(&config.space_slug));
@@ -208,6 +262,16 @@ impl Mounts {
             return;
         }
         self.error = None;
+        let folder_taken = self.entries.values().any(|entry| {
+            entry.config.space_id != config.space_id && entry.config.space_slug == config.space_slug
+        });
+        if folder_taken {
+            self.error = Some(format!(
+                "Another host's space is already mounted at {}",
+                mountpoint(&config).display()
+            ));
+            return;
+        }
         if let Some(previous) = self.entries.get(&config.space_id) {
             let previous = previous.config.token_id.clone();
             if token.is_none() {
@@ -215,12 +279,12 @@ impl Mounts {
                 config.token_id = previous;
             } else if previous != config.token_id {
                 // A new token replaces the one minted earlier for this space.
-                self.revoke(previous);
+                self.revoke(&config.origin, previous);
             }
         }
         let space_id = config.space_id.clone();
-        let account = keychain::account(&self.origin, &space_id);
-        let location = format!("{}/{}", self.location, config.space_slug);
+        let account = keychain::account(&config.origin, &space_id);
+        let location = volume_location(&config);
         let state = lfs::fs::state_dir(&support_dir().join("lfs"), &location);
         let mountpoint = mountpoint(&config);
         let writable = config.writable;
@@ -382,8 +446,8 @@ impl Mounts {
             return;
         };
         self.save();
-        self.revoke(entry.config.token_id);
-        let account = keychain::account(&self.origin, space_id);
+        self.revoke(&entry.config.origin, entry.config.token_id);
+        let account = keychain::account(&entry.config.origin, space_id);
         let results = self.results.clone();
         let space_id = space_id.to_string();
         self.spawn(async move {
@@ -393,28 +457,29 @@ impl Mounts {
         });
     }
 
-    pub fn revoke(&mut self, token_id: Option<String>) {
+    pub fn revoke(&mut self, origin: &str, token_id: Option<String>) {
         if let Some(token_id) = token_id {
             self.revocations.push(Revocation {
-                origin: self.origin.clone(),
+                origin: origin.to_string(),
                 token_id,
             });
             write(revocations_path(), &self.revocations);
         }
     }
 
-    pub fn revoked(&mut self, token_id: &str) {
-        let origin = self.origin.clone();
+    pub fn revoked(&mut self, origin: &str, token_id: &str) {
         self.revocations
             .retain(|r| !(r.origin == origin && r.token_id == token_id));
         write(revocations_path(), &self.revocations);
     }
 
-    pub fn payload(&self) -> MountsPayload {
+    /// What a page of this host may know.
+    pub fn payload(&self, origin: &str) -> MountsPayload {
         MountsPayload {
             mounts: self
                 .entries
                 .values()
+                .filter(|entry| entry.config.origin == origin)
                 .map(|entry| MountState {
                     space_id: entry.config.space_id.clone(),
                     space_slug: entry.config.space_slug.clone(),
@@ -425,19 +490,15 @@ impl Mounts {
             revoke: self
                 .revocations
                 .iter()
-                .filter(|r| r.origin == self.origin)
+                .filter(|r| r.origin == origin)
                 .map(|r| r.token_id.clone())
                 .collect(),
             error: self.error.clone(),
         }
     }
 
-    /// Saved alongside other instances' mounts, which this app run does not touch.
     pub fn save(&self) {
-        let mut configs: Vec<MountConfig> = load::<Vec<MountConfig>>(config_path())
-            .into_iter()
-            .filter(|config| config.origin != self.origin)
-            .collect();
+        let mut configs = self.dormant.clone();
         configs.extend(self.entries.values().map(|entry| entry.config.clone()));
         write(config_path(), &configs);
     }

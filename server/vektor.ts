@@ -191,6 +191,7 @@ Commands:
   vektor login
   vektor logout
   vektor serve [--port <port>] [--host <host>] [--no-auth] [--in-memory] [--email-auth]
+               [--supervised]  (announces itself on stdout, stops when stdin closes)
   vektor mcp
   vektor node [--name <name>] [--workdir <dir>] [--max-sessions <n>] [--shared]
               [--adapters <a,b>] [--cmd <name=command>]... [--readonly] [--auto-approve] [--allow-shell]

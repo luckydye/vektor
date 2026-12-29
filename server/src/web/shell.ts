@@ -16,6 +16,8 @@ interface DocumentOptions {
   publicEnv: App.PublicEnv;
   brandColor?: string;
   spaceId?: string;
+  /** How far the sidebar reaches in, on the pages that make room for the desktop app's tabs. */
+  sidebarWidth?: number;
   /** Whether the page is opened from the form that created its space. */
   entered?: boolean;
   dev: boolean;
@@ -62,6 +64,12 @@ function head(options: DocumentOptions): string {
       `<meta name="theme-color" content="${THEME_COLORS.light}" media="(prefers-color-scheme: light)">`,
       `<meta name="theme-color" content="${THEME_COLORS.dark}" media="(prefers-color-scheme: dark)">`,
     );
+    if (options.sidebarWidth !== undefined) {
+      // The app watches the attribute, and places its tabs beside a sidebar of that width.
+      tags.push(
+        `<script>if (window.vektorApp?.titleBar) document.documentElement.dataset.titleBar = "${options.sidebarWidth}";</script>`,
+      );
+    }
     if (options.brandColor) {
       tags.push(`<style>${brandStyles(options.brandColor)}</style>`);
     }

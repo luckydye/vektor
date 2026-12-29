@@ -1,8 +1,8 @@
 .spreadsheet-table-wrapper {
   display: flex;
   width: 100%;
-  height: var(--spreadsheet-viewport-height, calc(100dvh - 1.5rem));
-  min-height: min(520px, var(--spreadsheet-viewport-height, calc(100dvh - 1.5rem)));
+  height: var(--spreadsheet-viewport-height, calc(100dvh - 1.5rem - var(--titlebar-height)));
+  min-height: min(520px, var(--spreadsheet-viewport-height, calc(100dvh - 1.5rem - var(--titlebar-height))));
   margin-bottom: 1rem;
   flex-direction: column;
   overflow: hidden;

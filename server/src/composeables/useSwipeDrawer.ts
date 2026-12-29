@@ -74,8 +74,6 @@ export function useSwipeDrawer(options: Options) {
   let startY = 0;
   let startOffset = 0;
   let samples: Sample[] = [];
-  let wheelActive = false;
-  let wheelTimer: ReturnType<typeof setTimeout> | undefined;
 
   function isAndroidBackGestureAt(clientX: number) {
     if (!/Android/i.test(navigator.userAgent)) return false;
@@ -205,38 +203,6 @@ export function useSwipeDrawer(options: Options) {
     sample(e.timeStamp);
   }
 
-  function finishWheel() {
-    if (wheelTimer !== undefined) {
-      clearTimeout(wheelTimer);
-      wheelTimer = undefined;
-    }
-    if (!wheelActive) return;
-    wheelActive = false;
-    const size = options.size();
-    const open = offset() >= Math.min(size * 0.25, 96);
-    setReleaseTransition(`translate ${MAX_RELEASE_DURATION}ms ${RELEASE_CURVE}`);
-    setIsDragging(false);
-    options.setOpen(open);
-  }
-
-  function wheel(e: WheelEvent) {
-    if (axis !== "x" || !window.matchMedia(MOBILE_QUERY).matches) return;
-    const horizontal = -e.deltaX;
-    if (!wheelActive) {
-      if (openDrawers.size > 0 || options.isOpen()) return;
-      if (Math.abs(horizontal) <= Math.abs(e.deltaY) || Math.abs(horizontal) < 1) return;
-      if (direction * horizontal <= 0 || isGestureExcluded(e)) return;
-      wheelActive = true;
-      setReleaseTransition(undefined);
-      setIsDragging(true);
-      setOffset(0);
-    }
-    if (e.cancelable) e.preventDefault();
-    setOffset(clamp(offset() + direction * horizontal, 0, options.size()));
-    if (wheelTimer !== undefined) clearTimeout(wheelTimer);
-    wheelTimer = setTimeout(finishWheel, 100);
-  }
-
   function end(e: TouchEvent) {
     if (!trackedTouch(e)) return;
     pointerId = null;
@@ -328,27 +294,7 @@ export function useSwipeDrawer(options: Options) {
       onCleanup(stopListeningToTouches);
     });
 
-    // Trackpad swipes open a sideways drawer in a narrow window. The wheel listener has to be
-    // able to cancel, which blocks wheel scrolling, so it is only there while the window is.
-    if (options.openFromScreen && axis === "x") {
-      const narrow = window.matchMedia(MOBILE_QUERY);
-      const updateWheel = () => {
-        if (narrow.matches) {
-          document.addEventListener("wheel", wheel, { capture: true, passive: false });
-        } else {
-          document.removeEventListener("wheel", wheel, true);
-        }
-      };
-      updateWheel();
-      narrow.addEventListener("change", updateWheel);
-      onCleanup(() => {
-        narrow.removeEventListener("change", updateWheel);
-        document.removeEventListener("wheel", wheel, true);
-      });
-    }
-
     onCleanup(() => {
-      if (wheelTimer !== undefined) clearTimeout(wheelTimer);
       applyOpenState(false);
       writeReveal(id, null);
     });

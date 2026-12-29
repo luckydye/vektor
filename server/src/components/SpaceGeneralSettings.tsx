@@ -172,7 +172,7 @@ export function SpaceGeneralSettings(props: Props) {
         <SettingsSection
           id="layout"
           title="Layout"
-          description="What the space opens with and what its sidebar shows, for everyone in it."
+          description="What the space opens with and what its sidebar shows."
           icon="grid-grid"
         >
           <SpaceLayoutSettings />
@@ -181,7 +181,7 @@ export function SpaceGeneralSettings(props: Props) {
         <SettingsSection
           id="features"
           title="Features"
-          description="Choose which document types members can create."
+          description="Choose which document types can be created."
           icon="bolt"
         >
           <div class="divide-y divide-line">
@@ -189,7 +189,7 @@ export function SpaceGeneralSettings(props: Props) {
               <div>
                 <p class="font-medium text-ink text-ui">Workflows</p>
                 <p class="mt-0.5 text-ink-subtle text-ui-sm">
-                  Allow members to create workflow documents in this space.
+                  Allow workflow documents in this space.
                 </p>
               </div>
               <SwitchToggle
@@ -209,7 +209,7 @@ export function SpaceGeneralSettings(props: Props) {
               <div>
                 <p class="font-medium text-ink text-ui">Repositories</p>
                 <p class="mt-0.5 text-ink-subtle text-ui-sm">
-                  Allow members to create repository documents in this space.
+                  Allow repository documents in this space.
                 </p>
               </div>
               <SwitchToggle
@@ -238,7 +238,7 @@ export function SpaceGeneralSettings(props: Props) {
         >
           <div class="flex flex-wrap items-center justify-between gap-4">
             <p class="text-ink-subtle text-ui-sm">
-              Permanently removes access for everyone.
+              Permanently removes access to this space.
             </p>
             <Button
               variant="secondary"

@@ -2,24 +2,25 @@ use std::{
     path::PathBuf,
     rc::Rc,
     sync::atomic::{AtomicU64, Ordering},
+    time::Duration,
 };
 
 use crate::shell::{
-    CHROME_COLOR_SCRIPT, PageMessage, SignIn, is_internal, may_open_externally, native_app_script,
-    sign_in_code,
+    CHROME_COLOR_SCRIPT, PageMessage, SignIn, TITLE_BAR_SCRIPT, may_open_externally,
+    native_app_script, sign_in_code,
 };
 use futures::{StreamExt, channel::mpsc};
 use gpui::{
-    App, Bounds, Context, DispatchPhase, FocusHandle, Global, IntoElement, KeyDownEvent,
-    MouseButton, MouseMoveEvent, MouseUpEvent, Pixels, Point, Render, SharedString,
-    TitlebarOptions, Window, WindowBounds, WindowHandle, WindowOptions, actions, canvas, div,
-    point, prelude::*, px, rgb, size,
+    Animation, AnimationExt, AnyElement, App, Bounds, Context, DispatchPhase, FocusHandle, Global,
+    IntoElement, KeyDownEvent, MouseButton, MouseMoveEvent, MouseUpEvent, Pixels, Point, Render,
+    Rgba, SharedString, TitlebarOptions, Window, WindowAppearance, WindowBounds, WindowHandle,
+    WindowOptions, actions, canvas, div, point, prelude::*, px, size,
 };
 use objc2::{class, msg_send, rc::Retained, runtime::AnyObject};
 use objc2_app_kit::NSEvent;
-use objc2_foundation::{NSArray, NSString};
+use objc2_foundation::{NSArray, NSPoint, NSString};
 use serde::{Deserialize, Serialize};
-use url::{Origin, Url};
+use url::Url;
 use wry::http::Request;
 use wry::{
     NewWindowResponse, PageLoadEvent, Rect, WebView, WebViewBuilder, WebViewExtMacOS,
@@ -29,11 +30,18 @@ use wry::{
 use crate::{
     Paste,
     find_bar::FindBar,
+    host_menu,
+    host_picker::{HostPicker, Picker, Problem},
+    hosts::{Hosts, is_local, label, origin_of},
+    load_errors,
+    local::{self, LocalServer},
     location::{self, LOCATION_SCRIPT},
     mounts::{MountConfig, Mounts, is_plain_name, mountpoint, support_dir, write},
     palette::Palette,
     tab_bar::{self, TabBar, TabLabel},
-    titlebar::ns_window,
+    text_input::type_into,
+    titlebar::{self, Cutout, ns_window},
+    tokens::Tokens,
 };
 
 actions!(
@@ -43,6 +51,7 @@ actions!(
         CloseTab,
         NextTab,
         PreviousTab,
+        ShowHosts,
         Reload,
         ToggleDevTools,
         Find,
@@ -53,7 +62,7 @@ actions!(
 );
 
 /// WebKit only turns `target=_blank` into a new-window request, so modifier/middle clicks and
-/// links off the Vektor origin are rerouted through `window.open`.
+/// links off the page's host are rerouted through `window.open`.
 const LINK_SCRIPT: &str = r#"
 for (const type of ["click", "auxclick"]) {
   window.addEventListener(type, (event) => {
@@ -136,12 +145,16 @@ fn unlock_frame_rate(webview: &WebView) {
 /// and delivered to whichever window holds the tab by then.
 pub enum TabEvent {
     TitleChanged(u64, String),
-    /// A link in the tab asked for a new tab, which opens in the same window.
-    OpenTab(u64, String),
-    OpenExternal(String),
-    LeftOrigin(u64, String),
+    /// A link in the tab asked for a new tab: in the same window for a host of the app, in the
+    /// system browser for anything else.
+    OpenLink(u64, String),
+    /// The tab's main frame starts to show this URL.
+    Committed(u64, String),
+    /// The webview could not load a page, and why; see `load_errors::view_id`.
+    LoadFailed(usize, String),
     FindResult(u64, String),
-    Page(u64, PageMessage),
+    /// A message from a page of the given origin.
+    Page(u64, String, PageMessage),
     /// The app's answer to something the page asked for.
     Script(u64, String),
 }
@@ -179,23 +192,56 @@ pub struct Tab {
     pub id: u64,
     pub title: SharedString,
     pub webview: Rc<WebView>,
-    /// The URL the tab was opened with, which it reports until its first load commits.
+    /// The page last asked for or loaded.
     pub url: String,
+    /// `url` has not started to show yet.
+    pub loading: bool,
+    /// Drawn instead of the page.
+    pub cover: Option<Cover>,
     /// Colour of the page's top edge, which the chrome takes on while this tab is active.
     pub chrome: u32,
+    /// How wide the page's sidebar is, when the page fills the window and leaves the rest of its
+    /// top to the tabs.
+    pub sidebar: Option<f32>,
+}
+
+pub enum Cover {
+    /// Nothing of the page has arrived yet.
+    Opening,
+    Hosts(Picker),
+}
+
+impl Tab {
+    /// The page the tab shows, or is about to.
+    pub fn address(&self) -> String {
+        if self.loading {
+            return self.url.clone();
+        }
+        // wry's `url()` panics on a nil URL.
+        match unsafe { self.webview.webview().URL() } {
+            Some(url) => url
+                .absoluteString()
+                .expect("webview URL has no string")
+                .to_string(),
+            None => self.url.clone(),
+        }
+    }
+
+    pub fn origin(&self) -> String {
+        origin_of(&self.url).expect("tab shows no host")
+    }
 }
 
 pub struct Browser {
-    pub url: String,
-    /// The only origin a tab's main frame may show; everything else opens in the system browser.
-    pub origin: Origin,
     pub tabs: Vec<Tab>,
     pub active: usize,
     /// Open while the find bar is shown.
     pub find: Option<FindState>,
     pub find_focus: FocusHandle,
-    /// The browser sign-in in progress.
-    pub sign_in: Option<SignIn>,
+    /// The host picker's address field.
+    pub address_focus: FocusHandle,
+    /// The browser sign-in in progress, with the tab and the host it is for.
+    pub sign_in: Option<(u64, Url, SignIn)>,
     /// Set while a tab of this window is being dragged.
     pub drag: Option<TabDrag>,
 }
@@ -238,7 +284,6 @@ pub fn window_options(bounds: Bounds<Pixels>, focus: bool) -> WindowOptions {
 }
 
 pub fn open_browser(
-    url: String,
     tabs: Vec<TabSource>,
     active: usize,
     options: WindowOptions,
@@ -246,7 +291,7 @@ pub fn open_browser(
 ) -> WindowHandle<Browser> {
     cx.open_window(options, |window, cx| {
         cx.new(|cx| {
-            let mut browser = Browser::new(url, window, cx);
+            let mut browser = Browser::new(window, cx);
             for tab in tabs {
                 match tab {
                     TabSource::Url(url) => browser.open_tab(&url, window, cx),
@@ -263,6 +308,7 @@ pub fn open_browser(
 /// Starts delivering webview callbacks to the windows holding their tabs.
 pub fn route_tab_events(cx: &mut App) {
     let (events, mut receiver) = mpsc::unbounded();
+    load_errors::init(events.clone());
     cx.set_global(TabEvents(events));
     cx.spawn(async move |cx| {
         while let Some(event) = receiver.next().await {
@@ -274,13 +320,16 @@ pub fn route_tab_events(cx: &mut App) {
 
 fn deliver(event: TabEvent, cx: &mut App) {
     let id = match &event {
-        TabEvent::OpenExternal(url) => return open_external(url, cx),
         TabEvent::TitleChanged(id, _)
-        | TabEvent::OpenTab(id, _)
-        | TabEvent::LeftOrigin(id, _)
+        | TabEvent::OpenLink(id, _)
+        | TabEvent::Committed(id, _)
         | TabEvent::FindResult(id, _)
-        | TabEvent::Page(id, _)
+        | TabEvent::Page(id, _, _)
         | TabEvent::Script(id, _) => *id,
+        TabEvent::LoadFailed(view, _) => match tab_of_view(*view, cx) {
+            Some(id) => id,
+            None => return,
+        },
     };
     // Events can land after their tab was closed.
     let Some(browser) = browsers(cx).into_iter().find(|browser| {
@@ -292,20 +341,41 @@ fn deliver(event: TabEvent, cx: &mut App) {
     };
     browser
         .update(cx, |this, window, cx| match event {
-            TabEvent::OpenExternal(_) => unreachable!("handled above"),
             TabEvent::TitleChanged(id, title) => this.set_title(id, title, cx),
-            TabEvent::OpenTab(_, url) => this.open_tab(&url, window, cx),
-            TabEvent::LeftOrigin(id, url) => this.return_to_origin(id, &url, cx),
+            TabEvent::OpenLink(_, url) => match cx.global::<Hosts>().known(&url) {
+                Some(_) => this.open_tab(&url, window, cx),
+                None => open_external(&url, cx),
+            },
+            TabEvent::Committed(id, url) => this.committed(id, url, cx),
+            TabEvent::LoadFailed(_, reason) => this.load_failed(id, reason, cx),
             TabEvent::FindResult(id, result) => this.set_find_result(id, &result, cx),
-            TabEvent::Page(id, message) => this.handle_page_message(id, message, cx),
+            TabEvent::Page(id, origin, message) => {
+                this.handle_page_message(id, origin, message, cx)
+            }
             TabEvent::Script(id, script) => this.evaluate(id, &script),
         })
         .expect("browser window vanished while delivering a tab event");
 }
 
+fn tab_of_view(view: usize, cx: &App) -> Option<u64> {
+    browsers(cx).into_iter().find_map(|browser| {
+        let browser = browser.read(cx).ok()?;
+        let tab = browser
+            .tabs
+            .iter()
+            .find(|tab| load_errors::view_id(&tab.webview) == view)?;
+        Some(tab.id)
+    })
+}
+
 /// Writes the session of every open window; quitting keeps the windows alive until this runs.
+/// When closing the last window quit the app, that window has already been saved.
 pub fn save_session(cx: &App) {
-    let windows = browsers(cx)
+    let open = browsers(cx);
+    if open.is_empty() {
+        return;
+    }
+    let windows = open
         .iter()
         .map(|browser| browser.read(cx).expect("browser is readable").session())
         .collect();
@@ -313,8 +383,12 @@ pub fn save_session(cx: &App) {
 }
 
 impl Browser {
-    pub fn new(url: String, window: &mut Window, cx: &mut Context<Self>) -> Self {
+    pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
         cx.observe_global::<Mounts>(|this, cx| this.broadcast_mounts(cx))
+            .detach();
+        cx.observe_global::<Hosts>(|this, cx| this.broadcast_hosts(cx))
+            .detach();
+        cx.observe_global::<LocalServer>(|this, cx| this.follow_local_server(cx))
             .detach();
         let this = cx.weak_entity();
         window.on_window_should_close(cx, move |_, cx| {
@@ -324,12 +398,11 @@ impl Browser {
         });
 
         Self {
-            origin: Url::parse(&url).expect("VEKTOR_URL is not a URL").origin(),
             tabs: Vec::new(),
             active: 0,
-            url,
             find: None,
             find_focus: cx.focus_handle(),
+            address_focus: cx.focus_handle(),
             sign_in: None,
             drag: None,
         }
@@ -337,18 +410,7 @@ impl Browser {
 
     pub fn session(&self) -> WindowSession {
         WindowSession {
-            tabs: self
-                .tabs
-                .iter()
-                // wry's `url()` panics on the nil URL of a tab whose first load failed.
-                .map(|tab| match unsafe { tab.webview.webview().URL() } {
-                    Some(url) => url
-                        .absoluteString()
-                        .expect("webview URL has no string")
-                        .to_string(),
-                    None => tab.url.clone(),
-                })
-                .collect(),
+            tabs: self.tabs.iter().map(Tab::address).collect(),
             active: self.active,
         }
     }
@@ -368,12 +430,10 @@ impl Browser {
         let opener = events.clone();
         let loads = events.clone();
         let ipc = events.clone();
-        let opener_origin = self.origin.clone();
-        let load_origin = self.origin.clone();
-        let ipc_origin = self.origin.clone();
         let webview = WebViewBuilder::new()
-            .with_url(url)
             .with_devtools(true)
+            // The window behind it is in the page's colour, where WebKit would start out white.
+            .with_transparent(true)
             .with_accept_first_mouse(true)
             .with_bounds(Rect::default())
             .with_initialization_script(native_app_script(env!("CARGO_PKG_VERSION")))
@@ -381,47 +441,269 @@ impl Browser {
             .with_initialization_script(OVERSCROLL_SCRIPT)
             .with_initialization_script(FIND_SCRIPT)
             .with_initialization_script(CHROME_COLOR_SCRIPT)
+            .with_initialization_script(TITLE_BAR_SCRIPT)
             .with_initialization_script(LOCATION_SCRIPT)
             .with_ipc_handler(move |request: Request<String>| {
-                if !is_internal(&ipc_origin, &request.uri().to_string()) {
+                let Some(origin) = origin_of(&request.uri().to_string()) else {
                     return;
-                }
+                };
                 // The page is untrusted: anything that does not parse is dropped.
                 if let Ok(message) = serde_json::from_str(request.body()) {
-                    let _ = ipc.unbounded_send(TabEvent::Page(id, message));
+                    let _ = ipc.unbounded_send(TabEvent::Page(id, origin, message));
                 }
             })
             .with_document_title_changed_handler(move |title| {
                 let _ = titles.unbounded_send(TabEvent::TitleChanged(id, title));
             })
             .with_new_window_req_handler(move |url, _| {
-                let event = if is_internal(&opener_origin, &url) {
-                    TabEvent::OpenTab(id, url)
-                } else {
-                    TabEvent::OpenExternal(url)
-                };
-                let _ = opener.unbounded_send(event);
+                let _ = opener.unbounded_send(TabEvent::OpenLink(id, url));
                 NewWindowResponse::Deny
             })
-            // The navigation handler also sees iframes (e.g. Figma embeds), so the origin is
+            // The navigation handler also sees iframes (e.g. Figma embeds), so the hosts are
             // enforced on committed main-frame loads instead.
             .with_on_page_load_handler(move |event, url| {
-                if matches!(event, PageLoadEvent::Started) && !is_internal(&load_origin, &url) {
-                    let _ = loads.unbounded_send(TabEvent::LeftOrigin(id, url));
+                if matches!(event, PageLoadEvent::Started) {
+                    let _ = loads.unbounded_send(TabEvent::Committed(id, url));
                 }
             })
             .build_as_child(window)
             .expect("failed to create webview");
         unlock_frame_rate(&webview);
+        load_errors::report(&webview);
+        titlebar::prepare(&webview);
 
         self.tabs.push(Tab {
             id,
             url: url.into(),
             title: "Vektor".into(),
             webview: Rc::new(webview),
-            chrome: 0xffffff,
+            chrome: app_color(cx.window_appearance()),
+            sidebar: None,
+            loading: true,
+            cover: None,
         });
-        self.activate(self.tabs.len() - 1, cx);
+        self.active = self.tabs.len() - 1;
+        self.go(self.active, url.into(), cx);
+    }
+
+    /// Shows a page of one of the hosts in the tab, starting the server on this Mac for its own.
+    pub fn go(&mut self, index: usize, url: String, cx: &mut Context<Self>) {
+        let target = if is_local(&url) {
+            local::start(cx);
+            let server = cx.global::<LocalServer>();
+            matches!(server.state, local::State::Running).then(|| server.entry(&url))
+        } else {
+            Some(url.clone())
+        };
+        let tab = &mut self.tabs[index];
+        tab.url = url;
+        tab.loading = true;
+        tab.cover = Some(Cover::Opening);
+        tab.chrome = app_color(cx.window_appearance());
+        tab.sidebar = None;
+        if let Some(target) = target {
+            tab.webview
+                .load_url(&target)
+                .expect("failed to load the page");
+        }
+        self.show(cx);
+    }
+
+    pub fn committed(&mut self, id: u64, url: String, cx: &mut Context<Self>) {
+        let Some(origin) = cx.global::<Hosts>().known(&url) else {
+            return self.return_to_host(id, &url, cx);
+        };
+        if let Some(tab) = self.tabs.iter_mut().find(|tab| tab.id == id) {
+            // The host the tab is leaving can still finish a load.
+            if tab.loading && tab.origin() != origin {
+                return;
+            }
+            tab.url = url;
+            tab.loading = false;
+            let opened = matches!(tab.cover, Some(Cover::Opening));
+            if opened {
+                tab.cover = None;
+            }
+            if opened && self.tabs[self.active].id == id {
+                self.show(cx);
+            }
+            cx.notify();
+        }
+    }
+
+    pub fn load_failed(&mut self, id: u64, reason: String, cx: &mut Context<Self>) {
+        if let Some(tab) = self.tabs.iter_mut().find(|tab| tab.id == id) {
+            // Somebody already choosing a host needs no word on the one they may be leaving.
+            if matches!(tab.cover, Some(Cover::Hosts(_))) {
+                return;
+            }
+            tab.cover = Some(Cover::Hosts(Picker {
+                problem: Some(Problem {
+                    title: format!("Can't reach {}", label(&tab.origin())),
+                    reason,
+                }),
+                ..Default::default()
+            }));
+            self.show(cx);
+        }
+    }
+
+    /// Loads the tabs that waited for the server on this Mac, or says why it is not there.
+    pub fn follow_local_server(&mut self, cx: &mut Context<Self>) {
+        let failure = match &cx.global::<LocalServer>().state {
+            local::State::Stopped | local::State::Starting => return,
+            local::State::Running => None,
+            local::State::Failed(reason) => Some(reason.clone()),
+        };
+        for index in 0..self.tabs.len() {
+            let tab = &mut self.tabs[index];
+            if !is_local(&tab.url) {
+                continue;
+            }
+            match &failure {
+                None if tab.loading => {
+                    let url = tab.url.clone();
+                    self.go(index, url, cx);
+                }
+                None => {}
+                Some(reason) => {
+                    tab.url = tab.address();
+                    tab.loading = true;
+                    tab.cover = Some(Cover::Hosts(Picker {
+                        problem: Some(Problem {
+                            title: "Vektor is not running on this Mac".into(),
+                            reason: reason.clone(),
+                        }),
+                        ..Default::default()
+                    }));
+                }
+            }
+        }
+        // Bringing the page to the front takes the focus, so not without a reason.
+        if failure.is_some() {
+            self.show(cx);
+        }
+    }
+
+    pub fn open_hosts(&mut self, cx: &mut Context<Self>) {
+        self.tabs[self.active].cover = Some(Cover::Hosts(Picker::default()));
+        self.show(cx);
+    }
+
+    /// Closes the picker again only when there is a page behind it.
+    pub fn toggle_hosts(&mut self, cx: &mut Context<Self>) {
+        let tab = &self.tabs[self.active];
+        match tab.cover {
+            Some(Cover::Hosts(_)) if tab.loading => {}
+            Some(Cover::Hosts(_)) => self.close_hosts(cx),
+            _ => self.open_hosts(cx),
+        }
+    }
+
+    pub fn close_hosts(&mut self, cx: &mut Context<Self>) {
+        self.tabs[self.active].cover = None;
+        self.show(cx);
+    }
+
+    pub fn open_host_menu(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let hosts = cx.global::<Hosts>().all();
+        let origin = self.tabs[self.active].origin();
+        let current = hosts
+            .iter()
+            .position(|host| *host == origin)
+            .expect("tab is on an unknown host");
+        let labels: Vec<_> = hosts.iter().map(|host| label(host)).collect();
+        let ns_window = ns_window(window);
+        // Outside of this update, since the window keeps drawing while the menu is open.
+        cx.spawn(async move |this, cx| {
+            let (x, y) = tab_bar::HOST_MENU_CORNER;
+            let choice = host_menu::choose(&ns_window, NSPoint::new(x, y), &labels, current);
+            this.update(cx, |this, cx| match choice {
+                Some(host_menu::Choice::Manage) => this.open_hosts(cx),
+                Some(host_menu::Choice::Host(index)) => {
+                    let shown = index == current && !this.tabs[this.active].loading;
+                    match shown {
+                        true => this.close_hosts(cx),
+                        false => this.choose_host(&hosts[index], cx),
+                    }
+                }
+                None => {}
+            })
+            .expect("window closed under its menu");
+        })
+        .detach();
+    }
+
+    /// The host the active tab is on reloads.
+    pub fn choose_host(&mut self, origin: &str, cx: &mut Context<Self>) {
+        let tab = &self.tabs[self.active];
+        let url = match tab.origin() == origin {
+            true => tab.address(),
+            false => format!("{origin}/"),
+        };
+        self.go(self.active, url, cx);
+    }
+
+    /// The active tab's open host picker.
+    pub fn picker(&mut self) -> &mut Picker {
+        match &mut self.tabs[self.active].cover {
+            Some(Cover::Hosts(picker)) => picker,
+            _ => panic!("the host picker is closed"),
+        }
+    }
+
+    pub fn add_host(&mut self, cx: &mut Context<Self>) {
+        let address = self.picker().address.clone();
+        match cx.global_mut::<Hosts>().add(&address) {
+            Ok(origin) => self.choose_host(&origin, cx),
+            Err(refused) => {
+                self.picker().refused = Some(refused);
+                cx.notify();
+            }
+        }
+    }
+
+    /// The first click asks for confirmation, the second removes the host.
+    pub fn remove_host(&mut self, origin: &str, cx: &mut Context<Self>) {
+        let picker = self.picker();
+        if picker.confirming.as_deref() == Some(origin) {
+            picker.confirming = None;
+            cx.global_mut::<Hosts>().remove(origin);
+            cx.global_mut::<Mounts>().unmount_host(origin);
+        } else {
+            picker.confirming = Some(origin.to_string());
+        }
+        cx.notify();
+    }
+
+    pub fn edit_address(&mut self, address: String, cx: &mut Context<Self>) {
+        let picker = self.picker();
+        picker.address = address;
+        picker.refused = None;
+        cx.notify();
+    }
+
+    pub fn address_key_down(
+        &mut self,
+        event: &KeyDownEvent,
+        _: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if event.keystroke.key == "enter" {
+            self.add_host(cx);
+        } else {
+            let mut address = self.picker().address.clone();
+            if !type_into(&mut address, event) {
+                return;
+            }
+            self.edit_address(address, cx);
+        }
+        cx.stop_propagation();
+    }
+
+    /// The start page of the host the active tab is on.
+    pub fn home(&self) -> String {
+        format!("{}/", self.tabs[self.active].origin())
     }
 
     pub fn adopt_tab(&mut self, tab: Tab, window: &mut Window, cx: &mut Context<Self>) {
@@ -435,15 +717,23 @@ impl Browser {
     pub fn activate(&mut self, index: usize, cx: &mut Context<Self>) {
         assert!(index < self.tabs.len(), "tab index {index} out of range");
         self.active = index;
-        for (i, tab) in self.tabs.iter().enumerate() {
+        self.show(cx);
+    }
+
+    /// Brings the active tab's page to the front, or what covers it.
+    pub fn show(&mut self, cx: &mut Context<Self>) {
+        for (index, tab) in self.tabs.iter().enumerate() {
             tab.webview
-                .set_visible(i == index)
+                .set_visible(index == self.active && tab.cover.is_none())
                 .expect("failed to toggle webview");
         }
-        self.tabs[index]
-            .webview
-            .focus()
-            .expect("failed to focus webview");
+        let tab = &self.tabs[self.active];
+        if tab.cover.is_some() {
+            self.find = None;
+            tab.webview.focus_parent().expect("failed to focus window");
+        } else {
+            tab.webview.focus().expect("failed to focus webview");
+        }
         if self.find.is_some() {
             self.search(0, cx);
         }
@@ -451,11 +741,13 @@ impl Browser {
     }
 
     pub fn close(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
-        self.remove_tab(index, cx);
-        if self.tabs.is_empty() {
+        // The last tab stays until the window is gone, so that it can be saved.
+        if self.tabs.len() == 1 {
             self.save_if_last(cx);
             window.remove_window();
+            return;
         }
+        self.remove_tab(index, cx);
     }
 
     /// Takes the tab out of this window, keeping the active one selected unless it is the one leaving.
@@ -490,8 +782,10 @@ impl Browser {
         let drag = self.drag.as_ref().expect("no tab is being dragged");
         if let Some(torn) = drag.torn {
             let grab = drag.grab;
-            torn.update(cx, |_, window, _| follow_pointer(grab, window))
-                .expect("torn-off window closed mid-drag");
+            torn.update(cx, |browser, window, _| {
+                follow_pointer(grab, browser.leading(window), window)
+            })
+            .expect("torn-off window closed mid-drag");
             return;
         }
         let viewport = window.viewport_size();
@@ -511,14 +805,15 @@ impl Browser {
         cx.stop_active_drag(window);
         let bounds = Bounds::new(point(px(0.), px(0.)), window.bounds().size);
         let torn = open_browser(
-            self.url.clone(),
             vec![TabSource::Moved(tab)],
             0,
             window_options(bounds, false),
             cx,
         );
-        torn.update(cx, |_, window, _| follow_pointer(grab, window))
-            .expect("torn-off window closed while opening");
+        torn.update(cx, |browser, window, _| {
+            follow_pointer(grab, browser.leading(window), window)
+        })
+        .expect("torn-off window closed while opening");
         self.drag
             .as_mut()
             .expect("drag ended while tearing off")
@@ -554,11 +849,22 @@ impl Browser {
         }
     }
 
-    pub fn handle_page_message(&mut self, id: u64, message: PageMessage, cx: &mut Context<Self>) {
+    pub fn handle_page_message(
+        &mut self,
+        id: u64,
+        origin: String,
+        message: PageMessage,
+        cx: &mut Context<Self>,
+    ) {
+        // Frames of other sites reach the app too.
+        if cx.global::<Hosts>().known(&origin).is_none() {
+            return;
+        }
         match message {
             PageMessage::ChromeColor { color: [r, g, b] } => {
-                self.set_chrome(id, u32::from_be_bytes([0, r, g, b]), cx)
+                self.set_chrome(id, &origin, u32::from_be_bytes([0, r, g, b]), cx)
             }
+            PageMessage::TitleBar { sidebar } => self.set_sidebar(id, &origin, sidebar, cx),
             PageMessage::MountsRequest => self.broadcast_mounts_to(id, cx),
             PageMessage::Mount {
                 space_id,
@@ -575,9 +881,13 @@ impl Browser {
                 {
                     return;
                 }
+                let mounts = cx.global::<Mounts>();
+                if mounts.entries.contains_key(&space_id) && !mounts.owns(&origin, &space_id) {
+                    return;
+                }
                 cx.update_global::<Mounts, _>(|mounts, _| {
                     let config = MountConfig {
-                        origin: mounts.origin.clone(),
+                        origin,
                         space_id,
                         space_slug,
                         writable,
@@ -586,26 +896,43 @@ impl Browser {
                     mounts.mount(config, token);
                 });
             }
-            PageMessage::BrowserSignIn => self.start_browser_sign_in(cx),
+            PageMessage::BrowserSignIn => self.start_browser_sign_in(id, &origin, cx),
             PageMessage::TokenRevoked { token_id } => {
-                cx.update_global::<Mounts, _>(|mounts, _| mounts.revoked(&token_id))
+                cx.update_global::<Mounts, _>(|mounts, _| mounts.revoked(&origin, &token_id))
             }
-            PageMessage::Unmount { space_id } => {
-                cx.update_global::<Mounts, _>(|mounts, _| mounts.unmount(&space_id))
+            PageMessage::Unmount { space_id } => cx.update_global::<Mounts, _>(|mounts, _| {
+                if mounts.owns(&origin, &space_id) {
+                    mounts.unmount(&space_id);
+                }
+            }),
+            PageMessage::HostsRequest => self.send_hosts(id, cx),
+            PageMessage::SwitchHost { url } => {
+                let host = cx.global::<Hosts>().known(&url);
+                let index = self.tabs.iter().position(|tab| tab.id == id);
+                if let (Some(host), Some(index)) = (host, index) {
+                    self.go(index, format!("{host}/"), cx);
+                }
+            }
+            PageMessage::OpenHostPicker => {
+                // Only the tab in front has somebody clicking in it.
+                if self.tabs[self.active].id == id {
+                    self.open_hosts(cx);
+                }
             }
             PageMessage::LocationRequest { id: request } => location::request(id, request, cx),
             PageMessage::RevealMount { space_id } => {
-                if let Some(entry) = cx.global::<Mounts>().entries.get(&space_id) {
-                    cx.reveal_path(&mountpoint(&entry.config));
+                let mounts = cx.global::<Mounts>();
+                if mounts.owns(&origin, &space_id) {
+                    cx.reveal_path(&mountpoint(&mounts.entries[&space_id].config));
                 }
             }
         }
     }
 
-    pub fn start_browser_sign_in(&mut self, cx: &mut Context<Self>) {
-        let (sign_in, url) =
-            SignIn::start(&Url::parse(&self.url).expect("VEKTOR_URL is not a URL"));
-        self.sign_in = Some(sign_in);
+    pub fn start_browser_sign_in(&mut self, id: u64, origin: &str, cx: &mut Context<Self>) {
+        let host = Url::parse(origin).expect("origin is not a URL");
+        let (sign_in, url) = SignIn::start(&host);
+        self.sign_in = Some((id, host, sign_in));
         open_external(url.as_str(), cx);
     }
 
@@ -615,22 +942,26 @@ impl Browser {
         let Some(code) = sign_in_code(link) else {
             return;
         };
-        let Some(sign_in) = self.sign_in.take() else {
+        let Some((id, host, sign_in)) = self.sign_in.take() else {
             return;
         };
-        let url = sign_in.complete(
-            &Url::parse(&self.url).expect("VEKTOR_URL is not a URL"),
-            &code,
-        );
-        self.tabs[self.active]
+        // The tab may have been closed or moved on to another host meanwhile.
+        let Some(index) = self.tabs.iter().position(|tab| {
+            tab.id == id && origin_of(host.as_str()).as_deref() == Some(tab.origin().as_str())
+        }) else {
+            return;
+        };
+        self.tabs[index]
             .webview
-            .load_url(url.as_str())
+            .load_url(sign_in.complete(&host, &code).as_str())
             .expect("failed to load sign-in");
+        self.activate(index, cx);
         cx.activate(true);
     }
 
-    pub fn mounts_script(&self, cx: &Context<Self>) -> String {
-        let states = serde_json::to_string(&cx.global::<Mounts>().payload())
+    /// Announces the mounts of the tab's host to its page.
+    pub fn mounts_script(tab: &Tab, cx: &App) -> String {
+        let states = serde_json::to_string(&cx.global::<Mounts>().payload(&tab.origin()))
             .expect("mount states serialize");
         format!(
             "window.dispatchEvent(new CustomEvent('vektor-app:mounts', {{ detail: {states} }}))"
@@ -638,16 +969,34 @@ impl Browser {
     }
 
     pub fn broadcast_mounts(&self, cx: &Context<Self>) {
-        let script = self.mounts_script(cx);
         for tab in &self.tabs {
-            tab.webview
-                .evaluate_script(&script)
-                .expect("failed to send mounts to page");
+            self.broadcast_mounts_to(tab.id, cx);
         }
     }
 
     pub fn broadcast_mounts_to(&self, id: u64, cx: &Context<Self>) {
-        self.evaluate(id, &self.mounts_script(cx));
+        // A tab that is switching hosts still has the old host's page.
+        if let Some(tab) = self.tabs.iter().find(|tab| tab.id == id && !tab.loading) {
+            self.evaluate(id, &Self::mounts_script(tab, cx));
+        }
+    }
+
+    pub fn broadcast_hosts(&self, cx: &Context<Self>) {
+        for tab in &self.tabs {
+            self.send_hosts(tab.id, cx);
+        }
+    }
+
+    pub fn send_hosts(&self, id: u64, cx: &Context<Self>) {
+        if let Some(tab) = self.tabs.iter().find(|tab| tab.id == id && !tab.loading) {
+            let hosts = cx.global::<Hosts>().payload(&tab.origin());
+            self.evaluate(
+                id,
+                &format!(
+                    "window.dispatchEvent(new CustomEvent('vektor-app:hosts', {{ detail: {hosts} }}))"
+                ),
+            );
+        }
     }
 
     pub fn evaluate(&self, id: u64, script: &str) {
@@ -658,14 +1007,40 @@ impl Browser {
         }
     }
 
-    pub fn set_chrome(&mut self, id: u64, color: u32, cx: &mut Context<Self>) {
-        if let Some(tab) = self.tabs.iter_mut().find(|tab| tab.id == id) {
+    pub fn set_chrome(&mut self, id: u64, origin: &str, color: u32, cx: &mut Context<Self>) {
+        let tab = self.tabs.iter_mut().find(|tab| tab.id == id);
+        // The host the tab is leaving still reports its colour.
+        if let Some(tab) = tab.filter(|tab| tab.origin() == origin) {
             tab.chrome = color;
             cx.notify();
         }
     }
 
-    pub fn return_to_origin(&mut self, id: u64, url: &str, cx: &mut Context<Self>) {
+    pub fn set_sidebar(
+        &mut self,
+        id: u64,
+        origin: &str,
+        sidebar: Option<f32>,
+        cx: &mut Context<Self>,
+    ) {
+        let tab = self.tabs.iter_mut().find(|tab| tab.id == id);
+        if let Some(tab) = tab.filter(|tab| tab.origin() == origin) {
+            tab.sidebar = sidebar;
+            cx.notify();
+        }
+    }
+
+    /// What is left of the tabs: the page's sidebar, or the window's buttons.
+    pub fn leading(&self, window: &Window) -> Pixels {
+        let tab = &self.tabs[self.active];
+        match tab.sidebar.filter(|_| tab.cover.is_none()) {
+            Some(sidebar) => px(sidebar),
+            None if window.is_fullscreen() => px(8.),
+            None => px(92.),
+        }
+    }
+
+    pub fn return_to_host(&mut self, id: u64, url: &str, cx: &mut Context<Self>) {
         open_external(url, cx);
         if let Some(tab) = self.tabs.iter().find(|tab| tab.id == id) {
             tab.webview
@@ -676,6 +1051,9 @@ impl Browser {
 
     /// Moves keyboard input from the webview to the find field.
     pub fn open_find(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.tabs[self.active].cover.is_some() {
+            return;
+        }
         self.find.get_or_insert(FindState {
             query: String::new(),
             result: None,
@@ -745,27 +1123,16 @@ impl Browser {
     }
 
     pub fn find_key_down(&mut self, event: &KeyDownEvent, _: &mut Window, cx: &mut Context<Self>) {
-        let keystroke = &event.keystroke;
-        let modifiers = keystroke.modifiers;
-        if keystroke.key == "backspace" {
-            self.edit_find(
-                |query| {
-                    if modifiers.platform {
-                        query.clear();
-                    } else {
-                        query.pop();
-                    }
-                },
-                cx,
-            );
-        } else if let Some(text) = keystroke.key_char.as_ref().filter(|text| {
-            !modifiers.platform && !modifiers.control && !text.chars().any(char::is_control)
-        }) {
-            self.edit_find(|query| query.push_str(text), cx);
-        } else {
-            return;
+        let mut typed = self
+            .find
+            .as_ref()
+            .expect("find bar is closed")
+            .query
+            .clone();
+        if type_into(&mut typed, event) {
+            self.edit_find(|query| *query = typed, cx);
+            cx.stop_propagation();
         }
-        cx.stop_propagation();
     }
 
     pub fn cycle(&mut self, step: isize, cx: &mut Context<Self>) {
@@ -775,13 +1142,18 @@ impl Browser {
 }
 
 /// Places a torn-off window so its tab sits under the pointer where the tab was grabbed.
-fn follow_pointer(grab: Point<Pixels>, window: &Window) {
-    let tab = tab_bar::first_tab_origin();
+fn follow_pointer(grab: Point<Pixels>, leading: Pixels, window: &Window) {
+    let tab = tab_bar::first_tab_origin(leading);
     // AppKit's screen coordinates grow upwards.
     let mut origin = NSEvent::mouseLocation();
     origin.x -= f64::from(f32::from(tab.x + grab.x));
     origin.y += f64::from(f32::from(tab.y + grab.y));
     ns_window(window).setFrameTopLeftPoint(origin);
+}
+
+/// The web UI's background, which the chrome takes on while there is no page to match.
+fn app_color(appearance: WindowAppearance) -> u32 {
+    u32::from(Rgba::from(Tokens::for_appearance(appearance).app)) >> 8
 }
 
 pub fn open_external(url: &str, cx: &App) {
@@ -790,10 +1162,93 @@ pub fn open_external(url: &str, cx: &App) {
     }
 }
 
+impl Browser {
+    pub fn render_cover(&self, window: &Window, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let tab = &self.tabs[self.active];
+        let tokens = Tokens::for_appearance(window.appearance());
+        let picker = match tab.cover.as_ref()? {
+            Cover::Hosts(picker) => picker.clone(),
+            Cover::Opening => {
+                let host = label(&tab.origin());
+                return Some(
+                    div()
+                        .absolute()
+                        .size_full()
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .bg(tokens.app)
+                        .text_size(px(14.))
+                        .text_color(tokens.ink_muted)
+                        .child(div().child(format!("Opening {host}…")).with_animation(
+                            ("opening", tab.id),
+                            Animation::new(Duration::from_millis(800)),
+                            // Most pages are there before there is anything to say.
+                            |text, progress| text.opacity((progress * 2. - 1.).max(0.)),
+                        ))
+                        .into_any_element(),
+                );
+            }
+        };
+        let hosts = cx.global::<Hosts>();
+        let entity = cx.entity();
+        let on_host = |act: fn(&mut Self, &str, &mut Context<Self>)| {
+            let entity = entity.clone();
+            Rc::new(move |origin: &str, _: &mut Window, cx: &mut App| {
+                entity.update(cx, |this, cx| act(this, origin, cx))
+            })
+        };
+        let on_click = |act: fn(&mut Self, &mut Context<Self>)| {
+            let entity = entity.clone();
+            Rc::new(move |_: &mut Window, cx: &mut App| entity.update(cx, |this, cx| act(this, cx)))
+        };
+        let picker = HostPicker {
+            picker,
+            hosts: hosts.all(),
+            current: tab.origin(),
+            built_in: hosts.built_in.clone(),
+            focused: self.address_focus.is_focused(window),
+            tokens,
+            on_choose: on_host(Self::choose_host),
+            on_remove: on_host(Self::remove_host),
+            on_add: on_click(Self::add_host),
+            on_focus_address: Rc::new({
+                let focus = self.address_focus.clone();
+                move |window, cx| window.focus(&focus, cx)
+            }),
+            on_close: match tab.loading {
+                true => None,
+                false => Some(on_click(Self::close_hosts)),
+            },
+        };
+        Some(
+            div()
+                .absolute()
+                .size_full()
+                .track_focus(&self.address_focus)
+                .on_key_down(cx.listener(Self::address_key_down))
+                .on_action(cx.listener(|this, _: &Paste, _, cx| {
+                    if let Some(text) = cx.read_from_clipboard().and_then(|item| item.text()) {
+                        let address = this.picker().address.clone() + text.trim();
+                        this.edit_address(address, cx);
+                    }
+                }))
+                .child(picker)
+                .into_any_element(),
+        )
+    }
+}
+
 impl Render for Browser {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let active = self.tabs[self.active].webview.clone();
-        let palette = Palette::new(self.tabs[self.active].chrome);
+        let sidebar = self.tabs[self.active].sidebar;
+        let leading = self.leading(window);
+        let cover = self.render_cover(window, cx);
+        let palette = Palette::new(match cover {
+            Some(_) => app_color(window.appearance()),
+            None => self.tabs[self.active].chrome,
+        });
         let entity = cx.entity();
         let dragging = self.drag.is_some();
 
@@ -801,21 +1256,25 @@ impl Render for Browser {
             .size_full()
             .flex()
             .flex_col()
-            .bg(rgb(0xffffff))
+            .bg(palette.background)
             .on_action(cx.listener(|this, _: &NewTab, window, cx| {
-                let url = this.url.clone();
+                let url = this.home();
                 this.open_tab(&url, window, cx);
             }))
+            .on_action(cx.listener(|this, _: &ShowHosts, _, cx| this.toggle_hosts(cx)))
             .on_action(
                 cx.listener(|this, _: &CloseTab, window, cx| this.close(this.active, window, cx)),
             )
             .on_action(cx.listener(|this, _: &NextTab, _, cx| this.cycle(1, cx)))
             .on_action(cx.listener(|this, _: &PreviousTab, _, cx| this.cycle(-1, cx)))
-            .on_action(cx.listener(|this, _: &Reload, _, _| {
-                this.tabs[this.active]
-                    .webview
-                    .reload()
-                    .expect("failed to reload webview");
+            .on_action(cx.listener(|this, _: &Reload, _, cx| {
+                let tab = &this.tabs[this.active];
+                // There is no page yet that could be reloaded.
+                if tab.loading {
+                    let url = tab.url.clone();
+                    return this.go(this.active, url, cx);
+                }
+                tab.webview.reload().expect("failed to reload webview");
             }))
             .on_action(cx.listener(|this, _: &Find, window, cx| this.open_find(window, cx)))
             .on_action(
@@ -848,7 +1307,12 @@ impl Render for Browser {
                     .collect(),
                 active: self.active,
                 palette,
-                leading_inset: !window.is_fullscreen(),
+                leading,
+                host: label(&self.tabs[self.active].origin()).into(),
+                on_hosts: Rc::new({
+                    let entity = entity.clone();
+                    move |window, cx| entity.update(cx, |this, cx| this.open_host_menu(window, cx))
+                }),
                 on_select: Rc::new({
                     let entity = entity.clone();
                     move |index, _, cx| entity.update(cx, |this, cx| this.activate(index, cx))
@@ -876,7 +1340,7 @@ impl Render for Browser {
                     let entity = entity.clone();
                     move |window, cx| {
                         entity.update(cx, |this, cx| {
-                            let url = this.url.clone();
+                            let url = this.home();
                             this.open_tab(&url, window, cx);
                         })
                     }
@@ -910,6 +1374,7 @@ impl Render for Browser {
                             result: find.result.clone(),
                             focused: self.find_focus.is_focused(window),
                             palette,
+                            leading,
                             on_previous: Rc::new({
                                 let entity = entity.clone();
                                 move |_, cx| entity.read(cx).search(-1, cx)
@@ -926,47 +1391,68 @@ impl Render for Browser {
                 )
             })
             .child(
-                // The native webview sits on top of this area and follows its layout bounds.
-                canvas(
-                    move |bounds, _, _| {
-                        active
-                            .set_bounds(Rect {
-                                position: LogicalPosition::new(
-                                    f32::from(bounds.origin.x),
-                                    f32::from(bounds.origin.y),
-                                )
-                                .into(),
-                                size: LogicalSize::new(
-                                    f32::from(bounds.size.width),
-                                    f32::from(bounds.size.height),
-                                )
-                                .into(),
-                            })
-                            .expect("failed to position webview");
-                    },
-                    move |_, _, window, _| {
-                        if !dragging {
-                            return;
-                        }
-                        // Registered for the whole window, so the drag is followed past its edges.
-                        let mover = entity.clone();
-                        window.on_mouse_event(move |event: &MouseMoveEvent, phase, window, cx| {
-                            if phase == DispatchPhase::Capture {
-                                mover.update(cx, |this, cx| {
-                                    this.drag_moved(event.position, window, cx)
+                div()
+                    .relative()
+                    .flex_1()
+                    .min_h_0()
+                    .w_full()
+                    .child(
+                        // The native webview sits on top of this area and follows its layout bounds.
+                        canvas(
+                            move |bounds, window, _| {
+                                let cutout = sidebar.map(|sidebar| Cutout {
+                                    sidebar: sidebar.into(),
+                                    height: f32::from(bounds.origin.y).into(),
                                 });
-                            }
-                        });
-                        let ender = entity.clone();
-                        window.on_mouse_event(move |_: &MouseUpEvent, phase, _, cx| {
-                            if phase == DispatchPhase::Capture {
-                                ender.update(cx, |this, cx| this.end_drag(cx));
-                            }
-                        });
-                    },
-                )
-                .flex_1()
-                .size_full(),
+                                let bounds = match cutout {
+                                    Some(_) => {
+                                        Bounds::new(Point::default(), window.viewport_size())
+                                    }
+                                    None => bounds,
+                                };
+                                active
+                                    .set_bounds(Rect {
+                                        position: LogicalPosition::new(
+                                            f32::from(bounds.origin.x),
+                                            f32::from(bounds.origin.y),
+                                        )
+                                        .into(),
+                                        size: LogicalSize::new(
+                                            f32::from(bounds.size.width),
+                                            f32::from(bounds.size.height),
+                                        )
+                                        .into(),
+                                    })
+                                    .expect("failed to position webview");
+                                titlebar::cut_out(&active, cutout);
+                            },
+                            move |_, _, window, _| {
+                                if !dragging {
+                                    return;
+                                }
+                                // Registered for the whole window, so the drag is followed past its edges.
+                                let mover = entity.clone();
+                                window.on_mouse_event(
+                                    move |event: &MouseMoveEvent, phase, window, cx| {
+                                        if phase == DispatchPhase::Capture {
+                                            mover.update(cx, |this, cx| {
+                                                this.drag_moved(event.position, window, cx)
+                                            });
+                                        }
+                                    },
+                                );
+                                let ender = entity.clone();
+                                window.on_mouse_event(move |_: &MouseUpEvent, phase, _, cx| {
+                                    if phase == DispatchPhase::Capture {
+                                        ender.update(cx, |this, cx| this.end_drag(cx));
+                                    }
+                                });
+                            },
+                        )
+                        .absolute()
+                        .size_full(),
+                    )
+                    .children(cover),
             )
     }
 }

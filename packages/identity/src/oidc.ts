@@ -12,6 +12,7 @@ import {
   type StoredAccount,
   signedIn,
 } from "./accounts.ts";
+import { readCookie } from "./cookies.ts";
 import {
   CODE,
   HANDOFF_TTL_MS,
@@ -94,14 +95,6 @@ function readSettings(config: OidcConfig) {
     secureCookies: siteUrl.startsWith("https://"),
     sessionDomain: config.SESSION_DOMAIN?.trim() || undefined,
   };
-}
-
-function readCookie(header: string | null, name: string): string | undefined {
-  return header
-    ?.split(";")
-    .map((part) => part.trim())
-    .find((part) => part.startsWith(`${name}=`))
-    ?.slice(name.length + 1);
 }
 
 function signedInWith(sealed: SealedSession, account: StoredAccount): RequestIdentity {

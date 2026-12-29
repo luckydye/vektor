@@ -84,14 +84,14 @@ export function NewDocumentPicker(props: Props) {
           </p>
         </div>
 
-        <div class="grid grid-cols-1 gap-3 md:grid-cols-2">
+        <div class="grid grid-cols-1 gap-3 min-[48rem]:grid-cols-2">
           <For each={availableDocumentOptions()}>
             {(option) => {
               const primary = option.type === "document";
               return (
                 <button
                   type="button"
-                  class={`group flex min-w-0 cursor-pointer items-start gap-4 rounded-card border border-line bg-surface p-5 text-left transition-colors hover:border-line-strong hover:bg-surface-hover focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-2 max-sm:p-4 ${primary ? "md:col-span-2" : ""}`}
+                  class={`group flex min-w-0 cursor-pointer items-start gap-4 rounded-card border border-line bg-surface p-5 text-left transition-colors hover:border-line-strong hover:bg-surface-hover focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-2 max-sm:p-4 ${primary ? "min-[48rem]:col-span-2" : ""}`}
                   onClick={() => selectType(option.type)}
                 >
                   <span class="flex h-11 w-11 shrink-0 items-center justify-center rounded-control bg-accent-soft text-accent-text transition-colors group-hover:bg-accent-softer">
@@ -117,7 +117,7 @@ export function NewDocumentPicker(props: Props) {
               {t("Start from a template")}
             </h2>
 
-            <div class="grid grid-cols-1 gap-2 md:grid-cols-2 xl:grid-cols-3">
+            <div class="grid grid-cols-1 gap-2 xl:grid-cols-3 min-[48rem]:grid-cols-2">
               <For each={templates()}>
                 {(template) => (
                   <button

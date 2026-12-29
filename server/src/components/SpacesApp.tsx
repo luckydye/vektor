@@ -106,7 +106,7 @@ function SpacesOverviewContainer() {
   });
 
   return (
-    <main class="min-w-0 flex-1 md:my-2 md:mr-2 md:ml-2 md:min-h-0 md:overflow-y-auto md:rounded-card md:border md:border-line md:bg-surface-elevated md:shadow-e1">
+    <main class="min-w-0 flex-1 md:mx-2 md:mt-(--content-top) md:mb-2 md:min-h-0 md:overflow-y-auto md:rounded-card md:border md:border-line md:bg-surface-elevated md:shadow-e1">
       <DeleteSpaceDialog
         space={pendingDelete()}
         onCancel={() => setPendingDelete(null)}
@@ -205,7 +205,7 @@ function UsersOverviewContainer(props: {
   );
 
   return (
-    <main class="min-w-0 flex-1 md:my-2 md:mr-2 md:ml-2 md:overflow-clip md:rounded-card md:border md:border-line md:bg-surface-elevated md:shadow-e1">
+    <main class="min-w-0 flex-1 md:mx-2 md:mt-(--content-top) md:mb-2 md:overflow-clip md:rounded-card md:border md:border-line md:bg-surface-elevated md:shadow-e1">
       <UsersOverview
         users={overviewUsers()}
         loading={props.loading}

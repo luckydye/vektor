@@ -27,6 +27,7 @@ import { usePersonalAccessTokens } from "#composeables/usePersonalAccessTokens.t
 import { useSpace } from "#composeables/useSpace.ts";
 import { useTranslation } from "#composeables/useTranslation.ts";
 import { useUserProfile } from "#composeables/useUserProfile.ts";
+import { isNoAuthMode } from "#config";
 import {
   ASSISTANT_VOICE_PREFERENCE,
   assistantVoiceOptions,
@@ -573,7 +574,7 @@ export function UserPreferencesPanel(props: Props) {
                   </Show>
                 </Show>
 
-                <Show when={currentSpace()?.id}>
+                <Show when={currentSpace()?.id && !isNoAuthMode()}>
                   <div class="flex items-center justify-between gap-4 py-4 last:pb-0">
                     <span class="font-medium text-ink text-ui">
                       {t("Mute space notifications")}

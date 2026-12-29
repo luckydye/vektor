@@ -176,7 +176,7 @@ export function SpaceSecretsSettings() {
             }}
             class="space-y-3"
           >
-            <div class="grid grid-cols-1 gap-3 md:grid-cols-2">
+            <div class="grid grid-cols-1 gap-3 min-[48rem]:grid-cols-2">
               <div>
                 <label
                   for="secret-name"
@@ -210,7 +210,7 @@ export function SpaceSecretsSettings() {
                   class="focus-ring w-full rounded-md border border-neutral-100 px-3 py-1.5 text-size-medium"
                 />
               </div>
-              <div class="md:col-span-2">
+              <div class="min-[48rem]:col-span-2">
                 <label
                   for="secret-value"
                   class="mb-1 block font-medium text-neutral-700 text-size-small"

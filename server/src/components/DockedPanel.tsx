@@ -18,7 +18,7 @@ import {
   useVisualViewport,
   viewportLayerStyle,
 } from "#composeables/useVisualViewport.ts";
-import { getInsets, type Insets, onInsets } from "#utils/insets.ts";
+import { getInsets, type Insets, onInsets, titleBarHeight } from "#utils/insets.ts";
 import { Dialog } from "./Dialog.tsx";
 import { Icon } from "./Icon.tsx";
 import { IconButton } from "./IconButton.tsx";
@@ -78,6 +78,8 @@ export function DockedPanel(props: Props) {
     return isDesktop() ? insets().sidebar : 0;
   }
 
+  const topEdge = () => Math.max(DOCK_MARGIN, titleBarHeight());
+
   function precedingWidth(): number {
     const list = side() === "left" ? leftWindows() : rightWindows();
     const idx = list.findIndex((w) => w.id === props.id);
@@ -92,9 +94,9 @@ export function DockedPanel(props: Props) {
   const overlayStyle = createMemo<JSX.CSSProperties>(() => {
     if (mode() === "docked") {
       const base = {
-        top: `${viewport().offsetTop + DOCK_MARGIN}px`,
-        width: `${width()}px`,
-        height: `${viewport().height - DOCK_MARGIN * 2}px`,
+        top: `calc(${viewport().offsetTop}px + var(--content-top))`,
+        width: `min(${width()}px, 100vw - ${DOCK_MARGIN * 2}px)`,
+        height: `calc(${viewport().height - DOCK_MARGIN}px - var(--content-top))`,
       };
       return side() === "left"
         ? { ...base, left: `${sidebarOffset() + precedingWidth()}px` }
@@ -137,11 +139,11 @@ export function DockedPanel(props: Props) {
 
     if (mode() === "docked") {
       windowStartX = dockedLeft();
-      windowStartY = DOCK_MARGIN;
+      windowStartY = topEdge();
       setFloatX(windowStartX);
       setFloatY(windowStartY);
       setFloatW(width());
-      setFloatH(viewport().height - DOCK_MARGIN * 2);
+      setFloatH(viewport().height - topEdge() - DOCK_MARGIN);
     } else {
       windowStartX = floatX();
       windowStartY = floatY();
@@ -181,7 +183,7 @@ export function DockedPanel(props: Props) {
   function onMouseMove(e: MouseEvent) {
     if (dragging) {
       const newX = Math.max(0, windowStartX + (e.clientX - dragStartX));
-      const newY = Math.max(0, windowStartY + (e.clientY - dragStartY));
+      const newY = Math.max(titleBarHeight(), windowStartY + (e.clientY - dragStartY));
 
       if (mode() === "docked") {
         const threshold =
@@ -243,10 +245,13 @@ export function DockedPanel(props: Props) {
     const maxX = viewport().width - floatW() - DOCK_MARGIN;
     if (floatX() > maxX) setFloatX(Math.max(0, maxX));
     setFloatH(
-      Math.min(floatH(), Math.max(MIN_HEIGHT, viewport().height - DOCK_MARGIN * 2)),
+      Math.min(
+        floatH(),
+        Math.max(MIN_HEIGHT, viewport().height - topEdge() - DOCK_MARGIN),
+      ),
     );
     const maxY = viewport().height - floatH() - DOCK_MARGIN;
-    if (floatY() > maxY) setFloatY(Math.max(0, maxY));
+    if (floatY() > maxY) setFloatY(Math.max(titleBarHeight(), maxY));
   }
 
   createEffect(on(viewport, clampFloating, { defer: true }));

@@ -4,6 +4,7 @@ import "@atrium-ui/elements/popover";
 import { html, render } from "lit-html";
 import { iconMarkup } from "#components/Icon.tsx";
 import { promptDialog } from "#composeables/useDialogs.ts";
+import { titleBarHeight } from "#utils/insets.ts";
 import { browserLang, createTranslator } from "#utils/lang.ts";
 
 const t = createTranslator(browserLang());
@@ -440,6 +441,7 @@ if (
         const selectionTop = Math.min(start.top, end.top);
         const selectionBottom = Math.max(start.bottom, end.bottom);
         const maxTop = window.innerHeight - menuHeight - padding;
+        const minTop = padding + titleBarHeight();
 
         const forbidden: Array<{ top: number; bottom: number }> = [
           { top: selectionTop, bottom: selectionBottom },
@@ -451,7 +453,7 @@ if (
           forbidden.some((f) => t < f.bottom + gap && t + menuHeight > f.top - gap);
 
         const aboveTop = selectionTop - menuHeight - gap;
-        if (aboveTop >= padding && !overlaps(aboveTop)) return aboveTop;
+        if (aboveTop >= minTop && !overlaps(aboveTop)) return aboveTop;
 
         const belowTop = selectionBottom + gap;
         if (belowTop <= maxTop && !overlaps(belowTop)) return belowTop;
@@ -461,7 +463,7 @@ if (
           if (candidate <= maxTop && !overlaps(candidate)) return candidate;
         }
 
-        return Math.max(padding, Math.min(belowTop, maxTop));
+        return Math.max(minTop, Math.min(belowTop, maxTop));
       }
 
       private getTableRect(editor: Editor): { top: number; bottom: number } | null {
@@ -490,7 +492,7 @@ if (
           return "";
         }
 
-        const padding = 12;
+        const padding = 12 + titleBarHeight();
         const gap = 12;
         const height = this.tableMenu?.offsetHeight || this.tableMenuHeight || 48;
 

@@ -10,6 +10,7 @@ import { useSpaceLayout } from "#composeables/useSpaceLayout.ts";
 import { useSpaceStart } from "#composeables/useSpaceStart.ts";
 import { useToast } from "#composeables/useToast.ts";
 import { useTranslation } from "#composeables/useTranslation.ts";
+import { isNoAuthMode } from "#config";
 import { spacePath } from "#utils/spaceAddress.ts";
 
 export function SpaceHomeView() {
@@ -47,7 +48,7 @@ export function SpaceHomeView() {
                 hasModel={spaceStart.hasModel()}
                 isStarting={spaceStart.isStarting()}
                 extensionsHref={settingsHref("extensions")}
-                inviteHref={settingsHref("access")}
+                inviteHref={isNoAuthMode() ? null : settingsHref("access")}
                 newDocumentHref={(type) =>
                   spacePath(currentSpace()?.slug, `/new?type=${type}`)
                 }

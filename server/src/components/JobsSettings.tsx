@@ -239,7 +239,7 @@ export function JobsSettings() {
               }}
               class="space-y-3"
             >
-              <div class="grid grid-cols-1 gap-3 md:grid-cols-2">
+              <div class="grid grid-cols-1 gap-3 min-[48rem]:grid-cols-2">
                 <div>
                   <label
                     for="schedule-workflow"

@@ -2,7 +2,7 @@
 
 .column-content,
 div[data-type="column-layout"] {
-  @apply flex flex-wrap md:flex-row flex-col gap-xs w-full md:gap-x-[calc(var(--spacing-xs)/2)] my-4;
+  @apply flex flex-wrap min-[48rem]:flex-row flex-col gap-xs w-full min-[48rem]:gap-x-[calc(var(--spacing-xs)/2)] my-4;
 }
 
 div[data-type="column-item"] {
@@ -11,7 +11,7 @@ div[data-type="column-item"] {
 }
 
 div[data-type="column-item"] + div[data-type="column-item"] {
-  @apply md:border-l md:border-line md:pl-[calc(var(--spacing-xs)/2)];
+  @apply min-[48rem]:border-l min-[48rem]:border-line min-[48rem]:pl-[calc(var(--spacing-xs)/2)];
 }
 
 div[data-type="column-item"]:has(:focus-visible) {

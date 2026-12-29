@@ -5,7 +5,7 @@ import { useSpace } from "#composeables/useSpace.ts";
 import { useTranslation } from "#composeables/useTranslation.ts";
 import { registerScopedAction } from "#utils/scopedAction.ts";
 import { isWorkflowCreationEnabled } from "#utils/spacePreferences.ts";
-import { SPACE_SETTINGS_DESTINATIONS } from "#utils/spaceSettingsDestinations.ts";
+import { spaceSettingsDestinations } from "#utils/spaceSettingsDestinations.ts";
 
 export function useSpaceSettingsActions() {
   const t = useTranslation();
@@ -18,7 +18,7 @@ export function useSpaceSettingsActions() {
     const isOwner = role === Permission.OWNER;
     const workflowsEnabled = isWorkflowCreationEnabled(currentSpace()?.preferences);
 
-    for (const destination of SPACE_SETTINGS_DESTINATIONS) {
+    for (const destination of spaceSettingsDestinations()) {
       if (destination.ownerOnly && !isOwner) continue;
       if (destination.tab === "jobs" && !workflowsEnabled) continue;
       registerScopedAction(`settings:open:${destination.id}`, {

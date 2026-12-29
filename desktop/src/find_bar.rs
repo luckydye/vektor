@@ -1,7 +1,7 @@
 use std::rc::Rc;
 
 use gpui::{
-    App, IntoElement, MouseButton, RenderOnce, SharedString, Transformation, Window, div,
+    App, IntoElement, MouseButton, Pixels, RenderOnce, SharedString, Transformation, Window, div,
     percentage, prelude::*, px, svg,
 };
 
@@ -14,6 +14,8 @@ pub struct FindBar {
     pub result: Option<SharedString>,
     pub focused: bool,
     pub palette: Palette,
+    /// What the page's sidebar takes at the left.
+    pub leading: Pixels,
     pub on_previous: Rc<dyn Fn(&mut Window, &mut App)>,
     pub on_next: Rc<dyn Fn(&mut Window, &mut App)>,
     pub on_dismiss: Rc<dyn Fn(&mut Window, &mut App)>,
@@ -59,7 +61,8 @@ impl RenderOnce for FindBar {
             .justify_end()
             .gap_1()
             .h(px(40.))
-            .px_2()
+            .pr_2()
+            .pl(self.leading)
             .bg(palette.background)
             .child(
                 div()

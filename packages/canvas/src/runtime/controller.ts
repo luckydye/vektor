@@ -1797,7 +1797,7 @@ export function createCanvasController(
 
   function reservedSidebarWidth(): number {
     if (typeof window === "undefined") return 0;
-    if (!window.matchMedia("(min-width: 768px)").matches) return 0;
+    if (!window.matchMedia("(width >= 48rem), not (pointer: coarse)").matches) return 0;
     const rect = document.querySelector(".sidebar")?.getBoundingClientRect();
     return Math.max(0, rect?.right ?? 0);
   }

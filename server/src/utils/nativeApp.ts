@@ -53,6 +53,9 @@ type NativeAppMessage =
   | { type: "tokenRevoked"; tokenId: string }
   | { type: "browserSignIn" }
   | { type: "unmount"; spaceId: string }
+  | { type: "hostsRequest" }
+  | { type: "switchHost"; url: string }
+  | { type: "openHostPicker" }
   | { type: "revealMount"; spaceId: string };
 
 declare global {
@@ -62,7 +65,7 @@ declare global {
       app(): string;
       /** Hands the assistant overlay (its own process) the bot, as `AndroidAssistantTarget` JSON. */
       setAssistantTarget(json: string): void;
-      /** The Vektor hosts the app knows, as `MobileHosts` JSON. */
+      /** The Vektor hosts the app knows, as `NativeHosts` JSON. */
       hosts(): string;
       /** Loads one of the known hosts; unknown URLs are refused. */
       switchHost(url: string): void;
@@ -96,26 +99,22 @@ export function mobileApp(): NativeApp | undefined {
   return app && (app.platform === "ios" || app.platform === "android") ? app : undefined;
 }
 
-/** The Vektor servers the Android app can switch between, by origin. */
-export interface MobileHosts {
+/** The Vektor servers the Android and desktop apps can switch between, by origin. */
+export interface NativeHosts {
   hosts: string[];
   current: string;
+  /** The one of `hosts` that the desktop app runs itself, which works offline. */
+  local?: string;
 }
 
-/** The Android app's hosts, or undefined outside the app. Client only: call after mount. */
-export function mobileHosts(): MobileHosts | undefined {
-  if (typeof window === "undefined" || !window.vektorAndroid) return undefined;
-  return JSON.parse(window.vektorAndroid.hosts()) as MobileHosts;
+export function switchNativeHost(url: string): void {
+  if (window.vektorAndroid) window.vektorAndroid.switchHost(url);
+  else postToNativeApp({ type: "switchHost", url });
 }
 
-export function switchMobileHost(url: string): void {
-  if (!window.vektorAndroid) throw new Error("not running in the Android app");
-  window.vektorAndroid.switchHost(url);
-}
-
-export function openMobileHostPicker(): void {
-  if (!window.vektorAndroid) throw new Error("not running in the Android app");
-  window.vektorAndroid.openHostPicker();
+export function openNativeHostPicker(): void {
+  if (window.vektorAndroid) window.vektorAndroid.openHostPicker();
+  else postToNativeApp({ type: "openHostPicker" });
 }
 
 /** Android's WebView can't download `blob:` URLs, so the app takes the bytes. */

@@ -17,8 +17,8 @@ pub struct TabBar {
     pub tabs: Vec<TabLabel>,
     pub active: usize,
     pub palette: Palette,
-    /// Leaves room for the macOS traffic lights, which are hidden in fullscreen.
-    pub leading_inset: bool,
+    /// What the traffic lights or the page's sidebar take at the left.
+    pub leading: Pixels,
     pub on_select: Rc<dyn Fn(usize, &mut Window, &mut App)>,
     pub on_close: Rc<dyn Fn(usize, &mut Window, &mut App)>,
     /// Moves the tab at the first index to the second.
@@ -26,6 +26,9 @@ pub struct TabBar {
     /// A tab started being dragged, held at the given point within it.
     pub on_drag_start: Rc<dyn Fn(usize, Point<Pixels>, &mut Window, &mut App)>,
     pub on_new: Rc<dyn Fn(&mut Window, &mut App)>,
+    /// The host the active tab is on.
+    pub host: SharedString,
+    pub on_hosts: Rc<dyn Fn(&mut Window, &mut App)>,
 }
 
 impl RenderOnce for TabBar {
@@ -117,6 +120,7 @@ impl RenderOnce for TabBar {
                 )
         });
         let on_new = self.on_new;
+        let on_hosts = self.on_hosts;
 
         div()
             .flex()
@@ -124,8 +128,8 @@ impl RenderOnce for TabBar {
             .items_center()
             .gap_1()
             .h(px(48.))
-            .px_2()
-            .when(self.leading_inset, |bar| bar.pl(px(92.)))
+            .pr_2()
+            .pl(self.leading)
             .bg(palette.background)
             .on_mouse_down(MouseButton::Left, |event, window, _| {
                 if event.click_count == 2 {
@@ -155,12 +159,54 @@ impl RenderOnce for TabBar {
                             .text_color(palette.foreground),
                     ),
             )
+            .child(div().flex_1())
+            .child(
+                div()
+                    .id("hosts-button")
+                    .flex()
+                    .flex_none()
+                    .items_center()
+                    .gap_2()
+                    .h_8()
+                    .max_w(px(240.))
+                    .px_3()
+                    .rounded_md()
+                    .border_1()
+                    .border_color(palette.border)
+                    .text_size(px(13.))
+                    .text_color(palette.foreground)
+                    .hover(|button| button.bg(palette.hover))
+                    // Pressed rather than clicked, so that one drag can open the menu and choose.
+                    .on_mouse_down(MouseButton::Left, move |_, window, cx| {
+                        cx.stop_propagation();
+                        on_hosts(window, cx)
+                    })
+                    .child(
+                        div()
+                            .min_w_0()
+                            .overflow_hidden()
+                            .whitespace_nowrap()
+                            .child(self.host),
+                    )
+                    .child(
+                        svg()
+                            .path("icons/chevron-down.svg")
+                            .flex_none()
+                            .size(px(14.))
+                            .text_color(palette.muted),
+                    ),
+            )
     }
 }
 
-/// Where the first tab sits in a windowed (non-fullscreen) tab bar.
-pub fn first_tab_origin() -> Point<Pixels> {
-    point(px(94.), px(8.))
+const TAB_TOP: Pixels = px(8.);
+
+/// Where the host button's menu hangs from, measured from the window's top right corner.
+pub const HOST_MENU_CORNER: (f64, f64) = (8., 44.);
+
+/// Where the first tab sits in a tab bar with this much at its left.
+pub fn first_tab_origin(leading: Pixels) -> Point<Pixels> {
+    point(leading + px(2.), TAB_TOP)
 }
 
 /// The tab being dragged, rendered under the cursor as the active pill.
@@ -179,7 +225,7 @@ impl Render for DraggedTab {
         let top = window.mouse_position().y - self.grab.y;
         div()
             .relative()
-            .top(first_tab_origin().y - top)
+            .top(TAB_TOP - top)
             .flex()
             .items_center()
             .h_8()

@@ -166,8 +166,12 @@ app mobile-dev ios-build android-build: export VEKTOR_URL ?= http://127.0.0.1:43
 
 DESKTOP_BUNDLE := target/debug/Vektor.app
 
+# The server the desktop app runs for the spaces on this Mac; `make compile` brings it up to date.
+server/vektor:
+	$(MAKE) compile
+
 .PHONY: app
-app: ## Run the native desktop app.
+app: server/vektor ## Run the native desktop app.
 # A RUSTUP_TOOLCHAIN override would beat rust-toolchain.toml.
 	cd desktop && env -u RUSTUP_TOOLCHAIN cargo build
 # macOS only shows the icon and name for a binary launched from inside a bundle.
@@ -175,6 +179,8 @@ app: ## Run the native desktop app.
 	cd desktop && cp Info.plist $(DESKTOP_BUNDLE)/Contents/
 	cd desktop && cp assets/AppIcon.icns $(DESKTOP_BUNDLE)/Contents/Resources/
 	cd desktop && cp target/debug/vektor-app $(DESKTOP_BUNDLE)/Contents/MacOS/
+# Cloned rather than copied, as it is large.
+	cd desktop && rm -f $(DESKTOP_BUNDLE)/Contents/MacOS/vektor && cp -c ../server/vektor $(DESKTOP_BUNDLE)/Contents/MacOS/
 # Launch Services caches a bundle's icon; a newer mtime plus re-registering refreshes it.
 	cd desktop && touch $(DESKTOP_BUNDLE)
 	/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f desktop/$(DESKTOP_BUNDLE)

@@ -1,6 +1,11 @@
 mod browser;
 mod find_bar;
+mod host_menu;
+mod host_picker;
+mod hosts;
 mod keychain;
+mod load_errors;
+mod local;
 mod location;
 mod mounts;
 mod palette;
@@ -8,12 +13,16 @@ mod shell;
 mod tab_bar;
 mod text_input;
 mod titlebar;
+/// The Android app draws its host picker with the same tokens.
+#[allow(dead_code)]
+#[path = "../../mobile/src/tokens.rs"]
+mod tokens;
 
-use crate::shell::is_internal;
+use crate::hosts::Hosts;
 use browser::{
     CloseTab, DismissFind, Find, FindNext, FindPrevious, NewTab, NextTab, PreviousTab, Reload,
-    Session, TabSource, ToggleDevTools, browsers, open_browser, route_tab_events, save_session,
-    session_path, window_options,
+    Session, ShowHosts, TabSource, ToggleDevTools, browsers, open_browser, route_tab_events,
+    save_session, session_path, window_options,
 };
 use std::borrow::Cow;
 
@@ -71,6 +80,7 @@ fn main() {
             KeyBinding::new("cmd-w", CloseTab, None),
             KeyBinding::new("cmd-shift-]", NextTab, None),
             KeyBinding::new("cmd-shift-[", PreviousTab, None),
+            KeyBinding::new("cmd-shift-h", ShowHosts, None),
             KeyBinding::new("cmd-r", Reload, None),
             KeyBinding::new("cmd-alt-i", ToggleDevTools, None),
             KeyBinding::new("cmd-c", Copy, None),
@@ -95,6 +105,8 @@ fn main() {
             Menu::new("File").items([
                 MenuItem::action("New Tab", NewTab),
                 MenuItem::action("Close Tab", CloseTab),
+                MenuItem::separator(),
+                MenuItem::action("Manage Hosts…", ShowHosts),
             ]),
             Menu::new("Edit").items([
                 MenuItem::os_action("Cut", Cut, OsAction::Cut),
@@ -127,13 +139,14 @@ fn main() {
             async {}
         })
         .detach();
-        let origin = url::Url::parse(&url).expect("VEKTOR_URL is not a URL");
-        mounts::init(&origin, cx);
+        hosts::init(&url, cx);
+        local::init(cx);
+        mounts::init(cx);
         route_tab_events(cx);
         location::init(cx);
 
-        // Tabs saved against another `VEKTOR_URL` are not restored.
-        let origin = origin.origin();
+        // Tabs of hosts that are gone, such as another build's `VEKTOR_URL`, are not restored.
+        let hosts = cx.global::<Hosts>();
         let session: Session = mounts::load(session_path());
         let mut windows: Vec<_> = session
             .windows
@@ -141,25 +154,31 @@ fn main() {
             .filter_map(|saved| {
                 let active = saved.tabs[..saved.active.min(saved.tabs.len())]
                     .iter()
-                    .filter(|tab| is_internal(&origin, tab))
+                    .filter(|tab| hosts.known(tab).is_some())
                     .count();
                 let tabs: Vec<_> = saved
                     .tabs
                     .into_iter()
-                    .filter(|tab| is_internal(&origin, tab))
+                    .filter(|tab| hosts.known(tab).is_some())
                     .map(TabSource::Url)
                     .collect();
                 (!tabs.is_empty()).then(|| (active.min(tabs.len() - 1), tabs))
             })
             .collect();
-        if windows.is_empty() {
-            windows.push((0, vec![TabSource::Url(url.clone())]));
+        let first_launch = windows.is_empty();
+        if first_launch {
+            windows.push((0, vec![TabSource::Url(url)]));
         }
         for (index, (active, tabs)) in windows.into_iter().enumerate() {
             let cascade = px(32. * index as f32);
             let mut bounds = Bounds::centered(None, size(px(1280.), px(840.)), cx);
             bounds.origin += point(cascade, cascade);
-            open_browser(url.clone(), tabs, active, window_options(bounds, true), cx);
+            let browser = open_browser(tabs, active, window_options(bounds, true), cx);
+            if first_launch {
+                browser
+                    .update(cx, |browser, _, cx| browser.open_hosts(cx))
+                    .expect("browser window vanished");
+            }
         }
 
         // Only the window that started a sign-in holds its verifier; the others ignore the link.

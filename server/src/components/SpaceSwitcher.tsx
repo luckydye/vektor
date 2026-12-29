@@ -1,17 +1,13 @@
-import { createMemo, createSignal, onMount } from "solid-js";
+import { createMemo } from "solid-js";
 import { canAccessSettings, isOwner } from "#acl/permissions.ts";
 import { confirmDialog } from "#composeables/useDialogs.ts";
+import { useNativeHosts } from "#composeables/useNativeHosts.ts";
 import { usePinnedSpaces } from "#composeables/usePinnedSpaces.ts";
 import { type Space as ApiSpace, useSpace } from "#composeables/useSpace.ts";
 import { useToast } from "#composeables/useToast.ts";
 import { useTranslation } from "#composeables/useTranslation.ts";
-import { hasSpacesOverview } from "#config";
-import {
-  type MobileHosts,
-  mobileHosts,
-  openMobileHostPicker,
-  switchMobileHost,
-} from "#utils/nativeApp.ts";
+import { hasSpacesOverview, isNoAuthMode } from "#config";
+import { openNativeHostPicker, switchNativeHost } from "#utils/nativeApp.ts";
 import { spaceSelectorSlots } from "#utils/pinnedSpaces.ts";
 import { siteUrl, spacePath, spaceUrl } from "#utils/spaceAddress.ts";
 import { SpaceSelector } from "./SpaceSelector.tsx";
@@ -35,7 +31,7 @@ export function SpaceSwitcher(props: Props) {
     (spaces() ?? []).map((space: ApiSpace) => ({
       id: space.id,
       name: space.name,
-      members: space.memberCount,
+      members: isNoAuthMode() ? undefined : space.memberCount,
       color: space.preferences?.brandColor,
       logoSvg: space.preferences?.logoSvg,
       pinned: pinnedSpaceIds().has(space.id),
@@ -66,14 +62,13 @@ export function SpaceSwitcher(props: Props) {
       ? spacePath(currentSpace()?.slug, "/settings")
       : undefined;
 
-  // The Android app's servers. Only the client can see the app, so they arrive after mount.
-  const [hosts, setHosts] = createSignal<MobileHosts>();
-  onMount(() => setHosts(mobileHosts()));
+  const hosts = useNativeHosts();
   const selectorHosts = () => {
     const known = hosts();
     return known?.hosts.map((url) => ({
       url,
-      label: new URL(url).host,
+      label: url === known.local ? t("On this Mac") : new URL(url).host,
+      local: url === known.local,
       current: url === known.current,
     }));
   };
@@ -121,8 +116,8 @@ export function SpaceSwitcher(props: Props) {
       }}
       onLeave={() => void handleLeaveSpace()}
       hosts={selectorHosts()}
-      onSelectHost={switchMobileHost}
-      onAddHost={openMobileHostPicker}
+      onSelectHost={switchNativeHost}
+      onAddHost={openNativeHostPicker}
     />
   );
 }

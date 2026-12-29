@@ -49,7 +49,8 @@ interface Props {
   checkSlug: (slug: string) => Promise<string | null>;
   /** Resolves, once the space exists, to what opens it. */
   onCreate: (space: NewSpace) => Promise<() => void>;
-  onClose: () => void;
+  /** Absent while there is nothing to go back to. */
+  onClose?: () => void;
 }
 
 export function CreateSpace(props: Props) {
@@ -173,7 +174,7 @@ export function CreateSpace(props: Props) {
       if (event.key !== "Escape" || event.isComposing) return;
       if (document.querySelector("a-popover-trigger[opened], .dialog-layer[enabled]"))
         return;
-      props.onClose();
+      props.onClose?.();
     };
     window.addEventListener("keydown", closeOnEscape, true);
     onCleanup(() => window.removeEventListener("keydown", closeOnEscape, true));
@@ -184,7 +185,7 @@ export function CreateSpace(props: Props) {
       <div class="flex-none max-md:hidden">{props.rail}</div>
 
       <main
-        class="content-pane relative isolate flex min-h-dvh min-w-0 flex-1 flex-col overflow-clip"
+        class="relative isolate flex min-h-dvh min-w-0 flex-1 flex-col overflow-clip content-pane"
         style={{
           "--color-accent": brandColor(),
           "--color-accent-hover": `color-mix(in oklab, ${brandColor()} 88%, white)`,
@@ -211,17 +212,21 @@ export function CreateSpace(props: Props) {
         >
           <div class="flex h-(--document-toolbar-height) items-center justify-between pr-3 pl-5">
             <h1 class="font-medium text-ink text-ui-lg">{t("New space")}</h1>
-            <div class="flex items-center gap-2">
-              <kbd class="rounded-md border border-line bg-surface-sunken px-1.5 py-0.5 font-sans text-ink-subtle text-ui-xs pointer-coarse:hidden">
-                Esc
-              </kbd>
-              <IconButton
-                icon="cancel"
-                size="medium"
-                label={t("Close")}
-                onClick={() => props.onClose()}
-              />
-            </div>
+            <Show when={props.onClose}>
+              {(onClose) => (
+                <div class="flex items-center gap-2">
+                  <kbd class="pointer-coarse:hidden rounded-md border border-line bg-surface-sunken px-1.5 py-0.5 font-sans text-ink-subtle text-ui-xs">
+                    Esc
+                  </kbd>
+                  <IconButton
+                    icon="cancel"
+                    size="medium"
+                    label={t("Close")}
+                    onClick={() => onClose()()}
+                  />
+                </div>
+              )}
+            </Show>
           </div>
         </header>
 
@@ -309,7 +314,7 @@ export function CreateSpace(props: Props) {
                   {(color) => (
                     <label
                       title={t(color.label)}
-                      class="h-[1.375rem] w-[1.375rem] cursor-pointer rounded-full ring-1 ring-line-emphasis ring-offset-surface transition-shadow has-checked:ring-2 has-checked:ring-ink-muted has-checked:ring-offset-2 has-focus-visible:outline-2 has-focus-visible:outline-ink has-focus-visible:outline-offset-4"
+                      class="h-[1.375rem] w-[1.375rem] cursor-pointer rounded-full ring-1 ring-line-emphasis ring-offset-surface transition-shadow has-focus-visible:outline-2 has-focus-visible:outline-ink has-focus-visible:outline-offset-4 has-checked:ring-2 has-checked:ring-ink-muted has-checked:ring-offset-2"
                       style={{ "background-color": color.value }}
                     >
                       <input
@@ -358,7 +363,7 @@ export function CreateSpace(props: Props) {
                 <span>{t("Enter space")}</span>
                 <Icon name="arrow-left" class="ml-1.5 rotate-180" />
               </Button>
-              <p class="mt-2.5 text-ink-subtle text-ui-sm pointer-coarse:hidden">
+              <p class="mt-2.5 pointer-coarse:hidden text-ink-subtle text-ui-sm">
                 {t("Press Enter")}
               </p>
             </div>

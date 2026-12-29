@@ -219,6 +219,9 @@
 
 :root {
   --content-gutter: 0.5rem;
+  /* What the desktop app's tabs take of the page's top, beside the sidebar. */
+  --titlebar-height: 0px;
+  --content-top: max(var(--content-gutter), var(--titlebar-height));
   /* The h-9 controls of the document toolbar and its py-2. */
   --document-toolbar-height: 3.25rem;
   --duration-fast: 120ms;

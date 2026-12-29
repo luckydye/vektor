@@ -4,7 +4,9 @@ import { spacesDomain } from "#utils/spaceAddress.ts";
 
 /** How people sign in to this server, as its settings say. */
 export function identityProvider(): CreateProvider {
-  if (isNoAuthMode()) return noAuth({ user: LOCAL_USER, session: LOCAL_SESSION });
+  if (isNoAuthMode()) {
+    return noAuth({ user: LOCAL_USER, session: LOCAL_SESSION }, config().NO_AUTH_KEY);
+  }
 
   const { AUTH_ISSUER, ...settings } = config();
   if (AUTH_ISSUER?.trim()) {

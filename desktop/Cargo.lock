@@ -4169,6 +4169,7 @@ dependencies = [
  "objc2 0.6.4",
  "objc2-core-foundation",
  "objc2-foundation 0.3.2",
+ "objc2-quartz-core 0.3.2",
  "objc2-uniform-type-identifiers",
 ]
 
@@ -6993,8 +6994,10 @@ dependencies = [
  "lfs",
  "objc2 0.6.4",
  "objc2-app-kit 0.3.2",
+ "objc2-core-graphics",
  "objc2-core-location",
  "objc2-foundation 0.3.2",
+ "objc2-quartz-core 0.3.2",
  "rand 0.8.8",
  "serde",
  "serde_json",

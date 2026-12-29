@@ -163,7 +163,7 @@ vektor-canvas {
 .canvas-layers {
   /* Starts below the toolbar that the page lays over the canvas. */
   --canvas-layers-top: calc(
-    var(--content-gutter, 0px) + var(--document-toolbar-height, 0px)
+    var(--content-top, 0px) + var(--document-toolbar-height, 0px)
   );
   position: absolute;
   top: var(--canvas-layers-top);
@@ -185,7 +185,7 @@ vektor-canvas {
   height: 100%;
 }
 
-@media (max-width: 767px) {
+@media (width < 48rem) and (pointer: coarse) {
   .canvas-layers {
     display: none;
   }
@@ -380,6 +380,19 @@ vektor-canvas {
   gap: 8px;
   width: max-content;
   max-width: calc(100% - 24px);
+}
+
+/* A narrow window has no room to centre the bars over the whole page, sidebar included. */
+@media (width < 48rem) and (not (pointer: coarse)) {
+  .canvas-toolbar,
+  .canvas-properties-bar {
+    left: calc((100% + var(--inset-left, 0px)) / 2);
+    max-width: calc(100% - var(--inset-left, 0px) - 16px);
+  }
+
+  .canvas-toolbar {
+    gap: 0;
+  }
 }
 
 .canvas-tool-properties > * {

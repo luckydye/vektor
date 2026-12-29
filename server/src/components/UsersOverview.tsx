@@ -65,7 +65,7 @@ export function UsersOverview(props: Props) {
 
       <Show when={!props.loading && props.users.length > 0}>
         <div class="overflow-x-auto rounded-control border border-line">
-          <table class="w-full table-fixed text-ui-lg max-md:min-w-[34rem]">
+          <table class="w-full table-fixed text-ui-lg max-[48rem]:min-w-[34rem]">
             <thead class="bg-surface-sunken">
               <tr>
                 <th class="w-[45%] px-4 py-2.5 text-left font-medium text-ink-subtle text-ui-sm uppercase tracking-wide">

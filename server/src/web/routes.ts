@@ -20,7 +20,7 @@ import { resolveClientIp } from "#api/clientIp.ts";
 import { withSetCookie } from "#api/http.ts";
 import { checkRateLimit, SHARE_LINK_ROUTE_PATTERN } from "#api/rateLimit.ts";
 import type { ApiBindings, ApiContext } from "#api/server/types.ts";
-import { getPublicEnv, hasSpacesOverview, isHttpsSite } from "#config";
+import { getPublicEnv, hasSpacesOverview, isHttpsSite, isNoAuthMode } from "#config";
 import { invoke } from "#core/client.ts";
 import apiMd from "#docs/api.md" with { type: "text" };
 import extensionsMd from "#docs/extensions.md" with { type: "text" };
@@ -32,7 +32,11 @@ import { appLogger } from "#observability/logger.ts";
 import type { Services } from "#services/services.ts";
 import { getSpaceBySlug } from "#spaces/spaces.ts";
 import { requestScope } from "#utils/requestScope.ts";
-import { parseSidebarWidth, SIDEBAR_WIDTH_KEY } from "#utils/sidebarState.ts";
+import {
+  MIN_SIDEBAR_WIDTH,
+  parseSidebarWidth,
+  SIDEBAR_WIDTH_KEY,
+} from "#utils/sidebarState.ts";
 import {
   isInstancePath,
   siteUrl,
@@ -274,6 +278,8 @@ export function registerWebRoutes(app: Hono<ApiBindings>, web: WebRuntime): void
       const invited =
         url.searchParams.has("invitation") || (await isInvited(services, user));
       if (spaceSlug && !invited) return c.redirect(spaceUrl(spaceSlug, ""));
+      // Without accounts there is no invitation to wait for and nobody to sign out.
+      if (!spaceSlug && isNoAuthMode()) return c.redirect("/spaces/new");
       start = { spaceSlug };
     }
 
@@ -286,7 +292,12 @@ export function registerWebRoutes(app: Hono<ApiBindings>, web: WebRuntime): void
         initialTab,
         start,
       },
-      { lang, title: "Spaces", publicEnv },
+      {
+        lang,
+        title: "Spaces",
+        publicEnv,
+        sidebarWidth: start ? undefined : MIN_SIDEBAR_WIDTH,
+      },
     );
   });
 
@@ -297,10 +308,20 @@ export function registerWebRoutes(app: Hono<ApiBindings>, web: WebRuntime): void
     }
     if (!(await canCreateSpace(services, user.id))) return c.redirect("/spaces");
 
+    // `/spaces` leads straight back here from a server without accounts and spaces.
+    const closable =
+      !isNoAuthMode() ||
+      hasSpacesOverview() ||
+      (await resolveActiveSpaceSlug(services, user.id, undefined)) !== null;
     return web.html(
       "createSpace",
-      { cacheScope: `user:${user.id}`, lang, initialColor: spaceColorAt(Date.now()) },
-      { lang, title: "New space", publicEnv },
+      {
+        cacheScope: `user:${user.id}`,
+        lang,
+        initialColor: spaceColorAt(Date.now()),
+        closable,
+      },
+      { lang, title: "New space", publicEnv, sidebarWidth: MIN_SIDEBAR_WIDTH },
     );
   });
 
@@ -627,6 +648,7 @@ export function registerWebRoutes(app: Hono<ApiBindings>, web: WebRuntime): void
         publicEnv: info.publicEnv,
         brandColor: space.preferences?.brandColor,
         spaceId: space.id,
+        sidebarWidth: initialSidebarWidth,
         entered: URL.parse(c.req.header("referer") ?? "")?.pathname === "/spaces/new",
       },
     );

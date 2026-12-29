@@ -1,9 +1,9 @@
-//! What the app tells the page, what the page may ask of it, which URLs stay in the app and the
+//! What the app tells the page, what the page may ask of it, which URLs may leave it and the
 //! browser sign-in.
 
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
-use url::{Origin, Url};
+use url::Url;
 
 /// Reports the colour of the page's top pixel row so the chrome can blend into it. The layers
 /// under that row are composited on a canvas, which also resolves any CSS colour syntax.
@@ -12,16 +12,18 @@ pub const CHROME_COLOR_SCRIPT: &str = r##"
   const context = new OffscreenCanvas(1, 1).getContext("2d", { willReadFrequently: true });
   let last = "";
   const sample = () => {
-    context.globalAlpha = 1;
-    context.fillStyle = "#fff";
-    context.fillRect(0, 0, 1, 1);
-    for (const element of document.elementsFromPoint(innerWidth / 2, 0).reverse()) {
+    context.clearRect(0, 0, 1, 1);
+    // At the right, as the sidebar can reach up at the left.
+    const right = document.documentElement.clientWidth - 1;
+    for (const element of document.elementsFromPoint(right, 0).reverse()) {
       const style = getComputedStyle(element);
       context.globalAlpha = Number(style.opacity);
       context.fillStyle = style.backgroundColor;
       context.fillRect(0, 0, 1, 1);
     }
-    const [r, g, b] = context.getImageData(0, 0, 1, 1).data;
+    const [r, g, b, a] = context.getImageData(0, 0, 1, 1).data;
+    // Nothing is painted yet, or a view transition covers the page.
+    if (a < 255) return;
     const color = `${r},${g},${b}`;
     if (color !== last) {
       last = color;
@@ -46,10 +48,39 @@ pub const CHROME_COLOR_SCRIPT: &str = r##"
 }
 "##;
 
+/// Reports how wide the sidebar is on pages that let it reach up beside the tabs. They have the
+/// width in `data-title-bar` once they have a body; other pages are shown below the tabs.
+pub const TITLE_BAR_SCRIPT: &str = r#"
+{
+  let last;
+  const report = () => {
+    const width = document.documentElement.dataset.titleBar;
+    const sidebar = width === undefined ? null : Number(width);
+    if (sidebar === last) return;
+    last = sidebar;
+    window.ipc.postMessage(JSON.stringify({ type: "titleBar", sidebar }));
+  };
+  const parsing = new MutationObserver(() => {
+    if (!document.body) return;
+    parsing.disconnect();
+    report();
+    new MutationObserver(report).observe(document.documentElement, { attributeFilter: ["data-title-bar"] });
+  });
+  parsing.observe(document, { subtree: true, childList: true });
+  // A page that comes back from the cache runs no scripts again.
+  addEventListener("pageshow", (event) => {
+    if (!event.persisted) return;
+    last = undefined;
+    report();
+  });
+}
+"#;
+
 /// The app as the web UI's `window.vektorApp` describes it (`server/src/utils/nativeApp.ts`).
 /// `platform` is Rust's `std::env::consts::OS`.
 pub fn app_info(version: &str) -> String {
-    serde_json::json!({ "version": version, "platform": std::env::consts::OS }).to_string()
+    serde_json::json!({ "version": version, "platform": std::env::consts::OS, "titleBar": true })
+        .to_string()
 }
 
 /// Announces the app to the web UI as `window.vektorApp`, before any page script runs.
@@ -70,6 +101,9 @@ pub fn native_app_script(version: &str) -> String {
 pub enum PageMessage {
     ChromeColor {
         color: [u8; 3],
+    },
+    TitleBar {
+        sidebar: Option<f32>,
     },
     /// Asks for a `vektor-app:mounts` event with the current mounts.
     MountsRequest,
@@ -94,14 +128,17 @@ pub enum PageMessage {
     RevealMount {
         space_id: String,
     },
+    /// Asks for a `vektor-app:hosts` event with the servers the app can show.
+    HostsRequest,
+    /// Shows another of them in the page's tab.
+    SwitchHost {
+        url: String,
+    },
+    OpenHostPicker,
     /// `navigator.geolocation.getCurrentPosition`, answered through `__vektorLocation`.
     LocationRequest {
         id: u64,
     },
-}
-
-pub fn is_internal(origin: &Origin, url: &str) -> bool {
-    Url::parse(url).is_ok_and(|url| url.origin() == *origin)
 }
 
 /// Only web and mail links leave the app; other schemes could launch arbitrary local apps.

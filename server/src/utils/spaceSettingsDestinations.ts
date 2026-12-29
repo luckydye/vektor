@@ -1,4 +1,6 @@
-export const SPACE_SETTINGS_TABS = [
+import { isNoAuthMode } from "#config";
+
+const SPACE_SETTINGS_TABS = [
   {
     id: "general",
     label: "General",
@@ -21,7 +23,7 @@ export const SPACE_SETTINGS_TABS = [
     id: "ai",
     label: "AI",
     icon: "thinking",
-    description: "AI usage, system prompt and where agents can run.",
+    description: "How agents work in this space, and where they can run.",
   },
   {
     id: "jobs",
@@ -45,9 +47,11 @@ interface SpaceSettingsDestination {
   title: string;
   description: string;
   ownerOnly?: boolean;
+  /** Means nothing in a local space, which has one user and no server behind it. */
+  hostedOnly?: boolean;
 }
 
-export const SPACE_SETTINGS_DESTINATIONS: readonly SpaceSettingsDestination[] = [
+const SPACE_SETTINGS_DESTINATIONS: readonly SpaceSettingsDestination[] = [
   {
     id: "general",
     tab: "general",
@@ -64,19 +68,21 @@ export const SPACE_SETTINGS_DESTINATIONS: readonly SpaceSettingsDestination[] = 
     id: "features",
     tab: "general",
     title: "Features",
-    description: "Which document types members can create",
+    description: "Which document types can be created",
   },
   {
     id: "access",
     tab: "access",
     title: "Members & Access",
     description: "Members, groups and tokens with access to the space",
+    hostedOnly: true,
   },
   {
     id: "share-links",
     tab: "access",
     title: "Share Links",
     description: "Read-only links created for pages in the space",
+    hostedOnly: true,
   },
   {
     id: "danger-zone",
@@ -103,6 +109,7 @@ export const SPACE_SETTINGS_DESTINATIONS: readonly SpaceSettingsDestination[] = 
     title: "AI Usage",
     description: "Token usage and the weekly AI budget",
     ownerOnly: true,
+    hostedOnly: true,
   },
   {
     id: "ai-system-prompt",
@@ -144,14 +151,24 @@ export const SPACE_SETTINGS_DESTINATIONS: readonly SpaceSettingsDestination[] = 
   },
 ];
 
+export function spaceSettingsTabs() {
+  return SPACE_SETTINGS_TABS.filter((tab) => tab.id !== "access" || !isNoAuthMode());
+}
+
+export function spaceSettingsDestinations(): SpaceSettingsDestination[] {
+  return SPACE_SETTINGS_DESTINATIONS.filter(
+    (destination) => !destination.hostedOnly || !isNoAuthMode(),
+  );
+}
+
 export function resolveSpaceSettingsHash(hash: string): {
   tab: SpaceSettingsTab;
   section?: string;
 } {
   const id = hash.replace(/^#/, "");
-  const tab = SPACE_SETTINGS_TABS.find((entry) => entry.id === id);
+  const tab = spaceSettingsTabs().find((entry) => entry.id === id);
   if (tab) return { tab: tab.id };
-  const destination = SPACE_SETTINGS_DESTINATIONS.find((entry) => entry.id === id);
+  const destination = spaceSettingsDestinations().find((entry) => entry.id === id);
   if (!destination) return { tab: "general" };
   return destination.id === destination.tab
     ? { tab: destination.tab }

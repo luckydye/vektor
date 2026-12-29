@@ -1,22 +1,23 @@
 import { createEffect, createMemo } from "solid-js";
 import { useDockedWindows } from "#composeables/useDockedWindows.ts";
-import { useIsDesktop } from "#composeables/useIsDesktop.ts";
+import { useMediaQuery } from "#composeables/useIsDesktop.ts";
 import { setDockInsets } from "#utils/insets.ts";
 
 const RIGHT_DOCK_MARGIN = 8;
 
 export function DockedWindowLayout() {
   const { leftWindows, rightWindows } = useDockedWindows();
-  const isDesktop = useIsDesktop();
+  // In a narrower window the panels lie over the page, which has no room to give.
+  const hasRoom = useMediaQuery("(width >= 48rem)");
 
   const leftDock = createMemo(() =>
-    isDesktop()
+    hasRoom()
       ? leftWindows().reduce((sum, w) => sum + w.width, 0) +
         (leftWindows().length > 0 ? RIGHT_DOCK_MARGIN : 0)
       : 0,
   );
   const rightDock = createMemo(() =>
-    isDesktop() && rightWindows().length > 0
+    hasRoom() && rightWindows().length > 0
       ? rightWindows().reduce((sum, w) => sum + w.width, 0) + RIGHT_DOCK_MARGIN
       : 0,
   );

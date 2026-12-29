@@ -8,6 +8,7 @@ import { useLocale, useTranslation } from "#composeables/useTranslation.ts";
 interface SelectorSpace {
   id: string;
   name: string;
+  /** Omitted where a space has only its one local user. */
   members?: number;
   color?: string;
   logoSvg?: string;
@@ -18,12 +19,14 @@ interface SelectorHost {
   url: string;
   /** Host name (and port), e.g. `vektor.example.com`. */
   label: string;
+  /** Runs inside the desktop app, on this computer. */
+  local: boolean;
   current: boolean;
 }
 
 interface Props {
   spaces?: SelectorSpace[];
-  /** The servers the Android app can switch between; omitted elsewhere. */
+  /** The servers the Android or desktop app can switch between; omitted elsewhere. */
   hosts?: SelectorHost[];
   onSelectHost?: (url: string) => void;
   onAddHost?: () => void;
@@ -159,7 +162,7 @@ export function SpaceSelector(props: Props) {
                   class="menu-item"
                   classList={{ "menu-item-selected": host().current }}
                 >
-                  <Icon name="link" />
+                  <Icon name={host().local ? "presentation" : "link"} />
                   <span class="min-w-0 flex-1 truncate font-medium text-ui leading-none">
                     {host().label}
                   </span>
@@ -263,13 +266,15 @@ export function SpaceSelector(props: Props) {
                     </div>
 
                     <div class="sidebar-expanded-label relative h-9 text-left">
-                      <div class="left-0 h-full w-full">
+                      <div class="left-0 flex h-full w-full flex-col justify-center">
                         <div class="overflow-hidden text-ellipsis whitespace-nowrap font-semibold text-ink text-ui leading-[1.35em]">
                           {props.current?.name || t("Select Space")}
                         </div>
-                        <div class="overflow-hidden text-ellipsis whitespace-nowrap text-ink-subtle text-ui-sm leading-[1.35em]">
-                          {memberCountLabel(props.current?.members, lang)}
-                        </div>
+                        <Show when={props.current?.members !== undefined}>
+                          <div class="overflow-hidden text-ellipsis whitespace-nowrap text-ink-subtle text-ui-sm leading-[1.35em]">
+                            {memberCountLabel(props.current?.members, lang)}
+                          </div>
+                        </Show>
                       </div>
                     </div>
                   </div>

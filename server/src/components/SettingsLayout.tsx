@@ -151,7 +151,7 @@ export function SettingsLayout(props: Props) {
           <div
             ref={stickyEl}
             class={cn(
-              "sticky top-0 z-20 flex-none border-line border-b bg-surface-elevated/95 backdrop-blur-md max-md:-mt-(--safe-area-top) max-md:pt-(--safe-area-top)",
+              "sticky top-(--titlebar-height) z-20 flex-none border-line border-b bg-surface-elevated/95 backdrop-blur-md max-md:-mt-(--safe-area-top) max-md:pt-(--safe-area-top)",
               props.stickyClass,
             )}
           >

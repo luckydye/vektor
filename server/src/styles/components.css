@@ -866,7 +866,7 @@ a-lightbox-blur[enabled] {
 
 /* The mobile sidebar fills the screen, so its entries become grouped cards. */
 @layer components {
-  @media (width < 48rem) {
+  @media (width < 48rem) and (pointer: coarse) {
     .sidebar {
       --sidebar-icon-size: 1.25rem !important;
       --sidebar-bot-avatar-size: 1.75rem !important;
@@ -881,7 +881,7 @@ a-lightbox-blur[enabled] {
   }
 }
 
-@media (width < 48rem) {
+@media (width < 48rem) and (pointer: coarse) {
   .menu-item {
     min-height: 2.75rem;
   }

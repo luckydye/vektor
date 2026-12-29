@@ -215,9 +215,34 @@ title-bar {
   }
 }
 
-@media (display-mode: window-controls-overlay) and (min-width: 48rem) {
+@media (display-mode: window-controls-overlay) {
   body[data-space-id]:not([data-space-id=""]) title-bar {
     left: max(env(titlebar-area-x, 0px), var(--sidebar-inset, 0px));
+  }
+}
+
+/* In the desktop app the sidebar reaches up around the window's buttons and the tabs are beside
+   it: the app cuts them out of the page, which it does for pages with `data-title-bar`. */
+:root[data-title-bar] {
+  --titlebar-height: 3rem;
+  scroll-padding-top: var(--titlebar-height);
+
+  .sidebar-panel {
+    padding-top: calc(var(--titlebar-height) - 1rem);
+  }
+
+  /* Out of sight behind the tabs, which take on the colour that is up here. */
+  title-bar {
+    position: fixed;
+    inset: 0 0 auto var(--sidebar-inset, 100%);
+    z-index: 50;
+    display: block;
+    height: var(--titlebar-height);
+    background: var(--color-app);
+  }
+
+  .title-bar-label {
+    display: none;
   }
 }
 
@@ -254,7 +279,7 @@ a-tabs-tab {
   }
 }
 
-@media (width <= 40rem) {
+@media (width <= 40rem) and (pointer: coarse) {
   input:not([type="checkbox"]):not([type="radio"]),
   textarea,
   select {

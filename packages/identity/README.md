@@ -11,7 +11,7 @@ createIdentity(oidc({ AUTH_ISSUER, … }), { db, logger, onGroupsChanged });
 |---|---|
 | `builtIn(config)` | here, with better-auth: email, Google, one OAuth provider, peers |
 | `oidc(config)` | at an outside OIDC issuer |
-| `noAuth(everyoneIs)` | never; everyone is the same person |
+| `noAuth(everyoneIs, key?)` | never; everyone is the same person, or with a key only whoever brings it |
 
 ## Adding a provider
 

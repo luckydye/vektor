@@ -20,6 +20,8 @@ interface Props {
   cacheScope: string;
   lang: string;
   initialColor: string;
+  /** There is a page to go back to. */
+  closable: boolean;
 }
 
 interface RailSpace {
@@ -130,7 +132,7 @@ export function CreateSpaceApp(props: Props) {
           }
           checkSlug={api.spaces.slugProblem}
           onCreate={create}
-          onClose={close}
+          onClose={props.closable ? close : undefined}
         />
         <ToastContainer />
         <DialogHost />

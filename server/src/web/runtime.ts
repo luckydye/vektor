@@ -14,6 +14,7 @@ interface PageContext {
   publicEnv: App.PublicEnv;
   brandColor?: string;
   spaceId?: string;
+  sidebarWidth?: number;
   entered?: boolean;
 }
 

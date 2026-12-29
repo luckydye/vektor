@@ -22,6 +22,7 @@ import { useSpace } from "#composeables/useSpace.ts";
 import { useToast } from "#composeables/useToast.ts";
 import { useTranslation } from "#composeables/useTranslation.ts";
 import { useUserProfile } from "#composeables/useUserProfile.ts";
+import { isNoAuthMode } from "#config";
 import { propertyValueToScalar } from "#documents/properties.ts";
 import { templatePropertyKey, templatePropertyValue } from "#documents/templates.ts";
 import { type ActionOptions, Actions } from "#utils/actions.ts";
@@ -233,14 +234,16 @@ export function DocumentActions(props: Props) {
     () => documentType() === "workflow" && !!documentId() && userCanEdit(),
   );
   const showEditItem = createMemo(() => canUseDocumentEditor() && !editing());
-  const showShareItem = createMemo(() => !!userCanManageDocument() && !!documentId());
+  const canShare = createMemo(
+    () => !isNoAuthMode() && userCanManageDocument() && !!documentId(),
+  );
   const showRenameItem = createMemo(() => !!userCanEdit() && !!documentId());
 
   const sections = createMemo(() => [
     showTableOfContents() || !!props.onShowProperties || actionsView().length > 0,
     showWorkflowEdit() ||
       showEditItem() ||
-      showShareItem() ||
+      canShare() ||
       showRenameItem() ||
       actions().length > 0 ||
       actionsDanger().length > 0,
@@ -299,7 +302,7 @@ export function DocumentActions(props: Props) {
     const spaceId = currentSpaceId();
     const currentDocumentId = documentId();
     setEmailPreferenceLoaded(false);
-    if (!spaceId || !currentDocumentId || !currentUser()) return;
+    if (isNoAuthMode() || !spaceId || !currentDocumentId || !currentUser()) return;
 
     let current = true;
     void api.space
@@ -458,7 +461,7 @@ export function DocumentActions(props: Props) {
   });
 
   createEffect(() => {
-    if (!userCanManageDocument() || !documentId()) return;
+    if (!canShare()) return;
 
     registerScopedAction("document:share", {
       title: t("Share"),
@@ -511,7 +514,7 @@ export function DocumentActions(props: Props) {
       <div class="mx-xs flex items-center gap-3xs">
         <SyncStatusIndicator status={syncStatus()} />
         <Show when={documentId()}>{(id) => <Contributors documentId={id()} />}</Show>
-        <Show when={userCanManageDocument() && documentId()}>
+        <Show when={canShare() && documentId()}>
           {(id) => (
             <DocumentSharePopover
               ref={(trigger) => {
@@ -673,7 +676,7 @@ export function DocumentActions(props: Props) {
             </ContextMenuItem>
           </Show>
 
-          <Show when={showShareItem()}>
+          <Show when={canShare()}>
             <ContextMenuItem
               class="md:hidden"
               onClick={(event) => runContextMenuAction(event, "document:share")}

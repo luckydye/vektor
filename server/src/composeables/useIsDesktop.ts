@@ -1,19 +1,24 @@
 import { createSignal, onCleanup } from "solid-js";
 
-const DESKTOP_QUERY = "(min-width: 768px)";
+/** The opposite of `MOBILE_QUERY`, as `md` in theme.css. */
+const DESKTOP_QUERY = "(width >= 48rem), not (pointer: coarse)";
 
-export function useIsDesktop() {
-  const [isDesktop, setIsDesktop] = createSignal(true);
+export function useMediaQuery(query: string) {
+  const [matches, setMatches] = createSignal(true);
 
   if (typeof window !== "undefined" && typeof window.matchMedia === "function") {
-    const mq = window.matchMedia(DESKTOP_QUERY);
-    setIsDesktop(mq.matches);
+    const mq = window.matchMedia(query);
+    setMatches(mq.matches);
     const onChange = (e: MediaQueryListEvent) => {
-      setIsDesktop(e.matches);
+      setMatches(e.matches);
     };
     mq.addEventListener("change", onChange);
     onCleanup(() => mq.removeEventListener("change", onChange));
   }
 
-  return isDesktop;
+  return matches;
+}
+
+export function useIsDesktop() {
+  return useMediaQuery(DESKTOP_QUERY);
 }

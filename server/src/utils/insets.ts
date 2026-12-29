@@ -46,6 +46,11 @@ export function getInsets(): Insets {
   return snapshot();
 }
 
+/** `--titlebar-height`, for what is placed by script. */
+export function titleBarHeight(): number {
+  return document.documentElement.dataset.titleBar === undefined ? 0 : 48;
+}
+
 export function setDockInsets(left: number, right: number) {
   wire();
   if (left === leftDock && right === rightDock) return;

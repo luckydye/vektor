@@ -16,7 +16,7 @@ export function LightboxControls(props: Props) {
   const t = useTranslation();
   return (
     <div slot="content" class="pointer-events-none fixed inset-0">
-      <div class="absolute top-[calc(0.875rem+var(--safe-area-top))] right-4 flex items-center gap-2">
+      <div class="absolute top-[calc(0.875rem+var(--safe-area-top)+var(--titlebar-height))] right-4 flex items-center gap-2">
         <a
           href={props.url}
           download={props.filename}

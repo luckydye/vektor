@@ -31,6 +31,7 @@ export function config() {
       COLLABORATION_HOST: process.env.VEKTOR_COLLABORATION_HOST,
 
       NO_AUTH: process.env.VEKTOR_NO_AUTH,
+      NO_AUTH_KEY: process.env.VEKTOR_NO_AUTH_KEY,
       SPACES_OVERVIEW: process.env.VEKTOR_SPACES_OVERVIEW,
       IN_MEMORY_DB: process.env.VEKTOR_IN_MEMORY_DB,
       DATABASE_URL: process.env.VEKTOR_DATABASE_URL,
@@ -413,6 +414,12 @@ function requireSpacesDomain(domain: string): void {
 if (typeof document === "undefined") {
   const domain = globalThis.process.env.VEKTOR_SPACES_DOMAIN?.trim().toLowerCase();
   if (domain) requireSpacesDomain(domain);
+}
+
+if (typeof document === "undefined" && !isNoAuthMode()) {
+  if (config().NO_AUTH_KEY) {
+    throw new Error("VEKTOR_NO_AUTH_KEY needs VEKTOR_NO_AUTH=1");
+  }
 }
 
 if (typeof document === "undefined" && isNoAuthMode()) {

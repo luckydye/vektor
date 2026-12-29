@@ -3,10 +3,11 @@ import { createMemo, createSignal, Show } from "solid-js";
 import { Permission } from "#acl/permissions.ts";
 import { useRunners } from "#composeables/useRunners.ts";
 import { useSpace } from "#composeables/useSpace.ts";
+import { isNoAuthMode } from "#config";
 import { isWorkflowCreationEnabled } from "#utils/spacePreferences.ts";
 import {
   resolveSpaceSettingsHash,
-  SPACE_SETTINGS_TABS,
+  spaceSettingsTabs,
 } from "#utils/spaceSettingsDestinations.ts";
 import { ArchivedBots } from "./ArchivedBots.tsx";
 import { ArchivedDocuments } from "./ArchivedDocuments.tsx";
@@ -79,7 +80,7 @@ export function SpaceSettings() {
 
   return (
     <SettingsLayout
-      tabs={SPACE_SETTINGS_TABS}
+      tabs={spaceSettingsTabs()}
       activeTab={target().tab}
       activeSection={target().section}
       disabledTabs={workflowsEnabled() ? [] : ["jobs"]}
@@ -134,7 +135,9 @@ export function SpaceSettings() {
               </p>
             }
           >
-            <SpaceAIUsage />
+            <Show when={!isNoAuthMode()}>
+              <SpaceAIUsage />
+            </Show>
             <SpaceAISystemPrompt />
             <SettingsSection
               id="runners"

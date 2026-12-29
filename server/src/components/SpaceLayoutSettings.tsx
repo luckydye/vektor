@@ -69,8 +69,7 @@ export function SpaceLayoutSettings() {
           </Show>
         </select>
         <p class="form-hint">
-          What everyone sees when they open the space. Apps with a "home" view can be
-          chosen.
+          What the space opens with. Apps with a "home" view can be chosen.
         </p>
       </div>
 

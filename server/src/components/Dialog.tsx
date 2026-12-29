@@ -73,7 +73,7 @@ export function Dialog(props: Props) {
       <a-blur
         attr:hidden={merged.show ? undefined : ""}
         attr:enabled={merged.show ? "" : undefined}
-        class={`dialog-layer fixed flex justify-center ${
+        class={`dialog-layer fixed flex justify-center pt-(--titlebar-height) ${
           merged.centered
             ? "z-[1010] items-center px-4"
             : "z-100 items-end md:items-center"

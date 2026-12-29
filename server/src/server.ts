@@ -106,6 +106,9 @@ function createHonoRequest(req: IncomingMessage): Request {
 
 const VITE_MODULE_PATH = /^\/(?:src|node_modules|@id|@fs|@vite)\//;
 
+/** Tells the program that runs a `--supervised` server on its stdout that it takes requests. */
+const READY_LINE = "vektor: ready";
+
 const SPACE_RETENTION_SWEEP_MS = 60 * 60 * 1000;
 
 function purgeExpiredSpacesLogged(
@@ -248,6 +251,7 @@ export async function startServer(services: Services): Promise<void> {
       : runtimeArgv.find((arg) => arg.startsWith("--port="))?.slice("--port=".length);
   const port = Number.parseInt(portArg ?? "8080", 10);
   const host = config().SERVER_HOST ?? "0.0.0.0";
+  const supervised = runtimeArgv.includes("--supervised");
   const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
     res.setHeader("Content-Security-Policy", APP_CSP);
     const metric = startHttpRequest((req.method ?? "GET").toUpperCase());
@@ -302,6 +306,7 @@ export async function startServer(services: Services): Promise<void> {
 
   server.listen(port, host, () => {
     appLogger.info("Server listening", { host, port });
+    if (supervised) process.stdout.write(`${READY_LINE}\n`);
     for (const [spaceId, sessionIds] of interruptedTurns) {
       startSpace(services, spaceId, sessionIds);
     }
@@ -389,6 +394,13 @@ export async function startServer(services: Services): Promise<void> {
   process.once("SIGTERM", () => {
     void shutdown("SIGTERM", 0);
   });
+
+  if (supervised) {
+    process.stdin.once("end", () => {
+      void shutdown("supervisor gone", 0);
+    });
+    process.stdin.resume();
+  }
 
   process.on("uncaughtException", (error) => {
     if (isBenignConnectionError(error)) {
