@@ -1312,9 +1312,7 @@ export function SpaceMembers() {
                                 >
                                   ›
                                 </span>
-                                {member.spaceGrant
-                                  ? "Scoped overrides"
-                                  : "Scoped access"}
+                                {member.spaceGrant ? "Scoped overrides" : "Scoped access"}
                               </span>
                               <span class="flex items-center gap-2">
                                 <Show

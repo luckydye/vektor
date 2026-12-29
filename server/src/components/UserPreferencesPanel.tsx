@@ -769,9 +769,7 @@ export function UserPreferencesPanel(props: Props) {
                                 </Show>
                               </div>
 
-                              <Show
-                                when={connected() && card.connection?.aiModelsPath}
-                              >
+                              <Show when={connected() && card.connection?.aiModelsPath}>
                                 <div class="mt-3 flex items-center justify-between gap-3 rounded-control bg-surface-sunken/60 px-3 py-2 text-ink-muted text-ui-sm">
                                   <span>{t("Model for agent chats")}</span>
                                   <FilterSelect
@@ -806,9 +804,7 @@ export function UserPreferencesPanel(props: Props) {
                                 </a>
                               </Show>
                               <Show
-                                when={
-                                  !connected() && pastingProvider() === card.provider
-                                }
+                                when={!connected() && pastingProvider() === card.provider}
                               >
                                 <form
                                   class="mt-3 space-y-2.5 rounded-card border border-line bg-surface-sunken/50 p-3"

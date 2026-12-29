@@ -558,9 +558,7 @@ export function JobsSettings() {
                   onClick={() => goToWorkflowRun(run)}
                 >
                   <div class="flex items-start justify-between gap-3">
-                    <span class="min-w-0 font-medium text-ink">
-                      {run.documentTitle}
-                    </span>
+                    <span class="min-w-0 font-medium text-ink">{run.documentTitle}</span>
                     <span
                       class={`inline-flex shrink-0 items-center rounded-pill px-2 py-0.5 font-medium text-ui-xs ${statusClasses(run.status)}`}
                     >
@@ -572,7 +570,8 @@ export function JobsSettings() {
                   </p>
                   <Show when={run.finishedAt}>
                     <p class="mt-1 text-ink-subtle text-ui-sm">
-                      Finished {run.finishedAt ? formatDateTime(run.finishedAt, lang) : ""}
+                      Finished{" "}
+                      {run.finishedAt ? formatDateTime(run.finishedAt, lang) : ""}
                     </p>
                   </Show>
                 </button>

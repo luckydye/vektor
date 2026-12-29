@@ -218,11 +218,13 @@
 
   &:not([disabled]):not([aria-disabled="true"]):hover,
   &:focus-visible {
-    box-shadow: inset 0 0 0 0.5px color-mix(in oklab, var(--color-danger) 28%, transparent);
+    box-shadow: inset 0 0 0 0.5px
+      color-mix(in oklab, var(--color-danger) 28%, transparent);
   }
 
   &:not([disabled]):not([aria-disabled="true"]):active {
-    box-shadow: inset 0 0 0 0.5px color-mix(in oklab, var(--color-danger) 50%, transparent);
+    box-shadow: inset 0 0 0 0.5px
+      color-mix(in oklab, var(--color-danger) 50%, transparent);
   }
 }
 
