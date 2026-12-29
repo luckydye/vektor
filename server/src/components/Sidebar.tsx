@@ -21,6 +21,8 @@ interface Props {
   minWidth?: number;
   maxWidth?: number;
   initialWidth?: number;
+  /** Render the sidebar as a floating card over full-bleed content (e.g. canvas). */
+  floating?: boolean;
 }
 
 const RESIZE_DRAG_THRESHOLD = 4;
@@ -322,7 +324,10 @@ export function Sidebar(props: Props) {
       >
         <div
           class={cn(
-            "sidebar-panel relative flex h-full w-full flex-col overflow-hidden border-line bg-surface transition-shadow *:relative *:z-10 max-md:bg-app max-md:pt-(--safe-area-top) md:rounded-panel md:border md:shadow-e2",
+            "sidebar-panel relative flex h-full w-full flex-col overflow-hidden transition-[background-color,border-color,box-shadow] *:relative *:z-10 max-md:bg-app max-md:pt-(--safe-area-top) md:rounded-panel md:border",
+            props.floating
+              ? "md:border-line md:bg-surface md:shadow-e2"
+              : "md:border-transparent md:bg-transparent md:shadow-none",
           )}
         >
           <div

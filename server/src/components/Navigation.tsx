@@ -251,7 +251,7 @@ export function Navigation(props: {
 
       <div class="sidebar-scroll min-w-[60px] flex-1 overflow-y-auto overflow-x-hidden overscroll-contain max-md:pt-2 max-md:pb-[var(--mobile-dock-space)]">
         <Show when={isSearching()}>
-          <div ref={searchResults} class="@max-rail:hidden px-3xs pt-3xs pb-s">
+          <div ref={searchResults} class="@max-rail:hidden px-2 pt-1 pb-4">
             <QuickSearchResults
               results={quickSearch.results()}
               sectionStarts={quickSearch.sectionStarts()}

@@ -64,7 +64,7 @@ export function Breadcrumbs(props: Props) {
       >
         {}
         <Show when={categorySlot()}>
-          <div class="pointer-events-auto flex shrink-0 items-center gap-1">
+          <div class="pointer-events-auto flex shrink-0 items-center">
             {categorySlot()}
             <span class="px-1 text-ink-subtle" aria-hidden="true">
               &rsaquo;
@@ -73,15 +73,15 @@ export function Breadcrumbs(props: Props) {
         </Show>
         <ol
           ref={olRef}
-          class="pointer-events-auto flex items-center gap-1 overflow-x-auto whitespace-nowrap [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+          class="pointer-events-auto flex items-center overflow-x-auto whitespace-nowrap [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
         >
           <Show when={!categorySlot() && props.category}>
             {(category) => (
-              <li class="flex shrink-0 items-center gap-1.5">
+              <li class="flex shrink-0 items-center">
                 {/* biome-ignore lint/a11y/useValidAnchor: href is computed. */}
                 <a
                   href={spacePath(currentSpace()?.slug, `/?category=${category().slug}`)}
-                  class="inline-flex items-center gap-1.5 transition-colors hover:text-ink hover:underline"
+                  class="inline-flex h-7 items-center gap-1.5 rounded-md px-2 transition-colors hover:bg-surface-hover hover:text-ink"
                 >
                   <CategoryBadge category={category()} class="h-4 w-4" />
                   <span>{category().name}</span>
@@ -95,11 +95,11 @@ export function Breadcrumbs(props: Props) {
 
           <For each={parents()}>
             {(parent) => (
-              <li class="flex shrink-0 items-center gap-1.5">
+              <li class="flex shrink-0 items-center">
                 {/* biome-ignore lint/a11y/useValidAnchor: href is computed. */}
                 <a
                   href={spacePath(currentSpace()?.slug, `/doc/${parent.slug}`)}
-                  class="max-w-[200px] truncate px-1 transition-colors hover:text-ink hover:underline"
+                  class="flex h-7 max-w-[200px] items-center truncate rounded-md px-2 transition-colors hover:bg-surface-hover hover:text-ink"
                   title={parent.title}
                 >
                   {parent.title}
@@ -111,7 +111,7 @@ export function Breadcrumbs(props: Props) {
             )}
           </For>
 
-          <li class="shrink-0">
+          <li class="flex shrink-0 items-center">
             <Show
               when={props.documentId && props.documentUrl ? props.documentUrl : undefined}
               fallback={currentTitle()}

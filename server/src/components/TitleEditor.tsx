@@ -87,11 +87,11 @@ export function TitleEditor(props: Props) {
   const titleTag = () => (variant() === "breadcrumb" ? "span" : "h1");
   const displayClasses = () =>
     variant() === "breadcrumb"
-      ? "block px-1 font-normal text-ink"
+      ? "flex h-7 items-center rounded-md px-2 font-normal text-ink transition-colors"
       : "flex items-center gap-3 px-1 font-semibold text-title text-ink";
   const inputClasses = () =>
     variant() === "breadcrumb"
-      ? "[field-sizing:content] rounded-control bg-surface-sunken px-1 font-normal text-ink outline-none transition-[background-color,box-shadow] placeholder:text-ink-subtle focus:ring-2 focus:ring-accent/30"
+      ? "h-7 [field-sizing:content] rounded-md bg-surface-sunken px-2 font-normal text-ink outline-none transition-[background-color,box-shadow] placeholder:text-ink-subtle focus:ring-2 focus:ring-accent/30"
       : "flex-1 rounded-control bg-surface-sunken px-1 font-semibold text-title text-ink outline-none transition-[background-color,box-shadow] placeholder:text-ink-subtle focus:ring-2 focus:ring-accent/30";
 
   return (

@@ -247,7 +247,14 @@ export function SpaceApp(props: Props) {
     "--inset-left": `${initialSidebarWidth}px`,
   }));
 
-  const documentContext = provideDocumentContext();
+  const documentContext = provideDocumentContext(
+    props.initialDocument
+      ? {
+          documentId: props.initialDocument.id as string | undefined,
+          documentType: props.initialDocument.type as string | undefined,
+        }
+      : undefined,
+  );
 
   const Shell = (shellProps: { children?: unknown }) => (
     <>
@@ -312,7 +319,10 @@ export function SpaceApp(props: Props) {
           }}
         />
 
-        <Sidebar initialWidth={initialSidebarWidth} />
+        <Sidebar
+          initialWidth={initialSidebarWidth}
+          floating={documentContext[0]().documentType === "canvas"}
+        />
       </div>
 
       <MobileDock />

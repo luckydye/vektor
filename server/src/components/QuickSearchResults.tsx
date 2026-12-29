@@ -25,7 +25,7 @@ export function QuickSearchResults(props: Props) {
   return (
     <div class="flex flex-col gap-0.5" role="listbox" aria-label={t("Search results")}>
       <Show when={props.results.length === 0}>
-        <p class="px-3xs py-6 text-center text-neutral-500 text-size-normal">
+        <p class="px-2 py-6 text-center text-neutral-500 text-size-normal">
           {t("No results found")}
         </p>
       </Show>
@@ -42,8 +42,8 @@ export function QuickSearchResults(props: Props) {
             <>
               <Show when={props.sectionStarts.get(result.type) === index()}>
                 <div
-                  class="px-3xs pb-0.5 font-medium text-neutral-500 text-size-extra-small uppercase tracking-wider"
-                  classList={{ "pt-3xs": index() > 0 }}
+                  class="px-2 pb-0.5 font-medium text-neutral-500 text-size-extra-small uppercase tracking-wider"
+                  classList={{ "pt-2": index() > 0 }}
                 >
                   {quickSearchSectionLabel(result.type, lang)}
                 </div>
@@ -55,7 +55,7 @@ export function QuickSearchResults(props: Props) {
                 aria-selected={isSelected()}
                 data-result-index={index()}
                 title={quickSearchResultDescription(result, lang)}
-                class="button-with-icon flex min-h-[32px] w-full items-center rounded-md px-3xs text-left text-size-normal"
+                class="button-with-icon flex min-h-[32px] w-full items-center rounded-md px-2 text-left text-size-normal"
                 classList={{
                   "bg-primary-100 text-primary-700": isSelected() || isActiveDocument(),
                   "text-neutral-800 hover:bg-primary-50 active:bg-primary-100": !(

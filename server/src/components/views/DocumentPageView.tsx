@@ -500,8 +500,7 @@ export function DocumentPageView(props: Props) {
     <div class="flex min-w-0 items-center gap-2">
       <div
         class={cn(
-          "pointer-events-auto flex min-w-0 items-center gap-1 rounded-control border border-line bg-surface-sunken",
-          hasToolbarProperties() && !inlineAddProperty() ? "h-9 px-1 pr-2" : "h-9 px-1",
+          "pointer-events-auto flex h-9 min-w-0 items-center gap-1 rounded-control border border-line bg-surface-sunken px-1",
           // Without the room for it, the title right below has to do.
           !hasToolbarProperties() && "@max-[28rem]:hidden max-md:hidden",
         )}
