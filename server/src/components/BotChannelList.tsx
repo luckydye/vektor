@@ -1,4 +1,4 @@
-import { For, Show } from "solid-js";
+import { createSignal, For, Show } from "solid-js";
 import type { ChatSession } from "#api/client.ts";
 import { cn } from "#utils/cn.ts";
 import { BotAvatar } from "./AIChatMessages.tsx";
@@ -6,12 +6,19 @@ import { Icon } from "./Icon.tsx";
 import { MenuLink } from "./MenuLink.tsx";
 import { SectionLabel } from "./SectionLabel.tsx";
 
+const BOT_REORDER_MIME = "application/x-vektor-bot-reorder";
+
 interface Props {
   channels: ChatSession[];
   activeId: string | null;
   hrefOf: (channelId: string) => string;
   canCreate: boolean;
   onCreate: () => void;
+  onReorder?: (
+    botId: string,
+    targetBotId: string,
+    placement: "before" | "after",
+  ) => void;
 }
 
 const rowClass =
@@ -19,6 +26,18 @@ const rowClass =
 
 export function BotChannelList(props: Props) {
   const channels = () => props.channels.filter((channel) => !channel.archived);
+  const canReorder = () => !!props.onReorder && channels().length > 1;
+  const [draggedId, setDraggedId] = createSignal<string | null>(null);
+  const [dropTarget, setDropTarget] = createSignal<{
+    id: string;
+    placement: "before" | "after";
+  } | null>(null);
+
+  function placementFor(el: HTMLElement, clientY: number): "before" | "after" {
+    const rect = el.getBoundingClientRect();
+    return clientY < rect.top + rect.height / 2 ? "before" : "after";
+  }
+
   return (
     <Show when={channels().length > 0 || props.canCreate}>
       <div class="flex flex-none flex-col gap-0.5 px-2 max-md:px-4">
@@ -28,16 +47,64 @@ export function BotChannelList(props: Props) {
             {(channel) => {
               const manager = () =>
                 props.channels.find((candidate) => candidate.id === channel.managedBy);
+              const dropPlacement = () =>
+                dropTarget()?.id === channel.id ? dropTarget()?.placement : null;
               return (
                 <a
                   href={props.hrefOf(channel.id)}
+                  draggable={canReorder()}
                   data-tooltip={channel.title}
                   data-tooltip-pos="right"
+                  onDragStart={(e) => {
+                    if (!canReorder()) return;
+                    setDraggedId(channel.id);
+                    e.dataTransfer?.setData(BOT_REORDER_MIME, channel.id);
+                    if (e.dataTransfer) e.dataTransfer.effectAllowed = "move";
+                  }}
+                  onDragOver={(e) => {
+                    const sourceId = draggedId();
+                    if (!sourceId || sourceId === channel.id) return;
+                    e.preventDefault();
+                    if (e.dataTransfer) e.dataTransfer.dropEffect = "move";
+                    const placement = placementFor(e.currentTarget, e.clientY);
+                    setDropTarget((current) =>
+                      current?.id === channel.id && current.placement === placement
+                        ? current
+                        : { id: channel.id, placement },
+                    );
+                  }}
+                  onDragLeave={(e) => {
+                    if (e.currentTarget.contains(e.relatedTarget as Node | null)) return;
+                    setDropTarget((current) =>
+                      current?.id === channel.id ? null : current,
+                    );
+                  }}
+                  onDrop={(e) => {
+                    const sourceId =
+                      draggedId() || e.dataTransfer?.getData(BOT_REORDER_MIME) || null;
+                    if (!sourceId) return;
+                    e.preventDefault();
+                    const placement =
+                      dropPlacement() ?? placementFor(e.currentTarget, e.clientY);
+                    setDraggedId(null);
+                    setDropTarget(null);
+                    if (sourceId === channel.id) return;
+                    props.onReorder?.(sourceId, channel.id, placement);
+                  }}
+                  onDragEnd={() => {
+                    setDraggedId(null);
+                    setDropTarget(null);
+                  }}
                   class={cn(
                     rowClass,
                     props.activeId === channel.id
                       ? "bg-surface-selected text-ink"
                       : "hover:bg-surface-hover hover:text-ink active:bg-surface-active",
+                    draggedId() === channel.id && "opacity-50",
+                    dropPlacement() === "before" &&
+                      "shadow-[0_-2px_0_0_var(--color-accent)]",
+                    dropPlacement() === "after" &&
+                      "shadow-[0_2px_0_0_var(--color-accent)]",
                   )}
                 >
                   {}

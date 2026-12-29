@@ -5,6 +5,7 @@ import type { PublicUserAppearance } from "#cosmetics/types.ts";
 import { realtimeTopics } from "#realtime/protocol.ts";
 import { useQuery, useQueryClient } from "./query.ts";
 import { useCosmetics } from "./useCosmetics.ts";
+import { usePersistedState } from "./usePersistedState.ts";
 import { useSpace } from "./useSpace.ts";
 import { useSync } from "./useSync.ts";
 import { useUserProfile } from "./useUserProfile.ts";
@@ -189,4 +190,47 @@ export function useBotActions() {
       return id;
     },
   };
+}
+
+export function useBotOrder() {
+  const { currentSpaceId } = useSpace();
+  const { value: order, commit } = usePersistedState<string[]>({
+    key: () => (currentSpaceId() ? `bot-order:${currentSpaceId()}` : null),
+    fallback: [],
+    parse: (raw) => {
+      const parsed = JSON.parse(raw);
+      return Array.isArray(parsed) && parsed.every((item) => typeof item === "string")
+        ? parsed
+        : null;
+    },
+  });
+
+  function sortChannels(channels: ChatSession[]): ChatSession[] {
+    const saved = order();
+    if (saved.length === 0) return channels;
+    const indexById = new Map(saved.map((id, index) => [id, index]));
+    return [...channels].sort((a, b) => {
+      const indexA = indexById.get(a.id) ?? Number.POSITIVE_INFINITY;
+      const indexB = indexById.get(b.id) ?? Number.POSITIVE_INFINITY;
+      return indexA - indexB;
+    });
+  }
+
+  function reorder(
+    channels: ChatSession[],
+    botId: string,
+    targetBotId: string,
+    placement: "before" | "after",
+  ) {
+    if (botId === targetBotId) return;
+    const ids = sortChannels(channels)
+      .map((channel) => channel.id)
+      .filter((id) => id !== botId);
+    const targetIndex = ids.indexOf(targetBotId);
+    if (targetIndex === -1) return;
+    ids.splice(placement === "before" ? targetIndex : targetIndex + 1, 0, botId);
+    commit(ids);
+  }
+
+  return { order, sortChannels, reorder };
 }

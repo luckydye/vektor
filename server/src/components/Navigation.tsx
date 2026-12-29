@@ -11,7 +11,11 @@ import {
   Switch,
 } from "solid-js";
 import { canAccessSettings, canEdit } from "#acl/permissions.ts";
-import { useBotActions, useBotChannels } from "#composeables/useBotChannels.ts";
+import {
+  useBotActions,
+  useBotChannels,
+  useBotOrder,
+} from "#composeables/useBotChannels.ts";
 import { useDraftPanels } from "#composeables/useDraftPanels.ts";
 import { useExtensionDrafts } from "#composeables/useExtensionDrafts.ts";
 import {
@@ -96,6 +100,8 @@ export function Navigation(props: {
 
   const botChannels = useBotChannels();
   const botActions = useBotActions();
+  const botOrder = useBotOrder();
+  const orderedBotChannels = createMemo(() => botOrder.sortChannels(botChannels() ?? []));
   const [showBotEditor, setShowBotEditor] = createSignal(false);
 
   const [searchQuery, setSearchQuery] = createSignal("");
@@ -363,13 +369,21 @@ export function Navigation(props: {
                   </Match>
                   <Match when={section === "bots"}>
                     <BotChannelList
-                      channels={botChannels() ?? []}
+                      channels={orderedBotChannels()}
                       activeId={
                         activeRoute().startsWith("bots/") ? activeRoute().slice(5) : null
                       }
                       hrefOf={(id) => spacePath(currentSpace()?.slug, `/bots/${id}`)}
                       canCreate={!isLoading() && canEdit(currentSpace()?.userRole)}
                       onCreate={() => setShowBotEditor(true)}
+                      onReorder={(botId, targetBotId, placement) =>
+                        botOrder.reorder(
+                          botChannels() ?? [],
+                          botId,
+                          targetBotId,
+                          placement,
+                        )
+                      }
                     />
                   </Match>
                   <Match when={section === "pinned"}>
