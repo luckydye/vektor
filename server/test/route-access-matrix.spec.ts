@@ -48,6 +48,7 @@ const USER_SCOPED_ROUTES: Record<string, string> = {
   "/api/v1/search":
     "searches only the spaces the caller can read; empty without a session",
   "/api/v1/spaces": "lists only spaces the caller belongs to",
+  "/api/v1/space-slugs/[slug]": "whether a slug is free; names no space",
   "/api/v1/transcribe": "transcribes the recording in the request; no space data",
   "/api/v1/transcribe/on-device": "describes the instance's speech model; no space data",
   "/api/v1/transcribe/on-device/[asset]": "the speech model's files; no space data",
@@ -127,6 +128,7 @@ function buildPath(
     id: fixture.categoryId,
     tokenId: fixture.tokenId,
     invitationId: "matrix-missing-invitation",
+    slug: "matrix-free-slug",
     resourceId: fixture.documentId,
     resourceType: "document",
     userId: "self",

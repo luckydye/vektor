@@ -15,6 +15,11 @@ export const PAGE_META = {
     module: "src/web/pages/DesktopLoginPage.tsx",
   },
   spaces: { variant: "app", hydrate: true, module: "src/web/pages/SpacesPage.tsx" },
+  createSpace: {
+    variant: "app",
+    hydrate: true,
+    module: "src/web/pages/CreateSpacePage.tsx",
+  },
   space: { variant: "app", hydrate: true, module: "src/web/pages/SpacePage.tsx" },
   notFound: { variant: "app", hydrate: false, module: undefined },
   share: { variant: "app", hydrate: false, module: "src/web/share/client.ts" },

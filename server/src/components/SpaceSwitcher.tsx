@@ -13,8 +13,7 @@ import {
   switchMobileHost,
 } from "#utils/nativeApp.ts";
 import { spaceSelectorSlots } from "#utils/pinnedSpaces.ts";
-import { siteUrl, spacePath, spacesDomain, spaceUrl } from "#utils/spaceAddress.ts";
-import { CreateSpaceDialog } from "./CreateSpaceDialog.tsx";
+import { siteUrl, spacePath, spaceUrl } from "#utils/spaceAddress.ts";
 import { SpaceSelector } from "./SpaceSelector.tsx";
 
 interface Props {
@@ -26,13 +25,11 @@ export function SpaceSwitcher(props: Props) {
   const {
     currentSpace,
     spaces,
-    createSpace,
     leaveSpace,
     canCreateSpace,
     isLoading: spaceIsLoading,
   } = useSpace();
   const { pinnedSpaceIds } = usePinnedSpaces();
-  const [showCreateDialog, setShowCreateDialog] = createSignal(false);
 
   const uiSpaces = createMemo(() =>
     (spaces() ?? []).map((space: ApiSpace) => ({
@@ -106,41 +103,26 @@ export function SpaceSwitcher(props: Props) {
   }
 
   return (
-    <>
-      <CreateSpaceDialog
-        show={showCreateDialog()}
-        onUpdateShow={setShowCreateDialog}
-        onCreate={async (data) => {
-          const newSpace = await createSpace(data.name, data.slug, {
-            brandColor: data.brandColor,
-            logoSvg: data.logoSvg,
-          });
-          window.location.href = spaceUrl(newSpace.slug, "/");
-        }}
-      />
-      <SpaceSelector
-        variant={props.variant ?? "sidebar"}
-        spaces={selectorSpaces()}
-        current={currentUiSpace()}
-        allSpacesHref={hasSpacesOverview() ? siteUrl("/spaces") : undefined}
-        settingsHref={settingsHref()}
-        canCreateSpaces={canCreateSpace() === true}
-        canLeave={userCanLeaveSpace()}
-        loading={spaceIsLoading()}
-        onSelect={(space) => {
-          const full = spaces()?.find((s: ApiSpace) => s.id === space.id);
-          if (full) window.location.href = spaceUrl(full.slug, "/");
-        }}
-        onCreate={() => {
-          // The host of a space answers for no other space, so only the site can create one.
-          if (spacesDomain()) window.location.href = siteUrl("/spaces?create");
-          else setShowCreateDialog(true);
-        }}
-        onLeave={() => void handleLeaveSpace()}
-        hosts={selectorHosts()}
-        onSelectHost={switchMobileHost}
-        onAddHost={openMobileHostPicker}
-      />
-    </>
+    <SpaceSelector
+      variant={props.variant ?? "sidebar"}
+      spaces={selectorSpaces()}
+      current={currentUiSpace()}
+      allSpacesHref={hasSpacesOverview() ? siteUrl("/spaces") : undefined}
+      settingsHref={settingsHref()}
+      canCreateSpaces={canCreateSpace() === true}
+      canLeave={userCanLeaveSpace()}
+      loading={spaceIsLoading()}
+      onSelect={(space) => {
+        const full = spaces()?.find((s: ApiSpace) => s.id === space.id);
+        if (full) window.location.href = spaceUrl(full.slug, "/");
+      }}
+      onCreate={() => {
+        window.location.href = siteUrl("/spaces/new");
+      }}
+      onLeave={() => void handleLeaveSpace()}
+      hosts={selectorHosts()}
+      onSelectHost={switchMobileHost}
+      onAddHost={openMobileHostPicker}
+    />
   );
 }

@@ -1293,6 +1293,15 @@ export class ApiClient {
       return this.spacesList().subscribe(callback);
     },
 
+    /** Why a new space cannot have a slug; null if it can. */
+    slugProblem: async (slug: string) => {
+      const { problem } = await this.apiGet<{ problem: string | null }>(
+        this.baseUrl,
+        `/api/v1/space-slugs/${encodeURIComponent(slug)}`,
+      );
+      return problem;
+    },
+
     post: async (body: {
       name: string;
       slug: string;

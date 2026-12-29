@@ -38,14 +38,6 @@ export function useSpace(activeSpaceIdOverride?: Accessor<string | null>) {
     queryFn: () => api.users.me(),
   });
 
-  const createSpaceMutation = useMutation({
-    mutationFn: async (params: {
-      name: string;
-      slug: string;
-      preferences?: Record<string, string>;
-    }) => await api.spaces.post(params),
-  });
-
   const updateSpaceMutation = useMutation({
     mutationFn: async (params: {
       spaceId: string;
@@ -105,8 +97,6 @@ export function useSpace(activeSpaceIdOverride?: Accessor<string | null>) {
     spaces,
     canCreateSpace: createMemo(() => currentUser()?.canCreateSpace),
     gainAccess: (spaceId: string) => gainAccessMutation.mutateAsync(spaceId),
-    createSpace: (name: string, slug: string, preferences?: Record<string, string>) =>
-      createSpaceMutation.mutateAsync({ name, slug, preferences }),
     updateSpace: (
       spaceId: string,
       name: string,

@@ -14,6 +14,7 @@ interface PageContext {
   publicEnv: App.PublicEnv;
   brandColor?: string;
   spaceId?: string;
+  entered?: boolean;
 }
 
 export interface WebRuntime {

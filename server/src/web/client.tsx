@@ -16,6 +16,10 @@ const PAGE_CLIENTS: Record<PageName, (props: unknown) => Promise<unknown> | unde
     ),
   spaces: (props) =>
     import("./pages/SpacesPage.tsx").then((m) => hydratePage(m.SpacesPage, props)),
+  createSpace: (props) =>
+    import("./pages/CreateSpacePage.tsx").then((m) =>
+      hydratePage(m.CreateSpacePage, props),
+    ),
   space: (props) =>
     import("./pages/SpacePage.tsx").then((m) => hydratePage(m.SpacePage, props)),
   notFound: () => undefined,
@@ -27,4 +31,29 @@ const PAGE_CLIENTS: Record<PageName, (props: unknown) => Promise<unknown> | unde
 const data: { page: PageName; props?: unknown } = JSON.parse(
   document.getElementById(PAGE_DATA_ID)?.textContent ?? "{}",
 );
-if (data.page) void PAGE_CLIENTS[data.page](data.props);
+
+/** Plays the arrival in a new space, which waits for the page as starting it would make it stutter. */
+async function arrive(root: HTMLElement) {
+  await new Promise((painted) => requestAnimationFrame(() => setTimeout(painted)));
+  root.dataset.entering = "playing";
+  const arriving = () =>
+    document
+      .getAnimations()
+      .filter(
+        (one) =>
+          one instanceof CSSAnimation &&
+          one.animationName === "enter-space-rise" &&
+          one.playState !== "finished",
+      );
+  // A view that gives way to another one takes its animations along, and new ones begin.
+  for (let rising = arriving(); rising.length > 0; rising = arriving()) {
+    await Promise.allSettled(rising.map((one) => one.finished));
+  }
+  delete root.dataset.entering;
+}
+
+try {
+  if (data.page) await PAGE_CLIENTS[data.page](data.props);
+} finally {
+  if (document.documentElement.dataset.entering) void arrive(document.documentElement);
+}

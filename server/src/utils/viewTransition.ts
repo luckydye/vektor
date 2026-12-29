@@ -26,6 +26,13 @@ export async function withViewTransition(
   await transition?.finished?.catch(() => {});
 }
 
+/**
+ * Lets a page take part in the transition from the form for a new space into that space.
+ * The page left and the page opened both need it, and are styled in `enterSpace.css`.
+ */
+export const ENTER_SPACE_TRANSITION =
+  "@media (prefers-reduced-motion: no-preference) { @view-transition { navigation: auto; types: enter-space; } }";
+
 export function viewTransitionName(prefix: string, id: string | number): string {
   const safe = String(id).replace(
     /[^a-zA-Z0-9-]/g,

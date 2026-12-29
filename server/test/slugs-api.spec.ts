@@ -166,6 +166,21 @@ describe("space creation", () => {
   });
 });
 
+describe("space slug check", () => {
+  it.each([
+    ["free-slug", null],
+    ["slug-test", /already exists/],
+    ["docs", /reserved/],
+    ["has spaces", /Slug must be/],
+  ])("answers for %s", async (slug, expected) => {
+    const response = await apiRequest(`/api/v1/space-slugs/${encodeURIComponent(slug)}`);
+    expect(response.status).toBe(200);
+    const { problem } = await response.json();
+    if (expected) expect(problem).toMatch(expected);
+    else expect(problem).toBeNull();
+  });
+});
+
 describe("space update", () => {
   let renamableId: string;
 

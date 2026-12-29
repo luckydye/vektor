@@ -24,6 +24,7 @@
 | `/api/v1/proxy-media` | GET | 401 | 400 | 400 | 400 | 400 |  |
 | `/api/v1/repository/[token]/[...path]` | GET | 404 | 404 | 404 | 404 | 404 | no fixture for token |
 | `/api/v1/search` | GET | 200 | 200 | 200 | 200 | 200 | caller-scoped — searches only the spaces the caller can read; empty without a session |
+| `/api/v1/space-slugs/[slug]` | GET | 401 | 200 | 200 | 200 | 200 | caller-scoped — whether a slug is free; names no space |
 | `/api/v1/spaces` | GET | 200 | 200 | 200 | 200 | 200 | caller-scoped — lists only spaces the caller belongs to |
 | `/api/v1/spaces` | POST | 401 | 400 | 400 | 400 | 400 | caller-scoped — lists only spaces the caller belongs to |
 | `/api/v1/spaces/[spaceId]` | DELETE | 401 | 403 | 403 | 403 | 200 |  |

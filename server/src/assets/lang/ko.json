@@ -849,5 +849,20 @@
   "Invited {date}": "초대: {date}",
   "Pending": "대기 중",
   "Resend": "다시 보내기",
-  "Withdraw": "철회"
+  "Withdraw": "철회",
+  "New space": "새 스페이스",
+  "Space name": "스페이스 이름",
+  "Enter space": "스페이스로 이동",
+  "Press Enter": "Enter 키를 누르세요",
+  "Amber": "앰버",
+  "Navy": "네이비",
+  "Sage": "세이지",
+  "Rose": "로즈",
+  "Black": "블랙",
+  "Please enter a space name": "스페이스 이름을 입력하세요",
+  "Please enter a valid hex color (e.g., #42516d)": "올바른 16진수 색상을 입력하세요 (예: #42516d)",
+  "Failed to create space": "스페이스를 만들지 못했습니다",
+  "Custom color": "사용자 지정 색상",
+  "Available": "사용 가능",
+  "Failed to check the slug": "슬러그를 확인하지 못했습니다"
 }

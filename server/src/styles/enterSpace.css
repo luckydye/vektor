@@ -1,0 +1,85 @@
+/* A new space comes out of its icon: that draws the land in and lets go of it in a wave.
+   Then it fades where it is, and what the space holds rises onto the cleared ground. */
+[data-space-birth] {
+  border-radius: 1.5rem;
+  transition: scale 450ms cubic-bezier(0.3, 0, 0.2, 1);
+}
+
+[data-space-birth="gathering"] {
+  scale: 0.86;
+}
+
+[data-space-birth="released"] {
+  animation: enter-space-burst 800ms linear both;
+}
+
+@keyframes enter-space-burst {
+  0% {
+    scale: 0.86;
+    box-shadow: 0 0 0 0 transparent;
+    animation-timing-function: cubic-bezier(0.2, 0.7, 0.3, 1);
+  }
+
+  22% {
+    scale: 1.16;
+    box-shadow: 0 0 90px 12px color-mix(in oklab, var(--color-accent) 60%, transparent);
+    animation-timing-function: cubic-bezier(0.4, 0, 0.4, 1);
+  }
+
+  52% {
+    scale: 0.98;
+  }
+
+  100% {
+    scale: 1;
+    box-shadow: 0 0 0 0 transparent;
+  }
+}
+
+:root[data-entering] inset-view > * > * {
+  animation: enter-space-rise 650ms cubic-bezier(0.2, 0.7, 0.2, 1) 220ms both;
+
+  &:nth-child(2) {
+    animation-delay: 300ms;
+  }
+
+  &:nth-child(n + 3) {
+    animation-delay: 380ms;
+  }
+}
+
+:root[data-entering="starting"] {
+  inset-view > * > *,
+  &::view-transition-old(*),
+  &::view-transition-new(*) {
+    animation-play-state: paused !important;
+  }
+}
+
+@keyframes enter-space-rise {
+  from {
+    opacity: 0;
+    translate: 0 28px;
+  }
+}
+
+:root:active-view-transition-type(enter-space) {
+  view-transition-name: root;
+
+  /* The form fades off the new page, which lies ready below it. */
+  &::view-transition-old(root) {
+    z-index: 1;
+    /* The browser's own fade would add both pages up, which flashes. */
+    animation: enter-space-leave 280ms ease-out both;
+  }
+
+  &::view-transition-new(root) {
+    animation: none;
+  }
+}
+
+@keyframes enter-space-leave {
+  to {
+    opacity: 0;
+  }
+}

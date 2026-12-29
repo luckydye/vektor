@@ -11,6 +11,7 @@ import * as mcp from "./routes/mcp.ts";
 import * as openapi from "./routes/openapi.ts";
 import * as proxyMedia from "./routes/proxy-media.ts";
 import * as crossSpaceSearch from "./routes/search.ts";
+import * as spaceSlug from "./routes/space-slug.ts";
 import * as accessToken from "./routes/spaces/access-token.ts";
 import * as accessTokens from "./routes/spaces/access-tokens.ts";
 import * as agentTrigger from "./routes/spaces/agent-trigger.ts";
@@ -333,6 +334,7 @@ export const apiRoutes: ApiRoute[] = [
 
   { pattern: "/api/v1/proxy-media", module: proxyMedia },
   { pattern: "/api/v1/search", module: crossSpaceSearch },
+  { pattern: "/api/v1/space-slugs/[slug]", module: spaceSlug },
   { pattern: "/api/v1/transcribe", module: transcribe },
   { pattern: "/api/v1/transcribe/on-device", module: transcribeOnDevice },
   {

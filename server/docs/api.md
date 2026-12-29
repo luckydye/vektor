@@ -696,6 +696,12 @@ curl -sS -b "$COOKIE" -H "Content-Type: application/json" \
 }
 ```
 
+### `GET /space-slugs/:slug`
+
+- **Auth**: session, plus the space-creation gate of `POST /spaces`.
+- **Returns**: `200 { problem }` — `null` if a new space could have the slug, else why
+  not: malformed, reserved, or taken.
+
 ### `GET /spaces/:spaceId`
 
 - **Auth**: session; `viewer` on the space, or any resource-scoped grant inside it —

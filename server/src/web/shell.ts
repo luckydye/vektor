@@ -1,6 +1,7 @@
 import { generatePaletteCss } from "#utils/color.ts";
 import { escapeHtml } from "#utils/html.ts";
-import { THEME_COLORS } from "#utils/themePreference.ts";
+import { THEME_COLORS, THEME_STORAGE_KEY } from "#utils/themePreference.ts";
+import { ENTER_SPACE_TRANSITION } from "#utils/viewTransition.ts";
 import { PAGE_DATA_ID, PAGE_ROOT_ID, type PageName } from "./pages.ts";
 
 interface DocumentOptions {
@@ -15,6 +16,8 @@ interface DocumentOptions {
   publicEnv: App.PublicEnv;
   brandColor?: string;
   spaceId?: string;
+  /** Whether the page is opened from the form that created its space. */
+  entered?: boolean;
   dev: boolean;
 }
 
@@ -53,6 +56,8 @@ function head(options: DocumentOptions): string {
 
   if (variant === "app") {
     tags.push(
+      // Before the first paint, or the page shows in the system's theme until it has started.
+      `<script>{ const theme = localStorage.getItem("${THEME_STORAGE_KEY}"); if (theme === "light" || theme === "dark") document.documentElement.dataset.theme = theme; }</script>`,
       `<link rel="manifest" href="${dev ? "/manifest.dev.json" : "/manifest.json"}">`,
       `<meta name="theme-color" content="${THEME_COLORS.light}" media="(prefers-color-scheme: light)">`,
       `<meta name="theme-color" content="${THEME_COLORS.dark}" media="(prefers-color-scheme: dark)">`,
@@ -60,6 +65,14 @@ function head(options: DocumentOptions): string {
     if (options.brandColor) {
       tags.push(`<style>${brandStyles(options.brandColor)}</style>`);
     }
+  }
+
+  if (options.entered) {
+    tags.push(
+      `<style>${ENTER_SPACE_TRANSITION}</style>`,
+      // The transition needs the whole page, not the part that has arrived first.
+      `<link rel="expect" href="#${PAGE_DATA_ID}" blocking="render">`,
+    );
   }
 
   tags.push(options.hydrationScript, options.assetTags);
@@ -74,7 +87,7 @@ export function renderDocument(options: DocumentOptions): string {
   const dataScript = `<script type="application/json" id="${PAGE_DATA_ID}">${jsonForScript({ page: options.page, props: options.pageProps })}</script>`;
 
   return `<!doctype html>
-<html lang="${escapeHtml(options.lang)}">
+<html lang="${escapeHtml(options.lang)}"${options.entered ? ` data-entering="starting"` : ""}>
   <head>
     ${head(options)}
   </head>

@@ -939,5 +939,20 @@
   "Invited {date}": "Invited {date}",
   "Pending": "Pending",
   "Resend": "Resend",
-  "Withdraw": "Withdraw"
+  "Withdraw": "Withdraw",
+  "New space": "New space",
+  "Space name": "Space name",
+  "Enter space": "Enter space",
+  "Press Enter": "Press Enter",
+  "Amber": "Amber",
+  "Navy": "Navy",
+  "Sage": "Sage",
+  "Rose": "Rose",
+  "Black": "Black",
+  "Please enter a space name": "Please enter a space name",
+  "Please enter a valid hex color (e.g., #42516d)": "Please enter a valid hex color (e.g., #42516d)",
+  "Failed to create space": "Failed to create space",
+  "Custom color": "Custom color",
+  "Available": "Available",
+  "Failed to check the slug": "Failed to check the slug"
 }

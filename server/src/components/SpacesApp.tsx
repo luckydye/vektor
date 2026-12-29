@@ -15,15 +15,14 @@ import {
   useTranslation,
 } from "#composeables/useTranslation.ts";
 import { formatAbsoluteDate } from "#utils/dateFormat.ts";
-import { MIN_SIDEBAR_WIDTH } from "#utils/sidebarState.ts";
-import { spaceUrl } from "#utils/spaceAddress.ts";
+import { siteUrl, spaceUrl } from "#utils/spaceAddress.ts";
 import { AndroidAssistantLauncher } from "./AndroidAssistantLauncher.tsx";
-import { CreateSpaceDialog } from "./CreateSpaceDialog.tsx";
 import { DeleteSpaceDialog } from "./DeleteSpaceDialog.tsx";
 import { DialogHost } from "./DialogHost.tsx";
 import { Icon, type IconName } from "./Icon.tsx";
 import { ReceivedInvitations } from "./ReceivedInvitations.tsx";
 import { type OverviewSpace, SpacesOverview } from "./SpacesOverview.tsx";
+import { SpacesRail } from "./SpacesRail.tsx";
 import { SpacesStart } from "./SpacesStart.tsx";
 import { ToastContainer } from "./ToastContainer.tsx";
 import { UserProfile } from "./UserProfile.tsx";
@@ -41,78 +40,52 @@ interface Props {
   cacheScope?: string;
   lang: string;
   initialTab?: SpacesTab;
-  /** Whether the page opens with the dialog for a new space. */
-  creating?: boolean;
   /** Set on an instance without the overview, which only gets people into a space. */
   start?: { spaceSlug: string | null };
 }
 
-function SpacesRail(props: {
+function openCreateSpace() {
+  window.location.href = siteUrl("/spaces/new");
+}
+
+function SpacesTabs(props: {
   tabs: RailTab[];
   activeTab: SpacesTab;
   onSelect: (tab: SpacesTab) => void;
 }) {
   return (
-    <div
-      class="sidebar sticky top-0 flex h-screen w-(--rail-width) flex-none p-2 max-md:h-auto max-md:w-full max-md:flex-row max-md:items-center max-md:p-1.5"
-      style={{ "--rail-width": `${MIN_SIDEBAR_WIDTH}px` }}
-    >
-      <div class="sidebar-panel relative flex h-full w-full flex-col items-center overflow-hidden rounded-panel border border-line bg-surface shadow-e2 max-md:h-12 max-md:flex-row max-md:gap-1 max-md:rounded-control max-md:px-2">
-        <div class="mt-4xs flex aspect-square w-[2.375rem] flex-none items-center justify-center max-md:mt-0">
-          <img
-            src="/favicon_dark.png"
-            alt="Vektor"
-            class="app-logo-mark-light h-7 w-7 object-contain"
-          />
-          <img
-            src="/favicon_light.png"
-            alt="Vektor"
-            class="app-logo-mark-dark h-7 w-7 object-contain"
-          />
-        </div>
-
-        {}
-        <Show when={props.tabs.length > 1}>
-          <nav class="mt-4xs flex flex-none flex-col items-center gap-5xs max-md:mt-0 max-md:flex-row">
-            <For each={props.tabs}>
-              {(tab) => (
-                <button
-                  type="button"
-                  onClick={() => props.onSelect(tab.id)}
-                  class="focus-ring flex h-9 w-9 items-center justify-center rounded-control transition-colors"
-                  classList={{
-                    "bg-surface-selected text-ink": props.activeTab === tab.id,
-                    "text-ink-subtle hover:bg-surface-hover hover:text-ink":
-                      props.activeTab !== tab.id,
-                  }}
-                  title={tab.label}
-                  aria-label={tab.label}
-                  aria-current={props.activeTab === tab.id ? "page" : undefined}
-                >
-                  <Icon name={tab.icon} class="h-5 w-5" />
-                </button>
-              )}
-            </For>
-          </nav>
-        </Show>
-
-        <div class="flex-1" />
-
-        <div class="relative flex flex-none items-center py-3 max-md:py-0 max-md:pl-1">
-          <UserProfile />
-        </div>
-      </div>
-    </div>
+    <Show when={props.tabs.length > 1}>
+      <nav class="mt-4xs flex flex-none flex-col items-center gap-5xs max-md:mt-0 max-md:flex-row">
+        <For each={props.tabs}>
+          {(tab) => (
+            <button
+              type="button"
+              onClick={() => props.onSelect(tab.id)}
+              class="focus-ring flex h-9 w-9 items-center justify-center rounded-control transition-colors"
+              classList={{
+                "bg-surface-selected text-ink": props.activeTab === tab.id,
+                "text-ink-subtle hover:bg-surface-hover hover:text-ink":
+                  props.activeTab !== tab.id,
+              }}
+              title={tab.label}
+              aria-label={tab.label}
+              aria-current={props.activeTab === tab.id ? "page" : undefined}
+            >
+              <Icon name={tab.icon} class="h-5 w-5" />
+            </button>
+          )}
+        </For>
+      </nav>
+    </Show>
   );
 }
 
-function SpacesOverviewContainer(props: { creating?: boolean }) {
+function SpacesOverviewContainer() {
   const t = useTranslation();
 
   const {
     spaces,
     isLoading,
-    createSpace,
     deleteSpace,
     leaveSpace,
     gainAccess,
@@ -120,7 +93,6 @@ function SpacesOverviewContainer(props: { creating?: boolean }) {
   } = useSpace();
   const toast = useToast();
   const { pinnedSpaceIds, togglePin } = usePinnedSpaces();
-  const [showCreateDialog, setShowCreateDialog] = createSignal(props.creating === true);
   const [pendingDelete, setPendingDelete] = createSignal<OverviewSpace | null>(null);
 
   const overviewSpaces = createMemo(() => {
@@ -141,18 +113,6 @@ function SpacesOverviewContainer(props: { creating?: boolean }) {
 
   return (
     <main class="min-w-0 flex-1 md:my-2 md:mr-2 md:ml-2 md:min-h-0 md:overflow-y-auto md:rounded-card md:border md:border-line md:bg-surface-elevated md:shadow-e1">
-      <CreateSpaceDialog
-        show={showCreateDialog()}
-        onUpdateShow={setShowCreateDialog}
-        onCreate={async (data) => {
-          const newSpace = await createSpace(data.name, data.slug, {
-            brandColor: data.brandColor,
-            logoSvg: data.logoSvg,
-          });
-          window.location.href = spaceUrl(newSpace.slug, "/");
-        }}
-      />
-
       <DeleteSpaceDialog
         space={pendingDelete()}
         onCancel={() => setPendingDelete(null)}
@@ -166,7 +126,7 @@ function SpacesOverviewContainer(props: { creating?: boolean }) {
         spaces={overviewSpaces()}
         loading={isLoading()}
         onTogglePin={togglePin}
-        onCreate={() => setShowCreateDialog(true)}
+        onCreate={openCreateSpace}
         onDelete={setPendingDelete}
         onLeave={async (space) => {
           if (
@@ -207,28 +167,16 @@ function SpacesOverviewContainer(props: { creating?: boolean }) {
   );
 }
 
-function SpacesStartContainer(props: { spaceSlug: string | null; creating?: boolean }) {
-  const { createSpace, canCreateSpace } = useSpace();
-  const [showCreateDialog, setShowCreateDialog] = createSignal(props.creating === true);
+function SpacesStartContainer(props: { spaceSlug: string | null }) {
+  const { canCreateSpace } = useSpace();
   usePopoverSheets();
 
   return (
     <>
-      <CreateSpaceDialog
-        show={showCreateDialog()}
-        onUpdateShow={setShowCreateDialog}
-        onCreate={async (data) => {
-          const newSpace = await createSpace(data.name, data.slug, {
-            brandColor: data.brandColor,
-            logoSvg: data.logoSvg,
-          });
-          window.location.href = spaceUrl(newSpace.slug, "/");
-        }}
-      />
       <SpacesStart
         continueHref={props.spaceSlug && spaceUrl(props.spaceSlug, "/")}
         canCreate={canCreateSpace() === true}
-        onCreate={() => setShowCreateDialog(true)}
+        onCreate={openCreateSpace}
         profile={<UserProfile />}
       >
         <ReceivedInvitations />
@@ -278,7 +226,7 @@ function UsersOverviewContainer(props: {
   );
 }
 
-function SpacesShell(props: { initialTab?: SpacesTab; creating?: boolean }) {
+function SpacesShell(props: { initialTab?: SpacesTab }) {
   const t = useTranslation();
 
   const [activeTab, setActiveTab] = createSignal<SpacesTab>(props.initialTab ?? "spaces");
@@ -316,10 +264,12 @@ function SpacesShell(props: { initialTab?: SpacesTab; creating?: boolean }) {
 
   return (
     <div class="flex min-h-screen max-md:flex-col md:h-dvh">
-      <SpacesRail tabs={tabs()} activeTab={resolvedTab()} onSelect={selectTab} />
+      <SpacesRail>
+        <SpacesTabs tabs={tabs()} activeTab={resolvedTab()} onSelect={selectTab} />
+      </SpacesRail>
       <Show
         when={resolvedTab() === "users"}
-        fallback={<SpacesOverviewContainer creating={props.creating} />}
+        fallback={<SpacesOverviewContainer />}
       >
         <UsersOverviewContainer
           users={users()}
@@ -349,16 +299,9 @@ export function SpacesApp(props: Props) {
       <QueryClientContext.Provider value={islandQueryClient()}>
         <Show
           when={props.start}
-          fallback={
-            <SpacesShell initialTab={props.initialTab} creating={props.creating} />
-          }
+          fallback={<SpacesShell initialTab={props.initialTab} />}
         >
-          {(start) => (
-            <SpacesStartContainer
-              spaceSlug={start().spaceSlug}
-              creating={props.creating}
-            />
-          )}
+          {(start) => <SpacesStartContainer spaceSlug={start().spaceSlug} />}
         </Show>
       </QueryClientContext.Provider>
     </LocaleContext.Provider>

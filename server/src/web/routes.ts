@@ -11,6 +11,7 @@ import {
   verifyAccess,
   withShareLink,
 } from "#acl/guards.ts";
+import { canCreateSpace } from "#acl/identity.ts";
 import { listInvitationsFor } from "#acl/invitations.ts";
 import { Permission, ResourceType } from "#acl/permissions.ts";
 import { getUserSpaceRole } from "#acl/spaceAccess.ts";
@@ -40,6 +41,7 @@ import {
   spacesDomain,
   spaceUrl,
 } from "#utils/spaceAddress.ts";
+import { spaceColorAt } from "#utils/spaceLogo.ts";
 import { LAST_VISITED_SPACE_KEY, resolveActiveSpaceSlug } from "./activeSpace.ts";
 import { renderMarkdown } from "./docs/markdown.ts";
 import { DOCS_SECTIONS, type DocsSection, isDocsSection } from "./docs/navigation.ts";
@@ -262,7 +264,6 @@ export function registerWebRoutes(app: Hono<ApiBindings>, web: WebRuntime): void
       return c.redirect(`/login?next=${encodeURIComponent(url.pathname + url.search)}`);
     }
 
-    const creating = url.searchParams.has("create");
     let start: { spaceSlug: string | null } | undefined;
     if (!hasSpacesOverview()) {
       const spaceSlug = await resolveActiveSpaceSlug(
@@ -272,7 +273,7 @@ export function registerWebRoutes(app: Hono<ApiBindings>, web: WebRuntime): void
       );
       const invited =
         url.searchParams.has("invitation") || (await isInvited(services, user));
-      if (spaceSlug && !invited && !creating) return c.redirect(spaceUrl(spaceSlug, ""));
+      if (spaceSlug && !invited) return c.redirect(spaceUrl(spaceSlug, ""));
       start = { spaceSlug };
     }
 
@@ -283,10 +284,23 @@ export function registerWebRoutes(app: Hono<ApiBindings>, web: WebRuntime): void
         cacheScope: `user:${user.id}`,
         lang,
         initialTab,
-        creating,
         start,
       },
       { lang, title: "Spaces", publicEnv },
+    );
+  });
+
+  app.get("/spaces/new", async (c) => {
+    const { url, lang, user, session, publicEnv, services } = requestInfo(c);
+    if (!session || !user) {
+      return c.redirect(`/login?next=${encodeURIComponent(url.pathname + url.search)}`);
+    }
+    if (!(await canCreateSpace(services, user.id))) return c.redirect("/spaces");
+
+    return web.html(
+      "createSpace",
+      { cacheScope: `user:${user.id}`, lang, initialColor: spaceColorAt(Date.now()) },
+      { lang, title: "New space", publicEnv },
     );
   });
 
@@ -613,6 +627,7 @@ export function registerWebRoutes(app: Hono<ApiBindings>, web: WebRuntime): void
         publicEnv: info.publicEnv,
         brandColor: space.preferences?.brandColor,
         spaceId: space.id,
+        entered: URL.parse(c.req.header("referer") ?? "")?.pathname === "/spaces/new",
       },
     );
     return copyPendingCookies(c, response);

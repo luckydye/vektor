@@ -80,6 +80,22 @@ async function resolveSpaceSlug(
   return slug;
 }
 
+/** What keeps a new space from having a slug; null for one that is free. */
+export async function spaceSlugProblem(
+  authDb: Database,
+  slug: string,
+): Promise<string | null> {
+  try {
+    await resolveSpaceSlug(authDb, slug);
+    return null;
+  } catch (error) {
+    if (error instanceof InvalidSpaceSlugError || error instanceof SpaceSlugTakenError) {
+      return error.message;
+    }
+    throw error;
+  }
+}
+
 export async function createSpace(
   services: Pick<Services, "authDb" | "identity" | "spaceDatabase">,
   createdBy: string,

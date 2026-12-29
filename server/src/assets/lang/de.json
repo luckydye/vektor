@@ -900,5 +900,20 @@
   "Invited {date}": "Eingeladen {date}",
   "Pending": "Ausstehend",
   "Resend": "Erneut senden",
-  "Withdraw": "Zurückziehen"
+  "Withdraw": "Zurückziehen",
+  "New space": "Neuer Space",
+  "Space name": "Name des Space",
+  "Enter space": "Space betreten",
+  "Press Enter": "Enter drücken",
+  "Amber": "Bernstein",
+  "Navy": "Marineblau",
+  "Sage": "Salbei",
+  "Rose": "Rosé",
+  "Black": "Schwarz",
+  "Please enter a space name": "Bitte gib einen Namen ein",
+  "Please enter a valid hex color (e.g., #42516d)": "Bitte gib eine gültige Hex-Farbe ein (z. B. #42516d)",
+  "Failed to create space": "Space konnte nicht erstellt werden",
+  "Custom color": "Eigene Farbe",
+  "Available": "Verfügbar",
+  "Failed to check the slug": "Slug konnte nicht geprüft werden"
 }

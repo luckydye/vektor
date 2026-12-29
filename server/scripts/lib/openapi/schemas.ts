@@ -25,6 +25,17 @@ export const SCHEMAS: Record<string, JsonSchema> = {
     properties: { space: { $ref: "#/components/schemas/Space" } },
   },
 
+  SpaceSlugCheck: {
+    type: "object",
+    required: ["problem"],
+    properties: {
+      problem: {
+        type: ["string", "null"],
+        description: "Why the slug cannot be used; null if it is free.",
+      },
+    },
+  },
+
   Preferences: {
     type: "object",
     description: "Space preferences. A `user:`-prefixed key is the caller's own.",

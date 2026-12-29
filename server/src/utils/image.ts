@@ -12,6 +12,13 @@ function blobAsDataUrl(blob: Blob): Promise<string> {
   });
 }
 
+/** The sanitizer lowercases names, which an SVG file, unlike one inside of HTML, does not survive. */
+function svgFileMarkup(sanitized: string): string {
+  const svg = new DOMParser().parseFromString(sanitized, "text/html").querySelector("svg");
+  if (!svg) throw new Error("That file is not an SVG image");
+  return new XMLSerializer().serializeToString(svg);
+}
+
 export async function imageFileAsDataUrl(file: File): Promise<string> {
   if (!IMAGE_TYPES.includes(file.type)) {
     throw new Error("Only SVG, PNG, and JPG files are supported");
@@ -22,7 +29,6 @@ export async function imageFileAsDataUrl(file: File): Promise<string> {
 
   if (file.type !== "image/svg+xml") return await blobAsDataUrl(file);
 
-  const svg = sanitizeSvgMarkup(await file.text());
-  if (!svg) throw new Error("That file is not an SVG image");
+  const svg = svgFileMarkup(sanitizeSvgMarkup(await file.text()));
   return await blobAsDataUrl(new Blob([svg], { type: "image/svg+xml" }));
 }

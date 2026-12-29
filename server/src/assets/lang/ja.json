@@ -849,5 +849,20 @@
   "Invited {date}": "招待日: {date}",
   "Pending": "保留中",
   "Resend": "再送信",
-  "Withdraw": "取り消す"
+  "Withdraw": "取り消す",
+  "New space": "新しいスペース",
+  "Space name": "スペース名",
+  "Enter space": "スペースに入る",
+  "Press Enter": "Enter キーを押す",
+  "Amber": "アンバー",
+  "Navy": "ネイビー",
+  "Sage": "セージ",
+  "Rose": "ローズ",
+  "Black": "ブラック",
+  "Please enter a space name": "スペース名を入力してください",
+  "Please enter a valid hex color (e.g., #42516d)": "有効な16進カラーを入力してください（例: #42516d）",
+  "Failed to create space": "スペースを作成できませんでした",
+  "Custom color": "カスタムカラー",
+  "Available": "利用できます",
+  "Failed to check the slug": "スラッグを確認できませんでした"
 }
