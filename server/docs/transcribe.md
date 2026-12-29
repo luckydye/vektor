@@ -41,7 +41,7 @@ VEKTOR_TRANSCRIBE_MAX_SECONDS=300
 Build the worker and fetch the model as described in
 `native/transcribe/README.md`. Without a configured engine (server binary or
 on-device model) the button never appears on the composer and the route
-answers `503` — so a plain `docker compose up` keeps working unchanged.
+answers `503` — so a deployment without one keeps working unchanged.
 Measured on a 4 vCPU VM without a GPU (`bench/transcribe.ts`):
 
 | audio | first call (model load) | warm | RTF |

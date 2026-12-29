@@ -156,10 +156,6 @@ start: export VEKTOR_COLLABORATION_HOST ?= 127.0.0.1:8080
 start: ## Start the compiled binary with the current runtime environment.
 	cd server && $(BUN_ENV) exec './vektor serve --no-auth'
 
-.PHONY: docker-build
-docker-build: compile ## Build a Docker image for the host architecture with the vektor binary baked in.
-	docker build -t luckydye/vektor .
-
 .PHONY: release
 release: check ## Bump the app patch version, commit it, and push the next date-based release tag.
 	bash server/scripts/release.sh
