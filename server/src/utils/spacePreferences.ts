@@ -88,9 +88,13 @@ const PREFERENCE_RULES = new Map<string, PreferenceRule>([
       value === "none" ||
       value === "antigravity" ||
       value === "claude" ||
+      value === "codex" ||
       value === "opencode"
         ? { value }
-        : { error: "localAgent must be 'antigravity', 'claude', 'opencode', or 'none'" },
+        : {
+            error:
+              "localAgent must be 'antigravity', 'claude', 'codex', 'opencode', or 'none'",
+          },
   ],
   [
     spacePreferenceKeys.sidebar,

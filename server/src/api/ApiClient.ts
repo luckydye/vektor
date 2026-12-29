@@ -2531,7 +2531,7 @@ export class ApiClient {
     list: async () => {
       return await this.apiGet<{
         agents: Array<{
-          id: "antigravity" | "claude" | "opencode";
+          id: "antigravity" | "claude" | "codex" | "opencode";
           name: string;
           command: string;
         }>;

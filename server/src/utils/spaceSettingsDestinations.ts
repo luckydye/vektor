@@ -117,7 +117,8 @@ const SPACE_SETTINGS_DESTINATIONS: readonly SpaceSettingsDestination[] = [
     id: "local-agent",
     tab: "ai",
     title: "Local AI Agent",
-    description: "Choose a local CLI agent (Antigravity, Claude Code, OpenCode) for this space",
+    description:
+      "Choose a local CLI agent (Antigravity, Claude Code, Codex, OpenCode) for this space",
     ownerOnly: true,
     localOnly: true,
   },

@@ -9,6 +9,7 @@ import { SettingsSection } from "./SettingsSection.tsx";
 const KNOWN_AGENTS = [
   { id: "antigravity", name: "Antigravity", binary: "agy" },
   { id: "claude", name: "Claude Code", binary: "claude" },
+  { id: "codex", name: "Codex", binary: "codex" },
   { id: "opencode", name: "OpenCode", binary: "opencode" },
 ] as const;
 

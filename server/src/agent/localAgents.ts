@@ -7,6 +7,7 @@ import {
   type McpServer,
   openAcpSession,
   openClaudeSession,
+  openCodexSession,
   spawnTransport,
 } from "@vektorapp/agent/acp/process";
 import type { AgentEvent } from "#agent/agent.ts";
@@ -17,7 +18,7 @@ import { getSpace } from "#spaces/spaces.ts";
 import type { Services } from "#services/services.ts";
 import { spacePreferenceKeys } from "#utils/spacePreferences.ts";
 
-export type LocalAgentId = "antigravity" | "claude" | "opencode";
+export type LocalAgentId = "antigravity" | "claude" | "codex" | "opencode";
 
 export type LocalAgentInfo = {
   id: LocalAgentId;
@@ -29,7 +30,7 @@ type LocalAgentSpec = {
   id: LocalAgentId;
   name: string;
   binary: string;
-  protocol: "acp" | "claude";
+  protocol: "acp" | "claude" | "codex";
   acpArgs?: string[];
 };
 
@@ -46,6 +47,12 @@ const LOCAL_AGENT_SPECS: readonly LocalAgentSpec[] = [
     name: "Claude Code",
     binary: "claude",
     protocol: "claude",
+  },
+  {
+    id: "codex",
+    name: "Codex",
+    binary: "codex",
+    protocol: "codex",
   },
   {
     id: "opencode",
@@ -188,6 +195,14 @@ async function openLocalSession(
 
   if (spec.protocol === "claude") {
     return openClaudeSession(agent.command, {
+      cwd: options.cwd,
+      mcpServers: [options.mcp],
+      env,
+    });
+  }
+
+  if (spec.protocol === "codex") {
+    return openCodexSession(agent.command, {
       cwd: options.cwd,
       mcpServers: [options.mcp],
       env,

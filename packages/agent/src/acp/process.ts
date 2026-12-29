@@ -9,6 +9,7 @@ import {
 
 export type { PermissionPolicy };
 export { openClaudeSession } from "./claude.ts";
+export { openCodexSession } from "./codex.ts";
 
 export type McpServer = {
   name: string;
