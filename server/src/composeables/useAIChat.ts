@@ -75,18 +75,27 @@ export function useAIChat(options: {
     options.setMessages(index.value as number, "content", (content) => content + text);
   }
 
-  function appendThinkingMessageChunk(text: string, index: MessageIndex) {
+  function appendThinkingMessageChunk(text: string, thinkingState: { separate: boolean }) {
     if (!text) return;
-    const existing = index.value === null ? null : options.messages()[index.value];
-    if (existing?.role !== "thinking") {
-      index.value = pushMessage({
+    const index = options
+      .messages()
+      .findIndex((message) => message.role === "thinking" && message.seq === undefined);
+    if (index === -1) {
+      pushMessage({
         role: "thinking",
         content: text,
         timestamp: Date.now(),
       });
     } else {
-      options.setMessages(index.value as number, "content", (content) => content + text);
+      const needsSeparator = thinkingState.separate;
+      options.setMessages(index, "content", (content) => {
+        if (!needsSeparator || !content.trim() || content.endsWith("\n\n")) {
+          return content + text;
+        }
+        return `${content.trimEnd()}\n\n${text}`;
+      });
     }
+    thinkingState.separate = false;
     options.scrollThinkingToBottom();
   }
 
@@ -161,19 +170,20 @@ export function useAIChat(options: {
   function applyStreamEvent(
     event: AgentEvent,
     assistantMessageIndex: MessageIndex,
-    thinkingMessageIndex: MessageIndex,
+    thinkingState: { separate: boolean },
   ) {
     if (event.type === "text") {
       clearTransientStatusMessages();
       removeThinkingMessages();
+      thinkingState.separate = false;
       appendAssistantMessageChunk(event.text, assistantMessageIndex);
     } else if (event.type === "thinking") {
       clearTransientStatusMessages();
-      appendThinkingMessageChunk(event.text, thinkingMessageIndex);
+      appendThinkingMessageChunk(event.text, thinkingState);
     } else if (event.type === "status") {
       // Later chunks start new rows, so that removing the status moves none of them.
       assistantMessageIndex.value = null;
-      thinkingMessageIndex.value = null;
+      thinkingState.separate = true;
       appendStatusMessage(event.text);
     } else if (event.type === "screen") {
       pushMessage({
@@ -204,9 +214,8 @@ export function useAIChat(options: {
         }),
       );
     } else {
-      removeThinkingMessages();
       assistantMessageIndex.value = null;
-      thinkingMessageIndex.value = null;
+      thinkingState.separate = true;
       if (event.type === "tool_call") {
         clearTransientStatusMessages();
       }
@@ -315,7 +324,7 @@ export function useAIChat(options: {
     options.setIsGenerating(true);
     abortController = controller;
     const assistantMessageIndex: MessageIndex = { value: null };
-    const thinkingMessageIndex: MessageIndex = { value: null };
+    const thinkingState = { separate: false };
 
     const finishTurnVisuals = () => {
       if (options.currentSessionId() !== sessionId) return;
@@ -333,7 +342,7 @@ export function useAIChat(options: {
     try {
       const onEvent = (event: AgentEvent | null) => {
         if (!event || options.currentSessionId() !== sessionId) return;
-        applyStreamEvent(event, assistantMessageIndex, thinkingMessageIndex);
+        applyStreamEvent(event, assistantMessageIndex, thinkingState);
       };
       const readUpdate = acpUpdateReader();
       await (await stream).read({
