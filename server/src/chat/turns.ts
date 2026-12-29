@@ -3,6 +3,12 @@ import { createJobToken } from "#acl/jobToken.ts";
 import { botPrincipal, eventAuthor } from "#acl/permissions.ts";
 import type { AgentEvent } from "#agent/agent.ts";
 import { runAgentTurn } from "#agent/agent.ts";
+import {
+  closeLocalAgentSessions,
+  type LocalAgentInfo,
+  resolveLocalAgent,
+  runLocalAgentTurn,
+} from "#agent/localAgents.ts";
 import type { ScreenContext } from "#agent/tools/readScreen.ts";
 import {
   CANVAS_COMMENT_SESSION_TITLE,
@@ -25,7 +31,7 @@ import {
 } from "#chat/history.ts";
 import { scheduleProfileUpdate } from "#chat/profileUpdater.ts";
 import { chatSubagents, isAwaited, isSubagent, subagentReport } from "#chat/subagents.ts";
-import { getLocalOrigin } from "#config";
+import { config, getLocalOrigin, isNoAuthMode } from "#config";
 import { coreTx, invoke } from "#core/client.ts";
 import type {
   ChatSessionSummary,
@@ -41,6 +47,7 @@ import { realtimeTopics } from "#realtime/protocol.ts";
 import { closeChat, openChatAgent } from "#runners/agents.ts";
 import { agentScope, runRunnerTurn } from "#runners/chat.ts";
 import type { Services } from "#services/services.ts";
+import { spacePreferenceKeys } from "#utils/spacePreferences.ts";
 
 export type ChatRound = {
   target: number;
@@ -96,6 +103,7 @@ export function forgetChatLoops(spaceId: string): void {
   for (const key of loops.keys()) {
     if (key.startsWith(loopKey(spaceId, ""))) loops.delete(key);
   }
+  closeLocalAgentSessions(spaceId);
 }
 
 function isChatRunning(spaceId: string, sessionId: string): boolean {
@@ -760,6 +768,46 @@ async function runRound(
       onRows: (rowsOfStep) => saveStep(rowsOfStep, { messages: 0 }, null),
     });
 
+  const answerOnLocalAgent = async (context: RoundContext, agent: LocalAgentInfo) => {
+    const spaceSystemPrompt = (
+      await invoke(spaceId, "preferences.get", {
+        key: spacePreferenceKeys.aiSystemPrompt,
+      })
+    )?.trim();
+    const documentId = latest.metadata.documentId;
+    const basePrompt = runnerPrompt(
+      session,
+      context.bot?.name ?? "Vektor",
+      { history, batch },
+      names,
+    );
+    const intro = [
+      "You are the AI assistant inside a local Vektor space. Use the `vektor` MCP tools to read, search, create, and edit documents, categories, and databases in this space.",
+      context.bot?.rolePrompt?.trim()
+        ? `## Bot Role (${context.bot.name})\n${context.bot.rolePrompt.trim()}`
+        : "",
+      spaceSystemPrompt ? `## Space Instructions\n${spaceSystemPrompt}` : "",
+      documentId
+        ? `## Current document\nThe user is currently viewing document ID \`${documentId}\`.`
+        : "",
+    ]
+      .filter(Boolean)
+      .join("\n\n");
+    const next = documentId
+      ? `[Current document ID: ${documentId}]\n\n${basePrompt.next}`
+      : basePrompt.next;
+    return runLocalAgentTurn(services, {
+      agent,
+      spaceId,
+      session,
+      jobToken: context.jobToken,
+      prompt: { first: `${intro}\n\n${basePrompt.first}`, next },
+      signal,
+      onEvent: (event) => emitRoundEvent(round, event),
+      onRows: (rowsOfStep) => saveStep(rowsOfStep, { messages: 0 }, null),
+    });
+  };
+
   let closing: NewChatMessage[];
   let finalShellSnapshot: Uint8Array | null = null;
   try {
@@ -767,9 +815,23 @@ async function runRound(
     if (session.runner) {
       closing = await answerOnRunner(context, session.runner);
     } else {
-      const answered = await answer(context);
-      closing = answered.rows;
-      finalShellSnapshot = answered.shellSnapshot;
+      let localAgent: LocalAgentInfo | null = null;
+      if (isNoAuthMode()) {
+        const connections = await invoke(spaceId, "oauth.list", {
+          userId: context.ownerId,
+        });
+        const hasOtherModel =
+          Boolean(config().AI_ENABLED) ||
+          connections.some((connection) => Boolean(connection.aiModel));
+        localAgent = await resolveLocalAgent(spaceId, hasOtherModel);
+      }
+      if (localAgent) {
+        closing = await answerOnLocalAgent(context, localAgent);
+      } else {
+        const answered = await answer(context);
+        closing = answered.rows;
+        finalShellSnapshot = answered.shellSnapshot;
+      }
     }
   } catch (error) {
     if (signal.aborted) {

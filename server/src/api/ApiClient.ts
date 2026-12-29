@@ -2527,6 +2527,18 @@ export class ApiClient {
     },
   };
 
+  localAgents = {
+    list: async () => {
+      return await this.apiGet<{
+        agents: Array<{
+          id: "antigravity" | "claude" | "opencode";
+          name: string;
+          command: string;
+        }>;
+      }>(this.baseUrl, "/api/v1/local-agents");
+    },
+  };
+
   integrations = {
     get: async (spaceId: string) => {
       return await this.apiGet<{ connections: OAuthIntegrationConnection[] }>(

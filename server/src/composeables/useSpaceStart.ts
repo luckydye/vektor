@@ -1,7 +1,8 @@
 import { useNavigate } from "@solidjs/router";
 import { createMemo, createSignal } from "solid-js";
 import { api } from "#api/client.ts";
-import { config } from "#config";
+import { config, isNoAuthMode } from "#config";
+import { spacePreferenceKeys } from "#utils/spacePreferences.ts";
 import { useQuery } from "./query.ts";
 import { useBotActions, useBotChannels } from "./useBotChannels.ts";
 import { useDocuments } from "./useDocuments.ts";
@@ -23,7 +24,7 @@ For an app that step is "Add to space" at the top of its panel.`;
 /** Whether the space has anything in it yet, and getting a bot to set it up. */
 export function useSpaceStart() {
   const navigate = useNavigate();
-  const { currentSpaceId } = useSpace();
+  const { currentSpace, currentSpaceId } = useSpace();
   const {
     documents,
     isLoading: documentsLoading,
@@ -53,6 +54,11 @@ export function useSpaceStart() {
     queryFn: () => api.integrations.get(currentSpaceId() as string),
     enabled: createMemo(() => !instanceHasModel && !!currentSpaceId() && isEmpty()),
   });
+  const { data: localAgents } = useQuery({
+    queryKey: () => ["local-agents"] as const,
+    queryFn: () => api.localAgents.list(),
+    enabled: createMemo(() => !instanceHasModel && isNoAuthMode() && isEmpty()),
+  });
 
   async function start(text: string, botName: string) {
     const spaceId = currentSpaceId();
@@ -78,13 +84,24 @@ export function useSpaceStart() {
     isShown: createMemo(() => isEmpty() || isStarting()),
     isStarting,
     /** Undefined until the user's own model connections are known. */
-    hasModel: createMemo(() =>
-      instanceHasModel
-        ? true
-        : integrations()?.connections.some(
-            ({ connected, aiModel }) => connected && !!aiModel,
-          ),
-    ),
+    hasModel: createMemo(() => {
+      if (instanceHasModel) return true;
+      const integrationReady = integrations()?.connections.some(
+        ({ connected, aiModel }) => connected && !!aiModel,
+      );
+      if (integrationReady) return true;
+      if (isNoAuthMode()) {
+        const pref = currentSpace()?.preferences?.[spacePreferenceKeys.localAgent];
+        if (pref !== "none") {
+          const detected = localAgents()?.agents;
+          if (detected === undefined) return undefined;
+          if (pref ? detected.some((agent) => agent.id === pref) : detected.length > 0) {
+            return true;
+          }
+        }
+      }
+      return integrationReady;
+    }),
     start,
   };
 }

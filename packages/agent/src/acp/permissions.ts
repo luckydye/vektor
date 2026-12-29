@@ -7,6 +7,8 @@ export type PermissionPolicy = {
   readonly: boolean;
   autoApprove: boolean;
   allowShell: boolean;
+  /** Auto-approve pathless non-shell tools (such as MCP tools). */
+  allowMcp?: boolean;
   confirm(question: string): Promise<boolean>;
 };
 
@@ -57,7 +59,8 @@ function decide(
   if (policy.readonly && !HARMLESS.has(kind)) return "reject";
   if (HARMLESS.has(kind)) return "allow";
   if (kind === "execute" && policy.allowShell) return "allow";
-  if (paths.length === 0) return "ask";
+  if (kind === "execute") return "ask";
+  if (paths.length === 0) return policy.allowMcp ? "allow" : "ask";
   if (policy.autoApprove) return "allow";
   return "ask";
 }

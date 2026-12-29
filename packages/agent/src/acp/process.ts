@@ -8,6 +8,7 @@ import {
 } from "#agent-lib/acp/protocol.ts";
 
 export type { PermissionPolicy };
+export { openClaudeSession } from "./claude.ts";
 
 export type McpServer = {
   name: string;

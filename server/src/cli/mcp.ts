@@ -178,8 +178,40 @@ export async function handleMcpRequest(
     return createError(null, -32600, "Request ID must be a string or number");
   }
 
-  const metadataError = validateRequestMetadata(request.id, request.params);
-  if (metadataError) return metadataError;
+  // Standard MCP handshake and liveness (used by external ACP/MCP clients such as agy, claude, opencode).
+  if (request.method === "initialize") {
+    const params =
+      request.params && typeof request.params === "object" && !Array.isArray(request.params)
+        ? (request.params as Record<string, unknown>)
+        : {};
+    const requestedVersion =
+      typeof params.protocolVersion === "string" ? params.protocolVersion : "2024-11-05";
+    return {
+      jsonrpc: "2.0",
+      id: request.id,
+      result: {
+        protocolVersion: requestedVersion,
+        capabilities: { tools: {} },
+        serverInfo: SERVER_INFO,
+      },
+    };
+  }
+  if (request.method === "ping") {
+    return { jsonrpc: "2.0", id: request.id, result: {} };
+  }
+
+  const hasVektorMeta =
+    request.method === "server/discover" ||
+    (request.params !== undefined &&
+      typeof request.params === "object" &&
+      request.params !== null &&
+      !Array.isArray(request.params) &&
+      Object.hasOwn(request.params, "_meta"));
+
+  if (hasVektorMeta) {
+    const metadataError = validateRequestMetadata(request.id, request.params);
+    if (metadataError) return metadataError;
+  }
 
   switch (request.method) {
     case "server/discover": {
@@ -193,7 +225,10 @@ export async function handleMcpRequest(
       return createResult(request.id, createDiscoveryResult());
     }
     case "tools/list": {
-      const params = assertObject(request.params, "tools/list params");
+      const params =
+        request.params === undefined
+          ? {}
+          : assertObject(request.params, "tools/list params");
       if (Object.keys(params).some((key) => key !== "_meta" && key !== "cursor")) {
         return createInvalidParamsError(
           request.id,
@@ -211,11 +246,13 @@ export async function handleMcpRequest(
       }
       const tools = listTools(config);
       tools.sort((left, right) => left.name.localeCompare(right.name));
-      return createResult(request.id, {
-        tools,
-        ttlMs: TOOL_LIST_CACHE_TTL_MS,
-        cacheScope: "private",
-      });
+      return hasVektorMeta
+        ? createResult(request.id, {
+            tools,
+            ttlMs: TOOL_LIST_CACHE_TTL_MS,
+            cacheScope: "private",
+          })
+        : { jsonrpc: "2.0", id: request.id, result: { tools } };
     }
     case "tools/call": {
       let name: string;
@@ -254,9 +291,12 @@ export async function handleMcpRequest(
 
       try {
         const result = await callTool(config, name, args);
-        return createResult(request.id, formatToolResult(result));
+        const formatted = formatToolResult(result);
+        return hasVektorMeta
+          ? createResult(request.id, formatted)
+          : { jsonrpc: "2.0", id: request.id, result: formatted };
       } catch (error) {
-        return createResult(request.id, {
+        const failure = {
           content: [
             {
               type: "text",
@@ -264,7 +304,10 @@ export async function handleMcpRequest(
             },
           ],
           isError: true,
-        });
+        };
+        return hasVektorMeta
+          ? createResult(request.id, failure)
+          : { jsonrpc: "2.0", id: request.id, result: failure };
       }
     }
     default:

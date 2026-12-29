@@ -48,11 +48,16 @@ async function runProfileUpdate(
     session: { id: string; title: string; messages: unknown[] };
   },
 ): Promise<void> {
-  const provider = await resolveUserAIProvider(
-    services.fetch,
-    options.spaceId,
-    options.userId,
-  );
+  let provider: Awaited<ReturnType<typeof resolveUserAIProvider>>;
+  try {
+    provider = await resolveUserAIProvider(
+      services.fetch,
+      options.spaceId,
+      options.userId,
+    );
+  } catch {
+    return;
+  }
   const currentProfile = await invoke(options.spaceId, "preferences.profile", {
     userId: options.userId,
   });

@@ -518,11 +518,16 @@ export async function compactMemory(
       .filter((row) => row.visible)
       .map((row) => rowLine(row, names))
       .join("\n\n");
-    const provider = await resolveUserAIProvider(
-      services.fetch,
-      spaceId,
-      channel.createdBy,
-    );
+    let provider: Awaited<ReturnType<typeof resolveUserAIProvider>>;
+    try {
+      provider = await resolveUserAIProvider(
+        services.fetch,
+        spaceId,
+        channel.createdBy,
+      );
+    } catch {
+      return;
+    }
     const { message } = await callModel({
       fetch: providerFetch(services, provider),
       provider,

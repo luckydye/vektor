@@ -9,6 +9,7 @@ export const spacePreferenceKeys = {
   brandColor: "brandColor",
   description: "description",
   homeApp: "homeApp",
+  localAgent: "localAgent",
   logoSvg: "logoSvg",
   repositoryCreationEnabled: "repositoryCreationEnabled",
   sidebar: "sidebar",
@@ -81,6 +82,16 @@ const PREFERENCE_RULES = new Map<string, PreferenceRule>([
         : { error: `description must be at most ${MAX_DESCRIPTION_LENGTH} characters` },
   ],
   [spacePreferenceKeys.homeApp, parsedBy(spacePreferenceKeys.homeApp, parseAppRouteId)],
+  [
+    spacePreferenceKeys.localAgent,
+    (value) =>
+      value === "none" ||
+      value === "antigravity" ||
+      value === "claude" ||
+      value === "opencode"
+        ? { value }
+        : { error: "localAgent must be 'antigravity', 'claude', 'opencode', or 'none'" },
+  ],
   [
     spacePreferenceKeys.sidebar,
     parsedBy(spacePreferenceKeys.sidebar, parseSidebarLayout),
@@ -160,6 +171,7 @@ const OWNER_ONLY_CORE_PREFERENCES = new Set<string>([
   spacePreferenceKeys.aiSystemPrompt,
   spacePreferenceKeys.aiWeeklyTokenLimit,
   spacePreferenceKeys.homeApp,
+  spacePreferenceKeys.localAgent,
   spacePreferenceKeys.repositoryCreationEnabled,
   spacePreferenceKeys.sidebar,
   spacePreferenceKeys.workflowCreationEnabled,
