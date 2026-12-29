@@ -90,10 +90,10 @@ const SHOTS: Shot[] = [
   },
   {
     name: "vektor-closeup-activity",
-    clip: { x: 340, y: 116, width: 640, height: 420 },
+    clip: { x: 340, y: 380, width: 640, height: 420 },
     path: (seeded) => `/${seeded.space}/`,
     sidebar: "Positioning principles",
-    ready: (page) => page.locator("text=Space Activity"),
+    ready: (page) => page.locator("h2:has-text('Activity')"),
     settleMs: 900,
   },
   {
