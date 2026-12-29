@@ -24,7 +24,7 @@ export function noAuth(everyoneIs: RequestIdentity, key?: string): CreateProvide
       status: 302,
       headers: {
         Location: next.href,
-        "Set-Cookie": `${KEY_COOKIE}=${key}; Path=/; HttpOnly; SameSite=Strict`,
+        "Set-Cookie": `${KEY_COOKIE}=${key}; Path=/; HttpOnly; SameSite=Lax`,
         "Cache-Control": "no-store",
       },
     });

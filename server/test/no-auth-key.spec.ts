@@ -45,7 +45,7 @@ describe("no-auth mode with a key", () => {
     expect(entered.status).toBe(302);
     expect(entered.headers.get("location")).toBe(`${BASE_URL}/spaces?tab=users`);
     const setCookie = entered.headers.get("set-cookie") ?? "";
-    expect(setCookie).toContain("SameSite=Strict");
+    expect(setCookie).toContain("SameSite=Lax");
     expect(setCookie).toContain("HttpOnly");
     expect((await createSpace("with-key", setCookie.split(";")[0])).ok).toBe(true);
   });

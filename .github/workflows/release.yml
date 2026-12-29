@@ -78,8 +78,48 @@ jobs:
           path: vektor-android.apk
           if-no-files-found: error
 
+  # The macOS desktop app (desktop/), bundling the compiled darwin-arm64 server binary.
+  build-desktop:
+    needs: [build]
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: vektor-darwin-arm64
+          path: artifacts
+
+      # No Rust setup step: desktop/rust-toolchain.toml pins the toolchain, and
+      # the runner's rustup installs it on the first cargo call.
+      - name: Build and bundle Vektor.app
+        run: |
+          set -eu
+          cd desktop
+          env -u RUSTUP_TOOLCHAIN cargo build --release
+          APP="target/release/Vektor.app"
+          rm -rf "$APP"
+          mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
+          cp Info.plist "$APP/Contents/"
+          VERSION="${GITHUB_REF_NAME#v}"
+          /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $VERSION" "$APP/Contents/Info.plist"
+          /usr/libexec/PlistBuddy -c "Set :CFBundleVersion $VERSION" "$APP/Contents/Info.plist"
+          cp assets/AppIcon.icns "$APP/Contents/Resources/"
+          cp target/release/vektor-app "$APP/Contents/MacOS/"
+          cp ../artifacts/vektor-darwin-arm64 "$APP/Contents/MacOS/vektor"
+          chmod +x "$APP/Contents/MacOS/vektor"
+          codesign --force --sign - "$APP"
+          codesign --verify --deep --strict "$APP"
+          ditto -c -k --sequesterRsrc --keepParent "$APP" ../Vektor.app.zip
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Vektor.app.zip
+          path: Vektor.app.zip
+          if-no-files-found: error
+
   release:
-    needs: [build-linux-x64, build, build-android]
+    needs: [build-linux-x64, build, build-android, build-desktop]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -97,6 +137,7 @@ jobs:
             artifacts/vektor-linux-arm64
             artifacts/vektor-darwin-arm64
             artifacts/vektor-android.apk
+            artifacts/Vektor.app.zip
 
   deploy:
     needs: build-linux-x64

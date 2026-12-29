@@ -644,7 +644,7 @@ export function UserPreferencesPanel(props: Props) {
           ),
 
           integrations: () => (
-            <section>
+            <section class="flex flex-1 flex-col">
               <Show when={integrationsError()}>
                 <div class="form-error mb-4">{integrationsError()}</div>
               </Show>
@@ -652,7 +652,7 @@ export function UserPreferencesPanel(props: Props) {
               <Show
                 when={currentSpace()?.id}
                 fallback={
-                  <div class="flex flex-col items-center justify-center rounded-card border border-line border-dashed px-6 py-10 text-center">
+                  <div class="flex flex-1 flex-col items-center justify-center rounded-card border border-line border-dashed px-6 py-10 text-center">
                     <div class="flex h-10 w-10 items-center justify-center rounded-full bg-surface-sunken text-ink-subtle">
                       <Icon class="h-5 w-5" name="extension" />
                     </div>
@@ -680,7 +680,7 @@ export function UserPreferencesPanel(props: Props) {
                   <Show
                     when={integrationCards().length > 0}
                     fallback={
-                      <div class="flex flex-col items-center justify-center rounded-card border border-line border-dashed px-6 py-10 text-center">
+                      <div class="flex flex-1 flex-col items-center justify-center rounded-card border border-line border-dashed px-6 py-10 text-center">
                         <div class="flex h-10 w-10 items-center justify-center rounded-full bg-surface-sunken text-ink-subtle">
                           <Icon class="h-5 w-5" name="extension" />
                         </div>
