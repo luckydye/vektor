@@ -902,31 +902,21 @@ export function SpaceMembers() {
         </Show>
 
         <Show when={isLoading() || loadingUsers()}>
-          <div class="overflow-hidden rounded-t-md border border-line bg-background">
-            <div class="grid grid-cols-[minmax(16rem,2fr)_minmax(7rem,0.7fr)_minmax(13rem,1.2fr)_minmax(7rem,0.7fr)_minmax(5rem,0.5fr)] gap-3 border-line border-b bg-surface-sunken px-4 py-2.5">
-              <div class="h-3 w-14 animate-pulse rounded bg-skeleton" />
-              <div class="h-3 w-10 animate-pulse rounded bg-skeleton" />
-              <div class="h-3 w-12 animate-pulse rounded bg-skeleton" />
-              <div class="h-3 w-10 animate-pulse rounded bg-skeleton" />
-              <div class="h-3 w-12 animate-pulse justify-self-end rounded bg-skeleton" />
-            </div>
+          <div class="divide-y divide-line overflow-hidden rounded-card border border-line bg-surface">
             <For each={[0, 1, 2]}>
               {() => (
-                <div class="grid grid-cols-[minmax(16rem,2fr)_minmax(7rem,0.7fr)_minmax(13rem,1.2fr)_minmax(7rem,0.7fr)_minmax(5rem,0.5fr)] items-center gap-3 border-line border-b px-4 py-3 last:border-b-0">
-                  <div class="flex items-center gap-3">
+                <div class="flex items-center justify-between gap-4 px-4 py-3">
+                  <div class="flex min-w-0 flex-1 items-center gap-3">
                     <div class="h-7 w-7 shrink-0 animate-pulse rounded-full bg-skeleton" />
-                    <div class="space-y-2">
-                      <div class="h-3 w-32 animate-pulse rounded bg-skeleton" />
-                      <div class="h-2.5 w-44 animate-pulse rounded bg-skeleton" />
+                    <div class="space-y-1.5">
+                      <div class="h-3.5 w-32 animate-pulse rounded bg-skeleton" />
+                      <div class="h-3 w-48 animate-pulse rounded bg-skeleton" />
                     </div>
                   </div>
-                  <div class="h-3 w-10 animate-pulse rounded bg-skeleton" />
-                  <div class="space-y-2">
-                    <div class="h-3 w-24 animate-pulse rounded bg-skeleton" />
-                    <div class="h-2.5 w-28 animate-pulse rounded bg-skeleton" />
+                  <div class="flex shrink-0 items-center gap-3">
+                    <div class="h-5 w-14 animate-pulse rounded-pill bg-skeleton" />
+                    <div class="h-3 w-12 animate-pulse rounded bg-skeleton" />
                   </div>
-                  <div class="h-5 w-14 animate-pulse rounded-full bg-skeleton" />
-                  <div class="h-3 w-12 animate-pulse justify-self-end rounded bg-skeleton" />
                 </div>
               )}
             </For>
@@ -1182,73 +1172,72 @@ export function SpaceMembers() {
           </div>
         </form>
 
-        <Show when={!isLoading() && !loadingUsers()}>
-          <div class="overflow-x-auto">
-            <table class="w-full table-fixed text-ui max-[48rem]:min-w-[38rem]">
-              <thead class="border-line border-b">
-                <tr>
-                  <th class="w-[32%] px-4 py-2.5 text-left font-medium text-ink-subtle text-ui-sm uppercase tracking-wide">
-                    Member
-                  </th>
-                  <th class="w-[9%] px-4 py-2.5 text-left font-medium text-ink-subtle text-ui-sm uppercase tracking-wide">
-                    Type
-                  </th>
-                  <th class="w-[27%] px-4 py-2.5 text-left font-medium text-ink-subtle text-ui-sm uppercase tracking-wide">
-                    Access
-                  </th>
-                  <th class="w-[14%] px-4 py-2.5 text-left font-medium text-ink-subtle text-ui-sm uppercase tracking-wide">
-                    Role
-                  </th>
-                  <th class="w-[18%] px-4 py-2.5 text-right font-medium text-ink-subtle text-ui-sm uppercase tracking-wide">
-                    Details
-                  </th>
-                </tr>
-              </thead>
-              <tbody class="divide-y divide-line">
-                <For each={memberAccess()}>
-                  {(member) => (
-                    <>
-                      <tr
-                        class={
-                          expandedMembers().has(member.key)
-                            ? "bg-surface-sunken"
-                            : "hover:bg-surface-sunken"
-                        }
-                      >
-                        <td class="px-4 py-2.5">
-                          <div class="flex items-center gap-3">
+        <Show
+          when={
+            !isLoading() &&
+            !loadingUsers() &&
+            (memberAccess().length > 0 ||
+              invitations().length > 0 ||
+              accessTokens().length > 0)
+          }
+        >
+          <div class="divide-y divide-line overflow-hidden rounded-card border border-line bg-surface">
+            <For each={memberAccess()}>
+              {(member) => {
+                const isExpanded = () => expandedMembers().has(member.key);
+                const memberType = () => getMemberType(member.primaryPermission);
+                const subtitle = () =>
+                  [
+                    getMemberEmail(member.primaryPermission),
+                    memberType() !== "User" ? memberType() : null,
+                    getAccessSummary(member),
+                  ]
+                    .filter(Boolean)
+                    .join(" · ");
+
+                return (
+                  <div>
+                    <div
+                      class="group/row flex items-center justify-between gap-4 px-4 py-3 transition-colors"
+                      classList={{
+                        "bg-surface-sunken/60": isExpanded(),
+                        "hover:bg-surface-hover": !isExpanded(),
+                      }}
+                    >
+                      <div class="flex min-w-0 flex-1 items-center gap-3">
+                        <Show
+                          when={member.primaryPermission.permission.userId}
+                          fallback={
+                            <div class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-surface-sunken text-ink-subtle">
+                              <Icon class="h-4 w-4" name="users" />
+                            </div>
+                          }
+                        >
+                          {(userId) => (
                             <Show
-                              when={member.primaryPermission.permission.userId}
+                              when={!appOfPrincipal(userId())}
                               fallback={
-                                <div class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-green-600">
-                                  <Icon class="h-4 w-4 text-white" name="users" />
+                                <div class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-surface-sunken text-ink-subtle">
+                                  <Icon class="h-4 w-4" name="extension" />
                                 </div>
                               }
                             >
-                              {(userId) => (
-                                <vektor-avatar
-                                  size="28"
-                                  attr:user-id={userId()}
-                                  attr:kind={
-                                    appOfPrincipal(userId()) ? "credential" : undefined
-                                  }
-                                  prop:user={getMemberUser(member.primaryPermission)}
-                                />
-                              )}
+                              <vektor-avatar
+                                size="28"
+                                attr:user-id={userId()}
+                                prop:user={getMemberUser(member.primaryPermission)}
+                              />
                             </Show>
-                            <div class="min-w-0">
-                              <div
-                                class="truncate font-medium text-ink"
-                                title={getMemberName(member.primaryPermission)}
-                              >
-                                {getMemberName(member.primaryPermission)}
-                              </div>
-                              <Show when={getMemberEmail(member.primaryPermission)}>
-                                <div class="truncate text-ink-subtle text-ui-sm">
-                                  {getMemberEmail(member.primaryPermission)}
-                                </div>
-                              </Show>
-                            </div>
+                          )}
+                        </Show>
+                        <div class="min-w-0 flex-1">
+                          <div class="flex items-center gap-1.5">
+                            <span
+                              class="truncate font-medium text-ink text-ui"
+                              title={getMemberName(member.primaryPermission)}
+                            >
+                              {getMemberName(member.primaryPermission)}
+                            </span>
                             <Show when={member.primaryPermission.permission.userId}>
                               {(userId) => (
                                 <button
@@ -1256,7 +1245,10 @@ export function SpaceMembers() {
                                   title={
                                     copiedUserId() === userId() ? "Copied!" : "Copy ID"
                                   }
-                                  class="p-1 text-ink-subtle transition-colors hover:text-ink-muted"
+                                  class="shrink-0 p-0.5 text-ink-subtle opacity-0 transition-opacity hover:text-ink focus-visible:opacity-100 group-hover/row:opacity-100 max-md:opacity-100"
+                                  classList={{
+                                    "opacity-100": copiedUserId() === userId(),
+                                  }}
                                   onClick={() => void copyMemberId(userId())}
                                 >
                                   <Show
@@ -1272,260 +1264,243 @@ export function SpaceMembers() {
                               )}
                             </Show>
                           </div>
-                        </td>
-                        <td class="whitespace-nowrap px-4 py-2.5 text-ink-muted">
-                          {getMemberType(member.primaryPermission)}
-                        </td>
-                        <td class="px-4 py-2.5">
-                          <div class="truncate font-medium text-ink">
-                            {getAccessSummary(member)}
-                          </div>
-                          <div
-                            class="truncate text-ink-subtle text-ui-sm"
+                          <p
+                            class="mt-0.5 truncate text-ink-subtle text-ui-sm"
                             title={getAccessDetail(member)}
                           >
-                            {getAccessDetail(member)}
-                          </div>
-                        </td>
-                        <td class="whitespace-nowrap px-4 py-2.5">
-                          <span
-                            class={`inline-flex items-center rounded-full px-2 py-0.5 font-medium text-ui-sm ${roleBadgeClass(member.highestRole)}`}
-                          >
-                            {hasMixedRoles(member) ? "Mixed roles" : member.highestRole}
-                          </span>
-                        </td>
-                        <td class="whitespace-nowrap px-4 py-2.5 text-right">
-                          <button
-                            type="button"
-                            class="button-link button-link-muted text-ui-sm"
-                            aria-expanded={expandedMembers().has(member.key)}
-                            onClick={() => toggleMemberDetails(member.key)}
-                          >
-                            {expandedMembers().has(member.key)
-                              ? "Hide access"
-                              : `${member.grants.length} grant${member.grants.length === 1 ? "" : "s"}`}
-                          </button>
-                        </td>
-                      </tr>
-                      <Show when={expandedMembers().has(member.key)}>
-                        <tr>
-                          <td colspan="5" class="p-0">
-                            <div class="border-line border-l-2 bg-surface-sunken/60">
-                              <Show when={member.spaceGrant}>
-                                {(spaceGrant) => <MemberGrantRow grant={spaceGrant()} />}
-                              </Show>
-                              <Show when={getScopedGrants(member).length > 0}>
-                                <details
-                                  open={!member.spaceGrant}
-                                  class="group border-line border-t"
-                                >
-                                  <summary class="flex cursor-pointer list-none items-center justify-between gap-3 bg-surface-sunken/50 py-2 pr-4 pl-6 text-ui-sm hover:bg-surface-hover sm:pl-10">
-                                    <span class="flex items-center gap-2 font-medium text-ink-muted">
-                                      <span
-                                        aria-hidden="true"
-                                        class="text-ink-subtle transition-transform group-open:rotate-90"
-                                      >
-                                        ›
-                                      </span>
-                                      {member.spaceGrant
-                                        ? "Scoped overrides"
-                                        : "Scoped access"}
-                                    </span>
-                                    <span class="flex items-center gap-2">
-                                      <Show
-                                        when={getScopedGrants(member).some(
-                                          canRemoveMember,
-                                        )}
-                                      >
-                                        <button
-                                          type="button"
-                                          disabled={revokingScopedGrants() === member.key}
-                                          class="button-link button-link-danger px-2 py-0.5 text-ui-xs disabled:cursor-not-allowed"
-                                          onClick={(event) => {
-                                            event.preventDefault();
-                                            void handleRevokeScopedGrants(member);
-                                          }}
-                                        >
-                                          {revokingScopedGrants() === member.key
-                                            ? "Revoking..."
-                                            : "Revoke all"}
-                                        </button>
-                                      </Show>
-                                      <span class="rounded-full bg-surface-sunken px-2 py-0.5 text-ink-muted group-hover:bg-background">
-                                        {getScopedGrants(member).length} grant
-                                        {getScopedGrants(member).length === 1 ? "" : "s"}
-                                      </span>
-                                    </span>
-                                  </summary>
-                                  <div class="divide-y divide-line border-line border-t">
-                                    <For each={getScopedGrants(member)}>
-                                      {(grant) => <MemberGrantRow grant={grant} />}
-                                    </For>
-                                  </div>
-                                </details>
-                              </Show>
-                            </div>
-                          </td>
-                        </tr>
-                      </Show>
-                    </>
-                  )}
-                </For>
-                <For each={invitations()}>
-                  {(invitation) => (
-                    <tr class="hover:bg-surface-sunken">
-                      <td class="px-4 py-2.5">
-                        <div class="flex items-center gap-3">
-                          <div class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-line-strong border-dashed text-ink-subtle">
-                            <Icon class="h-4 w-4" name="people" />
-                          </div>
-                          <div class="min-w-0">
-                            <div
-                              class="truncate font-medium text-ink"
-                              title={invitation.email}
-                            >
-                              {invitation.email}
-                            </div>
-                            <div class="truncate text-ink-subtle text-ui-sm">
-                              {t("Invited {date}").replace("{date}", () =>
-                                formatDate(invitation.createdAt, lang),
-                              )}
-                            </div>
-                          </div>
+                            {subtitle()}
+                          </p>
                         </div>
-                      </td>
-                      <td class="px-4 py-2.5 text-ink-muted">User</td>
-                      <td class="px-4 py-2.5">
-                        <span class="inline-flex items-center rounded-full bg-warning-soft px-2 py-0.5 font-medium text-ui-sm text-warning-text">
+                      </div>
+
+                      <div class="flex shrink-0 items-center gap-3">
+                        <span
+                          class={`inline-flex items-center rounded-pill px-2 py-0.5 font-medium text-ui-xs ${roleBadgeClass(member.highestRole)}`}
+                        >
+                          {hasMixedRoles(member)
+                            ? "Mixed roles"
+                            : roleLabel(member.highestRole, lang)}
+                        </span>
+                        <button
+                          type="button"
+                          class="button-link button-link-muted text-ui-sm"
+                          aria-expanded={isExpanded()}
+                          onClick={() => toggleMemberDetails(member.key)}
+                        >
+                          {isExpanded()
+                            ? "Hide access"
+                            : `${member.grants.length} grant${member.grants.length === 1 ? "" : "s"}`}
+                        </button>
+                      </div>
+                    </div>
+
+                    <Show when={isExpanded()}>
+                      <div class="border-line border-t bg-surface-sunken/50">
+                        <Show when={member.spaceGrant}>
+                          {(spaceGrant) => <MemberGrantRow grant={spaceGrant()} />}
+                        </Show>
+                        <Show when={getScopedGrants(member).length > 0}>
+                          <details
+                            open={!member.spaceGrant}
+                            class="group border-line border-t"
+                          >
+                            <summary class="flex cursor-pointer list-none items-center justify-between gap-3 bg-surface-sunken/50 py-2 pr-4 pl-6 text-ui-sm hover:bg-surface-hover sm:pl-10">
+                              <span class="flex items-center gap-2 font-medium text-ink-muted">
+                                <span
+                                  aria-hidden="true"
+                                  class="text-ink-subtle transition-transform group-open:rotate-90"
+                                >
+                                  ›
+                                </span>
+                                {member.spaceGrant
+                                  ? "Scoped overrides"
+                                  : "Scoped access"}
+                              </span>
+                              <span class="flex items-center gap-2">
+                                <Show
+                                  when={getScopedGrants(member).some(canRemoveMember)}
+                                >
+                                  <button
+                                    type="button"
+                                    disabled={revokingScopedGrants() === member.key}
+                                    class="button-link button-link-danger px-2 py-0.5 text-ui-xs disabled:cursor-not-allowed"
+                                    onClick={(event) => {
+                                      event.preventDefault();
+                                      void handleRevokeScopedGrants(member);
+                                    }}
+                                  >
+                                    {revokingScopedGrants() === member.key
+                                      ? "Revoking..."
+                                      : "Revoke all"}
+                                  </button>
+                                </Show>
+                                <span class="rounded-pill bg-surface-sunken px-2 py-0.5 text-ink-muted text-ui-xs group-hover:bg-surface">
+                                  {getScopedGrants(member).length} grant
+                                  {getScopedGrants(member).length === 1 ? "" : "s"}
+                                </span>
+                              </span>
+                            </summary>
+                            <div class="divide-y divide-line border-line border-t">
+                              <For each={getScopedGrants(member)}>
+                                {(grant) => <MemberGrantRow grant={grant} />}
+                              </For>
+                            </div>
+                          </details>
+                        </Show>
+                      </div>
+                    </Show>
+                  </div>
+                );
+              }}
+            </For>
+
+            <For each={invitations()}>
+              {(invitation) => (
+                <div class="flex items-center justify-between gap-4 px-4 py-3 transition-colors hover:bg-surface-hover">
+                  <div class="flex min-w-0 flex-1 items-center gap-3">
+                    <div class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-line-strong border-dashed text-ink-subtle">
+                      <Icon class="h-4 w-4" name="people" />
+                    </div>
+                    <div class="min-w-0 flex-1">
+                      <div class="flex flex-wrap items-center gap-2">
+                        <span
+                          class="truncate font-medium text-ink text-ui"
+                          title={invitation.email}
+                        >
+                          {invitation.email}
+                        </span>
+                        <span class="inline-flex shrink-0 items-center rounded-pill bg-warning-soft px-2 py-0.5 font-medium text-ui-xs text-warning-text">
                           {t("Pending")}
                         </span>
-                      </td>
-                      <td class="whitespace-nowrap px-4 py-2.5">
-                        <span
-                          class={`inline-flex items-center rounded-full px-2 py-0.5 font-medium text-ui-sm ${roleBadgeClass(invitation.permission)}`}
+                      </div>
+                      <p class="mt-0.5 truncate text-ink-subtle text-ui-sm">
+                        {t("Invited {date}").replace("{date}", () =>
+                          formatDate(invitation.createdAt, lang),
+                        )}
+                      </p>
+                    </div>
+                  </div>
+                  <div class="flex shrink-0 items-center gap-3">
+                    <span
+                      class={`inline-flex items-center rounded-pill px-2 py-0.5 font-medium text-ui-xs ${roleBadgeClass(invitation.permission)}`}
+                    >
+                      {roleLabel(invitation.permission, lang)}
+                    </span>
+                    <button
+                      type="button"
+                      disabled={busyInvitation() === invitation.id}
+                      onClick={() => {
+                        const spaceId = currentSpace()?.id;
+                        if (!spaceId) return;
+                        void changeInvitation(invitation.id, () =>
+                          invite(spaceId, invitation.email, invitation.permission),
+                        );
+                      }}
+                      class="button-link button-link-muted text-ui-sm"
+                    >
+                      {t("Resend")}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busyInvitation() === invitation.id}
+                      onClick={() => {
+                        const spaceId = currentSpace()?.id;
+                        if (!spaceId) return;
+                        void changeInvitation(invitation.id, () =>
+                          api.invitations.remove(spaceId, invitation.id),
+                        );
+                      }}
+                      class="button-link button-link-danger text-ui-sm"
+                    >
+                      {t("Withdraw")}
+                    </button>
+                  </div>
+                </div>
+              )}
+            </For>
+
+            <For each={accessTokens()}>
+              {(token) => {
+                const status = () => tokenStatus(token);
+                const inactive = () => status() !== "Active";
+                const scopeSummary = () =>
+                  token.resources?.length
+                    ? token.resources.map(tokenResourceLabel).join(", ")
+                    : "No access";
+                const subtitle = () =>
+                  [
+                    scopeSummary(),
+                    tokenIssuerLabel(token),
+                    token.lastUsedAt
+                      ? `Last used ${formatAbsoluteDate(token.lastUsedAt, lang)}`
+                      : "Never used",
+                    token.expiresAt
+                      ? `Expires ${formatAbsoluteDate(token.expiresAt, lang)}`
+                      : null,
+                  ]
+                    .filter(Boolean)
+                    .join(" · ");
+
+                return (
+                  <div class="flex items-center justify-between gap-4 px-4 py-3 transition-colors hover:bg-surface-hover">
+                    <div
+                      class="flex min-w-0 flex-1 items-center gap-3"
+                      classList={{ "opacity-60": inactive() }}
+                    >
+                      <div class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-surface-sunken text-ink-subtle">
+                        <Icon class="h-4 w-4" name="lock-element" />
+                      </div>
+                      <div class="min-w-0 flex-1">
+                        <div class="flex flex-wrap items-center gap-2">
+                          <span class="min-w-0 truncate font-medium text-ink text-ui">
+                            {token.name}
+                          </span>
+                          <Show when={inactive()}>
+                            <span
+                              class={`shrink-0 rounded-pill px-2 py-0.5 font-medium text-ui-xs ${tokenStatusClass(status())}`}
+                            >
+                              {status()}
+                            </span>
+                          </Show>
+                        </div>
+                        <p
+                          class="mt-0.5 truncate text-ink-subtle text-ui-sm"
+                          title={subtitle()}
                         >
-                          {invitation.permission}
-                        </span>
-                      </td>
-                      <td class="px-4 py-2.5">
-                        <div class="flex flex-col items-end gap-1">
+                          {subtitle()}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div class="flex shrink-0 items-center gap-3">
+                      <span
+                        class={`inline-flex items-center rounded-pill px-2 py-0.5 font-medium text-ui-xs ${roleBadgeClass(tokenRole(token))}`}
+                      >
+                        {roleLabel(tokenRole(token), lang)}
+                      </span>
+                      <Show when={userIsOwner()}>
+                        <Show when={!token.revokedAt}>
                           <button
                             type="button"
-                            disabled={busyInvitation() === invitation.id}
-                            onClick={() => {
-                              const spaceId = currentSpace()?.id;
-                              if (!spaceId) return;
-                              void changeInvitation(invitation.id, () =>
-                                invite(spaceId, invitation.email, invitation.permission),
-                              );
-                            }}
-                            class="button-link button-link-muted text-ui-sm"
-                          >
-                            {t("Resend")}
-                          </button>
-                          <button
-                            type="button"
-                            disabled={busyInvitation() === invitation.id}
-                            onClick={() => {
-                              const spaceId = currentSpace()?.id;
-                              if (!spaceId) return;
-                              void changeInvitation(invitation.id, () =>
-                                api.invitations.remove(spaceId, invitation.id),
-                              );
-                            }}
+                            onClick={() => void handleRevokeToken(token.id)}
                             class="button-link button-link-danger text-ui-sm"
                           >
-                            {t("Withdraw")}
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  )}
-                </For>
-                <For each={accessTokens()}>
-                  {(token) => (
-                    <tr class="hover:bg-surface-sunken">
-                      <td class="px-4 py-2.5">
-                        <div class="flex items-center gap-3">
-                          <vektor-avatar
-                            size="28"
-                            attr:user-id={token.id}
-                            kind="credential"
-                          />
-                          <div>
-                            <div class="flex min-w-0 items-center gap-2">
-                              <span class="min-w-0 truncate font-medium text-ink">
-                                {token.name}
-                              </span>
-                              {}
-                              <Show when={tokenStatus(token) !== "Active"}>
-                                <span
-                                  class={`rounded-sm px-1.5 py-0.5 text-ui-sm ${tokenStatusClass(tokenStatus(token))}`}
-                                >
-                                  {tokenStatus(token)}
-                                </span>
-                              </Show>
-                            </div>
-                            <div class="text-ink-subtle text-ui-sm">
-                              {token.lastUsedAt
-                                ? `Last used ${formatAbsoluteDate(token.lastUsedAt, lang)}`
-                                : "Never used"}
-                              {token.expiresAt
-                                ? ` · Expires ${formatAbsoluteDate(token.expiresAt, lang)}`
-                                : ""}
-                            </div>
-                          </div>
-                        </div>
-                      </td>
-                      <td class="whitespace-nowrap px-4 py-2.5 text-ink-muted">Token</td>
-                      <td class="px-4 py-2.5">
-                        <div class="truncate font-medium text-ink">
-                          <For each={token.resources}>
-                            {(resource) => <span>{tokenResourceLabel(resource)}</span>}
-                          </For>
-                          <Show when={!token.resources?.length}>
-                            <span class="text-ink-subtle italic">No access</span>
-                          </Show>
-                        </div>
-                        <div
-                          class="truncate text-ink-subtle text-ui-sm"
-                          title={tokenIssuerLabel(token)}
-                        >
-                          {tokenIssuerLabel(token)}
-                        </div>
-                      </td>
-                      <td class="whitespace-nowrap px-4 py-2.5">
-                        <span
-                          class={`inline-flex items-center rounded-full px-2 py-0.5 font-medium text-ui-sm ${roleBadgeClass(tokenRole(token))}`}
-                        >
-                          {tokenRole(token)}
-                        </span>
-                      </td>
-                      <td class="space-x-3 whitespace-nowrap px-4 py-2.5 text-right">
-                        <Show when={userIsOwner()}>
-                          <Show when={!token.revokedAt}>
-                            <button
-                              type="button"
-                              onClick={() => void handleRevokeToken(token.id)}
-                              class="button-link button-link-danger text-ui-sm"
-                            >
-                              Revoke
-                            </button>
-                          </Show>
-                          <button
-                            type="button"
-                            onClick={() => void handleDeleteToken(token.id)}
-                            class="button-link button-link-muted text-ui-sm"
-                          >
-                            Delete
+                            Revoke
                           </button>
                         </Show>
-                      </td>
-                    </tr>
-                  )}
-                </For>
-              </tbody>
-            </table>
+                        <button
+                          type="button"
+                          onClick={() => void handleDeleteToken(token.id)}
+                          class="button-link button-link-muted text-ui-sm"
+                        >
+                          Delete
+                        </button>
+                      </Show>
+                    </div>
+                  </div>
+                );
+              }}
+            </For>
           </div>
         </Show>
 

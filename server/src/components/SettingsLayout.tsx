@@ -20,6 +20,7 @@ interface Props {
   panels: Record<string, () => JSX.Element>;
   header?: JSX.Element;
   actions?: JSX.Element;
+  footer?: JSX.Element;
   class?: string;
   stickyClass?: string;
   onTabChange?: (id: string) => void;
@@ -145,7 +146,7 @@ export function SettingsLayout(props: Props) {
         {}
         <a-tabs
           ref={tabsEl}
-          class="[overflow-anchor:none]"
+          class="flex-1 [overflow-anchor:none]"
           on:tab-selected={onTabSelected}
         >
           <div
@@ -200,6 +201,11 @@ export function SettingsLayout(props: Props) {
             )}
           </For>
         </a-tabs>
+        <Show when={props.footer}>
+          <div class="sticky bottom-0 z-20 mt-auto flex-none border-line border-t bg-surface-elevated/95 px-10 py-3 backdrop-blur-md max-md:bottom-(--mobile-dock-space) max-md:px-6">
+            {props.footer}
+          </div>
+        </Show>
       </Show>
     </div>
   );

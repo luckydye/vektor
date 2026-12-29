@@ -8,6 +8,7 @@ import { useLocale } from "#composeables/useTranslation.ts";
 import { propertyValueToText } from "#documents/properties.ts";
 import { formatDateTime } from "#utils/dateFormat.ts";
 import { Button } from "./Button.tsx";
+import { FilterSelect, type FilterSelectOption } from "./FilterSelect.tsx";
 import { SettingsSection } from "./SettingsSection.tsx";
 
 type WorkflowRunsPage = Awaited<ReturnType<typeof api.workflows.listRuns>>;
@@ -24,16 +25,16 @@ function statusClasses(status: string): string {
   switch (status) {
     case "success":
     case "completed":
-      return "bg-green-100 text-green-700";
+      return "bg-success-soft text-success-text";
     case "failed":
     case "timeout":
-      return "bg-red-100 text-red-700";
+      return "bg-danger-soft text-danger-text";
     case "cancelled":
-      return "bg-yellow-100 text-yellow-700";
+      return "bg-warning-soft text-warning-text";
     case "running":
-      return "bg-blue-100 text-blue-700";
+      return "bg-info-soft text-info-text";
     default:
-      return "bg-neutral-100 text-neutral-600";
+      return "bg-surface-sunken text-ink-muted";
   }
 }
 
@@ -53,6 +54,13 @@ export function JobsSettings() {
 
   const [availableWorkflows, setAvailableWorkflows] = createSignal<AvailableWorkflow[]>(
     [],
+  );
+
+  const workflowOptions = createMemo<FilterSelectOption[]>(() =>
+    availableWorkflows().map((workflow) => ({
+      value: workflow.id,
+      label: workflow.title,
+    })),
   );
 
   const {
@@ -225,13 +233,11 @@ export function JobsSettings() {
         }
       >
         <Show when={scheduleError()}>
-          <div class="mb-3 rounded-sm border border-red-200 bg-red-50 p-2 text-red-600 text-size-medium">
-            {scheduleError()}
-          </div>
+          <div class="form-error mb-3">{scheduleError()}</div>
         </Show>
 
         <Show when={isCreatingSchedule()}>
-          <div class="mb-4 rounded-md border border-blue-200 bg-blue-50 p-3">
+          <div class="mb-4 rounded-card border border-line bg-surface-sunken/50 p-4">
             <form
               onSubmit={(event) => {
                 event.preventDefault();
@@ -241,36 +247,25 @@ export function JobsSettings() {
             >
               <div class="grid grid-cols-1 gap-3 min-[48rem]:grid-cols-2">
                 <div>
-                  <label
-                    for="schedule-workflow"
-                    class="mb-1 block font-medium text-neutral-700 text-size-small"
-                  >
+                  <label for="schedule-workflow" class="form-label">
                     Workflow
                   </label>
-                  <select
+                  <FilterSelect
                     id="schedule-workflow"
+                    class="bg-surface max-md:h-11"
                     value={newScheduleDocumentId()}
-                    onChange={(e) => setNewScheduleDocumentId(e.currentTarget.value)}
-                    required
-                    class="focus-ring w-full rounded-md border border-neutral-100 px-3 py-1.5 text-size-medium max-md:h-11 max-md:py-0"
-                  >
-                    <option value="" disabled>
-                      {availableWorkflows().length > 0
+                    options={workflowOptions()}
+                    placeholder={
+                      availableWorkflows().length > 0
                         ? "Select workflow"
-                        : "No workflow documents available"}
-                    </option>
-                    <For each={availableWorkflows()}>
-                      {(workflow) => (
-                        <option value={workflow.id}>{workflow.title}</option>
-                      )}
-                    </For>
-                  </select>
+                        : "No workflow documents available"
+                    }
+                    disabled={availableWorkflows().length === 0}
+                    onChange={setNewScheduleDocumentId}
+                  />
                 </div>
                 <div>
-                  <label
-                    for="schedule-cron"
-                    class="mb-1 block font-medium text-neutral-700 text-size-small"
-                  >
+                  <label for="schedule-cron" class="form-label">
                     Cron Expression
                   </label>
                   <input
@@ -280,18 +275,13 @@ export function JobsSettings() {
                     type="text"
                     required
                     placeholder="e.g. 0 6 * * 1"
-                    class="focus-ring w-full rounded-md border border-neutral-100 px-3 py-1.5 font-mono text-size-medium max-md:h-11 max-md:py-0"
+                    class="form-control bg-surface py-1.5 font-mono text-ui max-md:h-11 max-md:py-0"
                   />
-                  <p class="mt-0.5 text-neutral-500 text-size-small">
-                    minute hour day month weekday
-                  </p>
+                  <p class="form-hint">minute hour day month weekday</p>
                 </div>
                 <div>
-                  <label
-                    for="schedule-timezone"
-                    class="mb-1 block font-medium text-neutral-700 text-size-small"
-                  >
-                    Timezone <span class="font-normal text-neutral-400">(optional)</span>
+                  <label for="schedule-timezone" class="form-label">
+                    Timezone <span class="font-normal text-ink-subtle">(optional)</span>
                   </label>
                   <input
                     id="schedule-timezone"
@@ -299,11 +289,11 @@ export function JobsSettings() {
                     onInput={(e) => setNewScheduleTimezone(e.currentTarget.value)}
                     type="text"
                     placeholder="e.g. Europe/Berlin"
-                    class="focus-ring w-full rounded-md border border-neutral-100 px-3 py-1.5 text-size-medium max-md:h-11 max-md:py-0"
+                    class="form-control bg-surface py-1.5 text-ui max-md:h-11 max-md:py-0"
                   />
                 </div>
               </div>
-              <div class="flex justify-end gap-2">
+              <div class="flex justify-end gap-2 pt-1">
                 <button
                   type="button"
                   onClick={() => {
@@ -325,75 +315,73 @@ export function JobsSettings() {
         </Show>
 
         <Show when={isLoadingSchedules()}>
-          <div class="py-6 text-center text-neutral-500 text-size-medium">
-            Loading schedules...
-          </div>
+          <div class="py-6 text-center text-ink-subtle text-ui">Loading schedules...</div>
         </Show>
         <Show
           when={
             !isLoadingSchedules() && schedules().length === 0 && !isCreatingSchedule()
           }
         >
-          <div class="py-6 text-center text-neutral-500 text-size-medium">
+          <div class="py-6 text-center text-ink-subtle text-ui">
             No scheduled workflows
           </div>
         </Show>
         <Show when={!isLoadingSchedules() && schedules().length > 0}>
-          <div class="overflow-x-auto rounded-md border border-neutral-100 max-md:hidden">
-            <table class="min-w-full text-size-medium">
-              <thead class="bg-neutral-50">
+          <div class="overflow-x-auto rounded-card border border-line bg-surface max-md:hidden">
+            <table class="min-w-full text-ui">
+              <thead class="border-line border-b bg-surface-sunken/60">
                 <tr>
-                  <th class="px-4 py-2.5 text-left font-medium text-neutral-500 text-size-small uppercase tracking-wide">
+                  <th class="px-4 py-2.5 text-left font-medium text-ink-subtle text-ui-xs uppercase tracking-wide">
                     Workflow
                   </th>
-                  <th class="px-4 py-2.5 text-left font-medium text-neutral-500 text-size-small uppercase tracking-wide">
+                  <th class="px-4 py-2.5 text-left font-medium text-ink-subtle text-ui-xs uppercase tracking-wide">
                     Schedule
                   </th>
-                  <th class="px-4 py-2.5 text-left font-medium text-neutral-500 text-size-small uppercase tracking-wide">
+                  <th class="px-4 py-2.5 text-left font-medium text-ink-subtle text-ui-xs uppercase tracking-wide">
                     Next Run
                   </th>
-                  <th class="px-4 py-2.5 text-left font-medium text-neutral-500 text-size-small uppercase tracking-wide">
+                  <th class="px-4 py-2.5 text-left font-medium text-ink-subtle text-ui-xs uppercase tracking-wide">
                     Last Run
                   </th>
-                  <th class="px-4 py-2.5 text-right font-medium text-neutral-500 text-size-small uppercase tracking-wide">
+                  <th class="px-4 py-2.5 text-right font-medium text-ink-subtle text-ui-xs uppercase tracking-wide">
                     Actions
                   </th>
                 </tr>
               </thead>
-              <tbody class="divide-y divide-neutral-100">
+              <tbody class="divide-y divide-line">
                 <For each={schedules()}>
                   {(schedule) => (
-                    <tr class="hover:bg-neutral-50">
+                    <tr class="transition-colors hover:bg-surface-hover">
                       <td class="px-4 py-2.5">
                         <div class="flex items-center gap-2">
                           <span
                             class="h-2 w-2 shrink-0 rounded-full"
                             classList={{
-                              "bg-green-500": schedule.enabled,
-                              "bg-neutral-300": !schedule.enabled,
+                              "bg-success": schedule.enabled,
+                              "bg-ink-disabled": !schedule.enabled,
                             }}
                           />
-                          <span class="font-medium text-neutral-900">
+                          <span class="font-medium text-ink">
                             {workflowName(schedule.documentId)}
                           </span>
                         </div>
                       </td>
                       <td class="whitespace-nowrap px-4 py-2.5">
-                        <code class="rounded-sm bg-neutral-100 px-1.5 py-0.5 font-mono text-size-small">
+                        <code class="rounded-sm border border-line bg-surface-sunken px-1.5 py-0.5 font-mono text-ink text-ui-xs">
                           {schedule.cronExpression}
                         </code>
                         <Show when={schedule.timezone}>
-                          <span class="ml-1 text-neutral-400 text-size-small">
+                          <span class="ml-1.5 text-ink-subtle text-ui-sm">
                             {schedule.timezone}
                           </span>
                         </Show>
                       </td>
-                      <td class="whitespace-nowrap px-4 py-2.5 text-neutral-500">
+                      <td class="whitespace-nowrap px-4 py-2.5 text-ink-subtle">
                         {schedule.enabled && schedule.nextRunAt
                           ? formatDateTime(schedule.nextRunAt, lang)
                           : "—"}
                       </td>
-                      <td class="whitespace-nowrap px-4 py-2.5 text-neutral-500">
+                      <td class="whitespace-nowrap px-4 py-2.5 text-ink-subtle">
                         {schedule.lastRunAt
                           ? formatDateTime(schedule.lastRunAt, lang)
                           : "—"}
@@ -423,48 +411,46 @@ export function JobsSettings() {
           <ul class="space-y-3 md:hidden">
             <For each={schedules()}>
               {(schedule) => (
-                <li class="rounded-lg border border-neutral-100 p-4">
+                <li class="rounded-card border border-line bg-surface p-4">
                   <div class="flex items-center gap-2">
                     <span
                       class="h-2 w-2 shrink-0 rounded-full"
                       classList={{
-                        "bg-green-500": schedule.enabled,
-                        "bg-neutral-300": !schedule.enabled,
+                        "bg-success": schedule.enabled,
+                        "bg-ink-disabled": !schedule.enabled,
                       }}
                     />
-                    <span class="min-w-0 font-medium text-neutral-900">
+                    <span class="min-w-0 font-medium text-ink">
                       {workflowName(schedule.documentId)}
                     </span>
                   </div>
                   <div class="mt-2 flex flex-wrap items-center gap-1.5">
-                    <code class="rounded-sm bg-neutral-100 px-1.5 py-0.5 font-mono text-size-small">
+                    <code class="rounded-sm border border-line bg-surface-sunken px-1.5 py-0.5 font-mono text-ink text-ui-xs">
                       {schedule.cronExpression}
                     </code>
                     <Show when={schedule.timezone}>
-                      <span class="text-neutral-400 text-size-small">
-                        {schedule.timezone}
-                      </span>
+                      <span class="text-ink-subtle text-ui-sm">{schedule.timezone}</span>
                     </Show>
                   </div>
-                  <dl class="mt-3 grid grid-cols-2 gap-3 text-size-small">
+                  <dl class="mt-3 grid grid-cols-2 gap-3 text-ui-sm">
                     <div>
-                      <dt class="text-neutral-500">Next run</dt>
-                      <dd class="mt-0.5">
+                      <dt class="text-ink-subtle">Next run</dt>
+                      <dd class="mt-0.5 text-ink">
                         {schedule.enabled && schedule.nextRunAt
                           ? formatDateTime(schedule.nextRunAt, lang)
                           : "—"}
                       </dd>
                     </div>
                     <div>
-                      <dt class="text-neutral-500">Last run</dt>
-                      <dd class="mt-0.5">
+                      <dt class="text-ink-subtle">Last run</dt>
+                      <dd class="mt-0.5 text-ink">
                         {schedule.lastRunAt
                           ? formatDateTime(schedule.lastRunAt, lang)
                           : "—"}
                       </dd>
                     </div>
                   </dl>
-                  <div class="mt-4 flex items-center justify-end gap-4 border-neutral-100 border-t pt-3">
+                  <div class="mt-4 flex items-center justify-end gap-4 border-line border-t pt-3">
                     <button
                       type="button"
                       onClick={() => void handleToggleSchedule(schedule)}
@@ -504,61 +490,57 @@ export function JobsSettings() {
         }
       >
         <Show when={workflowRunsQueryError()}>
-          <div class="mb-3 rounded-sm border border-red-200 bg-red-50 p-2 text-red-600 text-size-medium">
+          <div class="form-error mb-3">
             {workflowRunsQueryError()?.message ?? "Failed to load workflow runs"}
           </div>
         </Show>
 
         <Show when={isLoadingWorkflowRuns() && workflowRuns().length === 0}>
-          <div class="py-6 text-center text-neutral-500 text-size-medium">
-            Loading runs...
-          </div>
+          <div class="py-6 text-center text-ink-subtle text-ui">Loading runs...</div>
         </Show>
         <Show when={!isLoadingWorkflowRuns() && workflowRuns().length === 0}>
-          <div class="py-6 text-center text-neutral-500 text-size-medium">
-            No workflow runs yet
-          </div>
+          <div class="py-6 text-center text-ink-subtle text-ui">No workflow runs yet</div>
         </Show>
         <Show when={workflowRuns().length > 0}>
-          <div class="overflow-x-auto rounded-md border border-neutral-100 max-md:hidden">
-            <table class="min-w-full text-size-medium">
-              <thead class="bg-neutral-50">
+          <div class="overflow-x-auto rounded-card border border-line bg-surface max-md:hidden">
+            <table class="min-w-full text-ui">
+              <thead class="border-line border-b bg-surface-sunken/60">
                 <tr>
-                  <th class="px-4 py-2.5 text-left font-medium text-neutral-500 text-size-small uppercase tracking-wide">
+                  <th class="px-4 py-2.5 text-left font-medium text-ink-subtle text-ui-xs uppercase tracking-wide">
                     Status
                   </th>
-                  <th class="px-4 py-2.5 text-left font-medium text-neutral-500 text-size-small uppercase tracking-wide">
+                  <th class="px-4 py-2.5 text-left font-medium text-ink-subtle text-ui-xs uppercase tracking-wide">
                     Workflow
                   </th>
-                  <th class="px-4 py-2.5 text-left font-medium text-neutral-500 text-size-small uppercase tracking-wide">
+                  <th class="px-4 py-2.5 text-left font-medium text-ink-subtle text-ui-xs uppercase tracking-wide">
                     Started
                   </th>
-                  <th class="px-4 py-2.5 text-left font-medium text-neutral-500 text-size-small uppercase tracking-wide">
+                  <th class="px-4 py-2.5 text-left font-medium text-ink-subtle text-ui-xs uppercase tracking-wide">
                     Finished
                   </th>
                 </tr>
               </thead>
-              <tbody class="divide-y divide-neutral-100">
+              <tbody class="divide-y divide-line">
                 <For each={workflowRuns()}>
                   {(run) => (
                     <tr
-                      class="cursor-pointer hover:bg-neutral-50"
+                      class="cursor-pointer transition-colors hover:bg-surface-hover"
                       onClick={() => goToWorkflowRun(run)}
                     >
                       <td class="whitespace-nowrap px-4 py-2.5">
                         <span
-                          class={`rounded-sm px-1.5 py-0.5 text-size-small ${statusClasses(run.status)}`}
+                          class={`inline-flex items-center rounded-pill px-2 py-0.5 font-medium text-ui-xs ${statusClasses(run.status)}`}
                         >
                           {run.status}
                         </span>
                       </td>
-                      <td class="px-4 py-2.5 font-medium text-neutral-900">
+                      <td class="px-4 py-2.5 font-medium text-ink">
                         {run.documentTitle}
                       </td>
-                      <td class="whitespace-nowrap px-4 py-2.5 text-neutral-500">
+                      <td class="whitespace-nowrap px-4 py-2.5 text-ink-subtle">
                         {run.startedAt ? formatDateTime(run.startedAt, lang) : "—"}
                       </td>
-                      <td class="whitespace-nowrap px-4 py-2.5 text-neutral-500">
+                      <td class="whitespace-nowrap px-4 py-2.5 text-ink-subtle">
                         {run.finishedAt ? formatDateTime(run.finishedAt, lang) : "—"}
                       </td>
                     </tr>
@@ -572,25 +554,25 @@ export function JobsSettings() {
               {(run) => (
                 <button
                   type="button"
-                  class="block w-full rounded-lg border border-neutral-100 p-4 text-left active:bg-neutral-50"
+                  class="block w-full rounded-card border border-line bg-surface p-4 text-left active:bg-surface-active"
                   onClick={() => goToWorkflowRun(run)}
                 >
                   <div class="flex items-start justify-between gap-3">
-                    <span class="min-w-0 font-medium text-neutral-900">
+                    <span class="min-w-0 font-medium text-ink">
                       {run.documentTitle}
                     </span>
                     <span
-                      class={`shrink-0 rounded-sm px-1.5 py-0.5 text-size-small ${statusClasses(run.status)}`}
+                      class={`inline-flex shrink-0 items-center rounded-pill px-2 py-0.5 font-medium text-ui-xs ${statusClasses(run.status)}`}
                     >
                       {run.status}
                     </span>
                   </div>
-                  <p class="mt-2 text-neutral-500 text-size-small">
+                  <p class="mt-2 text-ink-subtle text-ui-sm">
                     Started {run.startedAt ? formatDateTime(run.startedAt, lang) : "—"}
                   </p>
                   <Show when={run.finishedAt}>
-                    <p class="mt-1 text-neutral-500 text-size-small">
-                      Finished {formatDateTime(run.finishedAt!, lang)}
+                    <p class="mt-1 text-ink-subtle text-ui-sm">
+                      Finished {run.finishedAt ? formatDateTime(run.finishedAt, lang) : ""}
                     </p>
                   </Show>
                 </button>
@@ -600,14 +582,13 @@ export function JobsSettings() {
         </Show>
         <Show when={hasMoreWorkflowRuns()}>
           <div class="mt-3 flex justify-center pt-3">
-            <button
-              type="button"
-              onClick={() => fetchNextWorkflowRunsPage()}
+            <Button
+              variant="outline"
+              size="small"
               disabled={isFetchingNextWorkflowRunsPage()}
-              class="rounded-md border border-neutral-100 px-4 py-1.5 text-size-small hover:border-primary-300 hover:text-primary-600 disabled:opacity-50"
-            >
-              {isFetchingNextWorkflowRunsPage() ? "Loading…" : "Load more"}
-            </button>
+              onClick={() => fetchNextWorkflowRunsPage()}
+              text={isFetchingNextWorkflowRunsPage() ? "Loading…" : "Load more"}
+            />
           </div>
         </Show>
       </SettingsSection>

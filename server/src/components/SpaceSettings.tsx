@@ -36,6 +36,7 @@ export function SpaceSettings() {
   const navigate = useNavigate();
   const target = createMemo(() => resolveSpaceSettingsHash(location.hash));
   const [savingGeneral, setSavingGeneral] = createSignal(false);
+  const [dirtyGeneral, setDirtyGeneral] = createSignal(false);
 
   const header = () => {
     const space = currentSpace();
@@ -67,16 +68,20 @@ export function SpaceSettings() {
     );
   };
 
-  const actions = () => (
-    <Show when={target().tab === "general"}>
-      <Button
-        type="submit"
-        form="space-settings-profile-form"
-        disabled={savingGeneral()}
-        text={savingGeneral() ? "Saving…" : "Save changes"}
-      />
-    </Show>
-  );
+  const footer = () =>
+    target().tab === "general" ? (
+      <div class="flex items-center justify-end gap-3">
+        <Show when={dirtyGeneral()}>
+          <span class="text-ink-subtle text-ui-sm">You have unsaved changes</span>
+        </Show>
+        <Button
+          type="submit"
+          form="space-settings-profile-form"
+          disabled={!dirtyGeneral() || savingGeneral()}
+          text={savingGeneral() ? "Saving…" : "Save changes"}
+        />
+      </div>
+    ) : undefined;
 
   return (
     <SettingsLayout
@@ -85,12 +90,17 @@ export function SpaceSettings() {
       activeSection={target().section}
       disabledTabs={workflowsEnabled() ? [] : ["jobs"]}
       header={header()}
-      actions={actions()}
+      footer={footer()}
       onTabChange={(id) =>
         navigate(`${location.pathname}${location.search}#${id}`, { resolve: false })
       }
       panels={{
-        general: () => <SpaceGeneralSettings onSavingChange={setSavingGeneral} />,
+        general: () => (
+          <SpaceGeneralSettings
+            onSavingChange={setSavingGeneral}
+            onDirtyChange={setDirtyGeneral}
+          />
+        ),
         access: () => (
           <>
             <SettingsSection

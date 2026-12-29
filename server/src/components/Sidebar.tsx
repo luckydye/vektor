@@ -111,7 +111,7 @@ export function Sidebar(props: Props) {
   const botEmojiSize = () => (isCompact() ? 16 : 12);
   const toggleIconSize = () => (isCompact() ? 18 : 16);
   const spaceSelectorPad = () =>
-    isCompact() ? Math.max(0, (displayWidth() - 74) / 2) : 6;
+    isCompact() ? Math.max(0, (displayWidth() - 62) / 2) : 4;
 
   const drawer = useSwipeDrawer({
     side: "left",

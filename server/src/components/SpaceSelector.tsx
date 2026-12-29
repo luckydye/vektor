@@ -1,9 +1,8 @@
 import { Index, Show } from "solid-js";
-import { memberCountLabel } from "#utils/utils.ts";
 import { Icon } from "./Icon.tsx";
 import { SpaceLogo } from "./SpaceLogo.tsx";
 import "@atrium-ui/elements/popover";
-import { useLocale, useTranslation } from "#composeables/useTranslation.ts";
+import { useTranslation } from "#composeables/useTranslation.ts";
 
 interface SelectorSpace {
   id: string;
@@ -49,7 +48,6 @@ function dismissPopover(target: EventTarget | null) {
 
 export function SpaceSelector(props: Props) {
   const t = useTranslation();
-  const lang = useLocale();
   const isDock = () => props.variant === "dock";
   const isSheet = () => props.variant === "sheet";
 
@@ -218,12 +216,9 @@ export function SpaceSelector(props: Props) {
               <div class="h-7 w-7 animate-pulse rounded-control bg-skeleton-strong" />
             </div>
           ) : (
-            <div class="flex w-full items-start gap-3xs px-4xs py-4xs">
-              <div class="aspect-square w-[2.375rem] flex-none animate-pulse rounded-md bg-skeleton-strong" />
-              <div class="flex flex-1 flex-col gap-1">
-                <div class="h-4 w-25 animate-pulse rounded-sm bg-skeleton-strong" />
-                <div class="h-3 w-16 animate-pulse rounded-sm bg-skeleton" />
-              </div>
+            <div class="flex w-full items-center gap-2.5 p-1">
+              <div class="h-7 w-7 flex-none animate-pulse rounded-control bg-skeleton-strong" />
+              <div class="h-3.5 w-24 animate-pulse rounded-sm bg-skeleton-strong" />
             </div>
           )
         }
@@ -248,10 +243,10 @@ export function SpaceSelector(props: Props) {
             <Show
               when={isDock()}
               fallback={
-                <div class="sidebar-space-selector-pad flex items-center gap-3xs rounded-control py-1.5 transition-colors hover:bg-surface-hover group-[[opened]]:bg-surface-selected">
-                  <div class="sidebar-expanded-gap flex w-full cursor-pointer">
+                <div class="sidebar-space-selector-pad flex items-center rounded-control py-1 transition-colors hover:bg-surface-hover group-[[opened]]:bg-surface-selected">
+                  <div class="sidebar-expanded-gap flex w-full cursor-pointer items-center">
                     <div
-                      class="flex aspect-square w-10 flex-none items-center justify-center overflow-hidden rounded-control"
+                      class="flex h-7 w-7 flex-none items-center justify-center overflow-hidden rounded-control"
                       classList={{ "bg-primary-500": !props.current?.logoSvg }}
                       style={
                         props.current?.logoSvg
@@ -262,21 +257,28 @@ export function SpaceSelector(props: Props) {
                       <SpaceLogo
                         logoSvg={props.current?.logoSvg}
                         class="h-full w-full object-cover"
+                        fallbackClass="h-4 w-4 text-white"
                       />
                     </div>
 
-                    <div class="sidebar-expanded-label relative h-9 text-left">
-                      <div class="left-0 flex h-full w-full flex-col justify-center">
-                        <div class="overflow-hidden text-ellipsis whitespace-nowrap font-semibold text-ink text-ui leading-[1.35em]">
-                          {props.current?.name || t("Select Space")}
-                        </div>
-                        <Show when={props.current?.members !== undefined}>
-                          <div class="overflow-hidden text-ellipsis whitespace-nowrap text-ink-subtle text-ui-sm leading-[1.35em]">
-                            {memberCountLabel(props.current?.members, lang)}
-                          </div>
-                        </Show>
+                    <div class="sidebar-expanded-label flex h-7 items-center text-left">
+                      <div class="overflow-hidden text-ellipsis whitespace-nowrap font-semibold text-ink text-ui">
+                        {props.current?.name || t("Select Space")}
                       </div>
                     </div>
+
+                    <svg
+                      viewBox="0 0 16 16"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="1.5"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                      aria-hidden="true"
+                      class="sidebar-expanded-fade mr-1 h-3.5 w-3.5 flex-none text-ink-subtle"
+                    >
+                      <path d="m5 6 3-3 3 3M5 10l3 3 3-3" />
+                    </svg>
                   </div>
                 </div>
               }

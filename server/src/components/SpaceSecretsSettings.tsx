@@ -162,13 +162,11 @@ export function SpaceSecretsSettings() {
       }
     >
       <Show when={secretsError()}>
-        <div class="mb-3 rounded-sm border border-red-200 bg-red-50 p-2 text-red-600 text-size-medium">
-          {secretsError()}
-        </div>
+        <div class="form-error mb-3">{secretsError()}</div>
       </Show>
 
       <Show when={isCreatingSecret()}>
-        <div class="mb-4 rounded-md border border-blue-200 bg-blue-50 p-3">
+        <div class="mb-4 rounded-card border border-line bg-surface-sunken/50 p-4">
           <form
             onSubmit={(event) => {
               event.preventDefault();
@@ -178,10 +176,7 @@ export function SpaceSecretsSettings() {
           >
             <div class="grid grid-cols-1 gap-3 min-[48rem]:grid-cols-2">
               <div>
-                <label
-                  for="secret-name"
-                  class="mb-1 block font-medium text-neutral-700 text-size-small"
-                >
+                <label for="secret-name" class="form-label">
                   Name
                 </label>
                 <input
@@ -191,14 +186,11 @@ export function SpaceSecretsSettings() {
                   type="text"
                   required
                   placeholder="e.g. OPENAI_API_KEY"
-                  class="focus-ring w-full rounded-md border border-neutral-100 px-3 py-1.5 font-mono text-size-medium"
+                  class="form-control bg-surface py-1.5 font-mono text-ui"
                 />
               </div>
               <div>
-                <label
-                  for="secret-description"
-                  class="mb-1 block font-medium text-neutral-700 text-size-small"
-                >
+                <label for="secret-description" class="form-label">
                   Description
                 </label>
                 <input
@@ -207,14 +199,11 @@ export function SpaceSecretsSettings() {
                   onInput={(e) => setNewSecretDescription(e.currentTarget.value)}
                   type="text"
                   placeholder="Optional description"
-                  class="focus-ring w-full rounded-md border border-neutral-100 px-3 py-1.5 text-size-medium"
+                  class="form-control bg-surface py-1.5 text-ui"
                 />
               </div>
               <div class="min-[48rem]:col-span-2">
-                <label
-                  for="secret-value"
-                  class="mb-1 block font-medium text-neutral-700 text-size-small"
-                >
+                <label for="secret-value" class="form-label">
                   Secret Value
                 </label>
                 <input
@@ -224,11 +213,11 @@ export function SpaceSecretsSettings() {
                   type="password"
                   required
                   placeholder="Will be encrypted at rest"
-                  class="focus-ring w-full rounded-md border border-neutral-100 px-3 py-1.5 font-mono text-size-medium"
+                  class="form-control bg-surface py-1.5 font-mono text-ui"
                 />
               </div>
             </div>
-            <div class="flex justify-end gap-2">
+            <div class="flex justify-end gap-2 pt-1">
               <button
                 type="button"
                 onClick={handleCancelCreateSecret}
@@ -247,91 +236,74 @@ export function SpaceSecretsSettings() {
       </Show>
 
       <Show when={isLoadingSecrets()}>
-        <div class="py-6 text-center text-neutral-500 text-size-medium">
-          Loading secrets...
-        </div>
+        <div class="py-6 text-center text-ink-subtle text-ui">Loading secrets...</div>
       </Show>
       <Show when={!isLoadingSecrets() && secrets().length === 0 && !isCreatingSecret()}>
-        <div class="py-6 text-center text-neutral-500 text-size-medium">
-          No secrets configured
-        </div>
+        <div class="py-6 text-center text-ink-subtle text-ui">No secrets configured</div>
       </Show>
       <Show when={!isLoadingSecrets() && secrets().length > 0}>
-        <div class="overflow-x-auto rounded-md border border-neutral-100">
-          <table class="min-w-full text-size-medium">
-            <thead class="bg-neutral-50">
-              <tr>
-                <th class="px-4 py-2.5 text-left font-medium text-neutral-500 text-size-small uppercase tracking-wide">
-                  Name
-                </th>
-                <th class="px-4 py-2.5 text-left font-medium text-neutral-500 text-size-small uppercase tracking-wide">
-                  Description
-                </th>
-                <th class="px-4 py-2.5 text-left font-medium text-neutral-500 text-size-small uppercase tracking-wide">
-                  Last Used
-                </th>
-                <th class="px-4 py-2.5 text-left font-medium text-neutral-500 text-size-small uppercase tracking-wide">
-                  Updated
-                </th>
-                <th class="px-4 py-2.5 text-right font-medium text-neutral-500 text-size-small uppercase tracking-wide">
-                  Actions
-                </th>
-              </tr>
-            </thead>
-            <tbody class="divide-y divide-neutral-100">
-              <For each={secrets()}>
-                {(secret) => (
-                  <tr class="hover:bg-neutral-50">
-                    <td class="px-4 py-2.5 font-medium font-mono text-neutral-900">
+        <div class="divide-y divide-line overflow-hidden rounded-card border border-line bg-surface">
+          <For each={secrets()}>
+            {(secret) => {
+              const subtitle = () =>
+                [
+                  secret.description,
+                  secret.lastUsedAt
+                    ? `Last used ${formatAbsoluteDate(secret.lastUsedAt, lang)}`
+                    : null,
+                  `Updated ${formatAbsoluteDate(secret.updatedAt, lang)}`,
+                ]
+                  .filter(Boolean)
+                  .join(" · ");
+
+              return (
+                <div class="flex items-center justify-between gap-4 px-4 py-3 transition-colors hover:bg-surface-hover">
+                  <div class="min-w-0 flex-1">
+                    <div class="truncate font-medium font-mono text-ink text-ui">
                       {secret.name}
-                    </td>
-                    <td class="px-4 py-2.5 text-neutral-600">
-                      {secret.description || "—"}
-                    </td>
-                    <td class="whitespace-nowrap px-4 py-2.5 text-neutral-500">
-                      {secret.lastUsedAt
-                        ? formatAbsoluteDate(secret.lastUsedAt, lang)
-                        : "—"}
-                    </td>
-                    <td class="whitespace-nowrap px-4 py-2.5 text-neutral-500">
-                      {formatAbsoluteDate(secret.updatedAt, lang)}
-                    </td>
-                    <td class="space-x-2 whitespace-nowrap px-4 py-2.5 text-right">
-                      <button
-                        type="button"
-                        onClick={() => void handleRevealSecret(secret.name)}
-                        class="button-link text-ui-sm"
-                      >
-                        Reveal
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => void handleRotateSecret(secret.name)}
-                        class="button-link button-link-muted text-ui-sm"
-                      >
-                        Rotate
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => void handleDeleteSecret(secret.name)}
-                        class="button-link button-link-danger text-ui-sm"
-                      >
-                        Delete
-                      </button>
-                    </td>
-                  </tr>
-                )}
-              </For>
-            </tbody>
-          </table>
+                    </div>
+                    <p
+                      class="mt-0.5 truncate text-ink-subtle text-ui-sm"
+                      title={subtitle()}
+                    >
+                      {subtitle()}
+                    </p>
+                  </div>
+                  <div class="flex shrink-0 items-center gap-3">
+                    <button
+                      type="button"
+                      onClick={() => void handleRevealSecret(secret.name)}
+                      class="button-link text-ui-sm"
+                    >
+                      Reveal
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void handleRotateSecret(secret.name)}
+                      class="button-link button-link-muted text-ui-sm"
+                    >
+                      Rotate
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void handleDeleteSecret(secret.name)}
+                      class="button-link button-link-danger text-ui-sm"
+                    >
+                      Delete
+                    </button>
+                  </div>
+                </div>
+              );
+            }}
+          </For>
         </div>
       </Show>
 
       <Show when={selectedSecretName()}>
         {(name) => (
-          <div class="mt-4 rounded-md border border-neutral-200 bg-neutral-50 p-3">
-            <div class="mb-2 flex items-center justify-between">
-              <p class="font-medium text-neutral-700 text-size-small">
+          <div class="mt-4 rounded-card border border-line bg-surface-sunken/50 p-4">
+            <div class="mb-2.5 flex items-center justify-between gap-3">
+              <p class="font-medium text-ink text-ui">
                 Secret: <span class="font-mono">{name()}</span>
               </p>
               <button
@@ -345,19 +317,19 @@ export function SpaceSecretsSettings() {
                 Close
               </button>
             </div>
-            <div class="mb-3 flex items-center gap-2">
-              <code class="flex-1 select-all break-all rounded-sm border border-neutral-200 bg-background px-2 py-1.5 font-mono text-size-small">
+            <div class="flex items-center gap-2">
+              <code class="min-w-0 flex-1 select-all break-all rounded-control border border-line bg-surface px-3 py-2 font-mono text-ink text-ui-sm">
                 {selectedSecretValue() ??
                   (isLoadingSecretValue() ? "Loading..." : "Not loaded")}
               </code>
-              <button
-                type="button"
-                onClick={() => void handleCopySelectedSecret()}
+              <Button
+                size="small"
+                variant="secondary"
+                icon="copy"
                 disabled={!selectedSecretValue()}
-                class="shrink-0 rounded-sm border border-neutral-200 bg-neutral-100 px-2 py-1.5 font-medium text-neutral-700 text-size-small hover:bg-neutral-200 disabled:opacity-50"
-              >
-                Copy
-              </button>
+                text="Copy"
+                onClick={() => void handleCopySelectedSecret()}
+              />
             </div>
           </div>
         )}

@@ -1,4 +1,4 @@
-import { createEffect, createSignal, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, Show } from "solid-js";
 import { api } from "#api/client.ts";
 import { useSpace } from "#composeables/useSpace.ts";
 import { useToast } from "#composeables/useToast.ts";
@@ -18,6 +18,7 @@ import { SwitchToggle } from "./SwitchToggle.tsx";
 interface Props {
   onSaved?: () => void;
   onSavingChange?: (saving: boolean) => void;
+  onDirtyChange?: (dirty: boolean) => void;
 }
 
 const VEKTOR_VERSION = import.meta.env.VEKTOR_VERSION;
@@ -92,8 +93,23 @@ export function SpaceGeneralSettings(props: Props) {
 
   const [showDeleteConfirm, setShowDeleteConfirm] = createSignal(false);
 
+  const isDirty = createMemo(() => {
+    const space = currentSpace();
+    if (!space) return false;
+    return (
+      localName().trim() !== space.name ||
+      localDescription().trim() !== (space.preferences?.description || "") ||
+      localBrandColor() !== (space.preferences?.brandColor || "#1e293b") ||
+      localLogoSvg() !== (space.preferences?.logoSvg || "")
+    );
+  });
+
   createEffect(() => {
     props.onSavingChange?.(isSaving());
+  });
+
+  createEffect(() => {
+    props.onDirtyChange?.(isDirty());
   });
 
   createEffect(() => {
