@@ -49,7 +49,6 @@ export function TerrainBackground(props: {
   return (
     <canvas
       ref={canvas}
-      aria-hidden="true"
       class="pointer-events-none absolute inset-0 -z-10 h-full w-full"
       // The browser takes a drawing like this over into a transition as a white area.
       classList={{ invisible: props.birth === "opening" }}

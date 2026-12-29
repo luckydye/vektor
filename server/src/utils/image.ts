@@ -14,7 +14,9 @@ function blobAsDataUrl(blob: Blob): Promise<string> {
 
 /** The sanitizer lowercases names, which an SVG file, unlike one inside of HTML, does not survive. */
 function svgFileMarkup(sanitized: string): string {
-  const svg = new DOMParser().parseFromString(sanitized, "text/html").querySelector("svg");
+  const svg = new DOMParser()
+    .parseFromString(sanitized, "text/html")
+    .querySelector("svg");
   if (!svg) throw new Error("That file is not an SVG image");
   return new XMLSerializer().serializeToString(svg);
 }

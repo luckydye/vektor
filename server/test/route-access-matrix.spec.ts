@@ -139,7 +139,7 @@ function buildPath(
     runId: "matrix-missing-run",
     eventId: "matrix-missing-event",
     name: "matrix-missing-secret",
-    path: "matrix-missing-path",
+    path: "ab/matrix-missing.txt",
     all: "session",
   };
 

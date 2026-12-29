@@ -537,7 +537,10 @@ const EASTER_EGGS: Partial<Record<TerrainSettings["pattern"], string[]>> = {
 
 /** The pattern a name refers to, looking at whole words only. */
 export function easterEggFor(name: string): TerrainSettings["pattern"] | undefined {
-  const words = ` ${name.toLowerCase().split(/[^\p{L}\p{N}]+/u).join(" ")} `;
+  const words = ` ${name
+    .toLowerCase()
+    .split(/[^\p{L}\p{N}]+/u)
+    .join(" ")} `;
   return TERRAIN_PATTERNS.find((pattern) =>
     EASTER_EGGS[pattern]?.some((reference) => words.includes(` ${reference} `)),
   );
@@ -617,13 +620,25 @@ function createRidges(gl: WebGL2RenderingContext) {
       if (columns !== needed[0] || rows !== needed[1]) {
         [columns, rows] = needed;
         gl.texImage2D(
-          gl.TEXTURE_2D, 0, gl.RGBA8, columns, rows, 0, gl.RGBA, gl.UNSIGNED_BYTE, null,
+          gl.TEXTURE_2D,
+          0,
+          gl.RGBA8,
+          columns,
+          rows,
+          0,
+          gl.RGBA,
+          gl.UNSIGNED_BYTE,
+          null,
         );
         gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
       }
       gl.bindFramebuffer(gl.FRAMEBUFFER, target);
       gl.framebufferTexture2D(
-        gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texture, 0,
+        gl.FRAMEBUFFER,
+        gl.COLOR_ATTACHMENT0,
+        gl.TEXTURE_2D,
+        texture,
+        0,
       );
       gl.viewport(0, 0, columns, rows);
       gl.useProgram(program);

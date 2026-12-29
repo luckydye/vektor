@@ -215,12 +215,44 @@ const STUDIO_PROJECTS = [
     8,
     "2026-06-03",
   ],
-  ["Festival posters", "Open Air North", "Amara Singh", "Design", "On track", 31, "2026-06-10"],
-  ["Menu and signage", "Kitchen Fourteen", "Noah Williams", "Build", "On track", 58, "2026-06-12"],
-  ["Investor deck", "Halden Robotics", "Iris Okafor", "Brief", "At risk", 15, "2026-06-16"],
+  [
+    "Festival posters",
+    "Open Air North",
+    "Amara Singh",
+    "Design",
+    "On track",
+    31,
+    "2026-06-10",
+  ],
+  [
+    "Menu and signage",
+    "Kitchen Fourteen",
+    "Noah Williams",
+    "Build",
+    "On track",
+    58,
+    "2026-06-12",
+  ],
+  [
+    "Investor deck",
+    "Halden Robotics",
+    "Iris Okafor",
+    "Brief",
+    "At risk",
+    15,
+    "2026-06-16",
+  ],
   ["Photo library", "Fjord Energy", "Leo Martins", "Build", "On track", 44, "2026-06-24"],
   ["Trade fair booth", "Nord & Co", "Maya Chen", "Brief", "On track", 5, "2026-07-01"],
-  ["Newsletter design", "Lumen Coffee", "Sofia Rossi", "Design", "On track", 22, "2026-07-08"],
+  [
+    "Newsletter design",
+    "Lumen Coffee",
+    "Sofia Rossi",
+    "Design",
+    "On track",
+    22,
+    "2026-07-08",
+  ],
 ].map(([title, Client, Lead, Stage, Health, Progress, Due]) => ({
   title,
   Client,
@@ -907,7 +939,7 @@ async function seed(baseUrl: string): Promise<Seeded> {
   await installExtension(
     appSpace.id,
     STUDIO_APP_ID,
-    new Blob([await studioAppPackage(projects.id)]),
+    new Blob([new Uint8Array(await studioAppPackage(projects.id))]),
   );
 
   return {

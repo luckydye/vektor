@@ -1,5 +1,9 @@
 import { For } from "solid-js";
-import { TERRAIN_DEFAULTS, TERRAIN_PATTERNS, type TerrainSettings } from "#utils/terrain.ts";
+import {
+  TERRAIN_DEFAULTS,
+  TERRAIN_PATTERNS,
+  type TerrainSettings,
+} from "#utils/terrain.ts";
 
 const SLIDERS = [
   { key: "zoom", label: "Zoom", min: 0.4, max: 2.5 },

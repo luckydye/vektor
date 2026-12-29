@@ -83,14 +83,8 @@ function SpacesTabs(props: {
 function SpacesOverviewContainer() {
   const t = useTranslation();
 
-  const {
-    spaces,
-    isLoading,
-    deleteSpace,
-    leaveSpace,
-    gainAccess,
-    canCreateSpace,
-  } = useSpace();
+  const { spaces, isLoading, deleteSpace, leaveSpace, gainAccess, canCreateSpace } =
+    useSpace();
   const toast = useToast();
   const { pinnedSpaceIds, togglePin } = usePinnedSpaces();
   const [pendingDelete, setPendingDelete] = createSignal<OverviewSpace | null>(null);
@@ -267,10 +261,7 @@ function SpacesShell(props: { initialTab?: SpacesTab }) {
       <SpacesRail>
         <SpacesTabs tabs={tabs()} activeTab={resolvedTab()} onSelect={selectTab} />
       </SpacesRail>
-      <Show
-        when={resolvedTab() === "users"}
-        fallback={<SpacesOverviewContainer />}
-      >
+      <Show when={resolvedTab() === "users"} fallback={<SpacesOverviewContainer />}>
         <UsersOverviewContainer
           users={users()}
           loading={isLoading()}
@@ -297,10 +288,7 @@ export function SpacesApp(props: Props) {
   return (
     <LocaleContext.Provider value={props.lang}>
       <QueryClientContext.Provider value={islandQueryClient()}>
-        <Show
-          when={props.start}
-          fallback={<SpacesShell initialTab={props.initialTab} />}
-        >
+        <Show when={props.start} fallback={<SpacesShell initialTab={props.initialTab} />}>
           {(start) => <SpacesStartContainer spaceSlug={start().spaceSlug} />}
         </Show>
       </QueryClientContext.Provider>
