@@ -32,7 +32,7 @@ export function SwitchToggle(props: Props) {
           props.onInput?.(event.currentTarget.checked);
         }}
       />
-      <span class="relative inline-flex h-5 w-9 shrink-0 rounded-full bg-surface-active transition-colors after:absolute after:top-0.5 after:left-0.5 after:h-4 after:w-4 after:rounded-full after:bg-surface after:shadow-e1 after:transition-transform peer-checked:bg-accent peer-checked:after:translate-x-4 peer-focus-visible:outline-2 peer-focus-visible:outline-accent peer-focus-visible:outline-offset-2 peer-disabled:opacity-50" />
+      <span class="relative inline-flex h-5 w-9 shrink-0 rounded-full bg-line-strong transition-colors after:absolute after:top-0.5 after:left-0.5 after:h-4 after:w-4 after:rounded-full after:bg-white after:shadow-e1 after:transition-transform peer-checked:bg-accent peer-checked:after:translate-x-4 peer-focus-visible:outline-2 peer-focus-visible:outline-accent peer-focus-visible:outline-offset-2 peer-disabled:opacity-50" />
       <Show when={props.label}>
         <span class="text-ink-muted text-ui-sm">{props.label}</span>
       </Show>

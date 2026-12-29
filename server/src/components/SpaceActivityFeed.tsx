@@ -9,19 +9,25 @@ import {
   groupActivityEntries,
   isPermissionEvent,
 } from "#utils/auditActivity.ts";
-import { cn } from "#utils/cn.ts";
+import { formatRelativeTime } from "#utils/dateFormat.ts";
 import { normalizeTimestamp } from "#utils/datetime.ts";
 import { t } from "#utils/lang.ts";
 import "./AvatarElement.ts";
 import { useLocale, useTranslation } from "#composeables/useTranslation.ts";
-import { Icon } from "./Icon.tsx";
 
-interface CompactActivityBatch {
+interface DayActivityRow {
   id: string;
+  actor: ActivityGroup["actor"];
   docId: string;
   action: string;
   isPermission: boolean;
+  time: Date | string;
   entries: AuditLog[];
+}
+
+interface DayActivityBucket {
+  label: string;
+  rows: DayActivityRow[];
 }
 
 interface Props {
@@ -30,38 +36,54 @@ interface Props {
   viewAllHref?: string;
 }
 
-function getCompactActivityBatches(
-  items: AuditLog[],
-  lang: string,
-): CompactActivityBatch[] {
-  const batches: CompactActivityBatch[] = [];
-  const batchMap = new Map<string, CompactActivityBatch>();
+function buildDayBuckets(groups: ActivityGroup[], lang: string): DayActivityBucket[] {
+  const buckets: DayActivityBucket[] = [];
+  const bucketMap = new Map<string, DayActivityBucket>();
+  const rowMaps = new Map<string, Map<string, DayActivityRow>>();
 
-  for (const entry of items) {
-    if (entry.event === "view") continue;
-
-    const action = getAuditEventAction(entry.event, lang);
-    const isPermission = isPermissionEvent(entry.event);
-    const key = `${isPermission ? "permissions" : entry.docId}:${action}`;
-    let batch = batchMap.get(key);
-
-    if (!batch) {
-      batch = { id: key, docId: entry.docId, action, isPermission, entries: [] };
-      batchMap.set(key, batch);
-      batches.push(batch);
+  for (const group of groups) {
+    let bucket = bucketMap.get(group.bucketLabel);
+    let rowsByKey = rowMaps.get(group.bucketLabel);
+    if (!bucket || !rowsByKey) {
+      bucket = { label: group.bucketLabel, rows: [] };
+      rowsByKey = new Map<string, DayActivityRow>();
+      bucketMap.set(group.bucketLabel, bucket);
+      rowMaps.set(group.bucketLabel, rowsByKey);
+      buckets.push(bucket);
     }
 
-    batch.entries.push(entry);
+    const actorKey = `${group.actor.userId ?? ""}:${group.actor.app ?? ""}:${group.actor.via ?? ""}`;
+    for (const entry of group.items) {
+      if (entry.event === "view") continue;
+      const action = getAuditEventAction(entry.event, lang);
+      const isPermission = isPermissionEvent(entry.event);
+      const rowKey = `${actorKey}:${isPermission ? "permissions" : entry.docId}:${action}`;
+      let row = rowsByKey.get(rowKey);
+      if (!row) {
+        row = {
+          id: `${group.bucketLabel}:${rowKey}`,
+          actor: group.actor,
+          docId: entry.docId,
+          action,
+          isPermission,
+          time: entry.createdAt,
+          entries: [],
+        };
+        rowsByKey.set(rowKey, row);
+        bucket.rows.push(row);
+      }
+      row.entries.push(entry);
+    }
   }
 
-  return batches;
+  return buckets.filter((bucket) => bucket.rows.length > 0);
 }
 
-function getBatchChanges(batch: CompactActivityBatch, lang: string): string[] {
+function getRowChanges(row: DayActivityRow, lang: string): string[] {
   const labels: string[] = [];
   const seen = new Set<string>();
 
-  for (const entry of batch.entries) {
+  for (const entry of row.entries) {
     const label = getEntryChangeLabel(entry, lang);
     if (!label || seen.has(label)) continue;
     seen.add(label);
@@ -71,20 +93,14 @@ function getBatchChanges(batch: CompactActivityBatch, lang: string): string[] {
   return labels;
 }
 
-function getBatchChangeCount(batch: CompactActivityBatch, lang: string): number {
-  return Math.max(getBatchChanges(batch, lang).length, batch.entries.length);
-}
-
-function getChangeCountLabel(lang: string, count: number): string {
-  return `${count} ${count === 1 ? t("change", lang) : t("changes", lang)}`;
-}
-
-function getBatchSummary(batch: CompactActivityBatch, lang: string): string {
-  if (batch.isPermission) {
-    const changes = getBatchChanges(batch, lang);
+function getRowSummary(row: DayActivityRow, lang: string): string | null {
+  if (row.isPermission) {
+    const changes = getRowChanges(row, lang);
     if (changes.length) return changes.join(", ");
   }
-  return getChangeCountLabel(lang, getBatchChangeCount(batch, lang));
+  const count = Math.max(getRowChanges(row, lang).length, row.entries.length);
+  if (count <= 1) return null;
+  return `${count} ${t("changes", lang)}`;
 }
 
 function activityTimeMs(dateString: string | Date): number {
@@ -119,19 +135,19 @@ export function SpaceActivityFeed(props: Props) {
     () => merged.limit,
   );
 
-  const activityGroups = createMemo(() =>
-    groupActivityEntries(activities(), withinActivityWindow, lang),
+  const dayBuckets = createMemo(() =>
+    buildDayBuckets(groupActivityEntries(activities(), withinActivityWindow, lang), lang),
   );
 
   return (
-    <div class="flex flex-col gap-3">
-      <div class="flex items-center justify-between">
-        <h2 class="text-ink-subtle text-ui-lg">{t("Space Activity")}</h2>
+    <section class="flex flex-col gap-3">
+      <div class="flex items-center justify-between gap-3">
+        <h2 class="font-semibold text-ink text-ui-lg">{t("Activity")}</h2>
         <Show when={props.viewAllHref}>
           {(href) => (
             <a
               href={href()}
-              class="group inline-flex shrink-0 items-center gap-1.5 text-ink-subtle text-ui-lg transition-colors hover:text-ink-muted"
+              class="group inline-flex shrink-0 items-center gap-1 text-ink-subtle text-ui-sm transition-colors hover:text-ink"
             >
               {t("View all")}
               <span class="transition-transform group-hover:translate-x-0.5">→</span>
@@ -141,100 +157,98 @@ export function SpaceActivityFeed(props: Props) {
       </div>
 
       <Show when={error()}>
-        <div class="rounded-sm border border-danger-line bg-danger-soft p-4 text-danger-text">
-          {error()}
-        </div>
+        <div class="form-error">{error()}</div>
       </Show>
 
       <Show when={!error() && isLoading()}>
-        <div class="animate-pulse space-y-3">
-          <div class="h-3.5 w-20 rounded-sm bg-skeleton px-1" />
-          <div class="divide-y divide-line overflow-hidden rounded-card border border-line bg-surface">
-            <Index each={[0, 1, 2]}>
-              {() => (
-                <div class="flex items-center gap-2.5 px-3 py-2">
-                  <div class="h-6 w-6 shrink-0 rounded-full bg-skeleton-strong" />
-                  <div class="min-w-0 flex-1 space-y-1.5">
-                    <div class="h-3.5 w-2/5 rounded-sm bg-skeleton-strong" />
-                    <div class="h-3 w-1/4 rounded-sm bg-skeleton" />
-                  </div>
+        <div class="animate-pulse divide-y divide-line">
+          <Index each={[0, 1, 2]}>
+            {() => (
+              <div class="flex items-center gap-3 py-3">
+                <div class="h-7 w-7 shrink-0 rounded-full bg-skeleton-strong" />
+                <div class="min-w-0 flex-1 space-y-1.5">
+                  <div class="h-3.5 w-2/5 rounded-sm bg-skeleton-strong" />
+                  <div class="h-3 w-1/3 rounded-sm bg-skeleton" />
                 </div>
-              )}
-            </Index>
-          </div>
+              </div>
+            )}
+          </Index>
         </div>
       </Show>
 
-      <Show when={!error() && !isLoading() && activities().length === 0}>
-        <div class="py-8 text-center text-ink-subtle">{t("No recent activity")}</div>
+      <Show when={!error() && !isLoading() && dayBuckets().length === 0}>
+        <div class="rounded-panel border border-line border-dashed px-6 py-10 text-center text-ink-subtle text-ui">
+          {t("No recent activity")}
+        </div>
       </Show>
 
-      <Show when={!error() && !isLoading() && activities().length > 0}>
-        <div class="space-y-3">
-          <For each={activityGroups()}>
-            {(group) => (
-              <>
-                <Show when={group.showBucket}>
-                  <div class="px-1 font-medium text-ink-subtle text-ui-xs">
-                    {group.bucketLabel}
-                  </div>
-                </Show>
+      <Show when={!error() && !isLoading() && dayBuckets().length > 0}>
+        <div class="space-y-4">
+          <For each={dayBuckets()}>
+            {(bucket) => (
+              <div>
+                <div class="border-line border-b pb-1.5 font-medium text-ink-muted text-ui-xs">
+                  {bucket.label}
+                </div>
 
-                <div class="divide-y divide-line overflow-hidden rounded-card border border-line bg-surface">
-                  <For each={getCompactActivityBatches(group.items, lang)}>
-                    {(batch) => (
-                      <a
-                        href={
-                          batch.isPermission ? undefined : getDocumentHref(batch.docId)
-                        }
-                        class="flex min-w-0 items-center gap-2.5 px-3 py-2 transition-colors hover:bg-surface-hover"
-                      >
-                        <vektor-avatar
-                          size="24"
-                          attr:user-id={group.actor.userId ?? undefined}
-                          attr:app={group.actor.app ?? undefined}
-                          prop:user={getUser(group.actor.userId)}
-                        />
+                <div class="divide-y divide-line">
+                  <For each={bucket.rows}>
+                    {(row) => {
+                      const summary = () => getRowSummary(row, lang);
+                      return (
+                        <a
+                          href={row.isPermission ? undefined : getDocumentHref(row.docId)}
+                          class="-mx-2.5 flex min-w-0 items-center gap-3 rounded-control px-2.5 py-2.5 transition-colors hover:bg-surface-hover active:bg-surface-active"
+                        >
+                          <vektor-avatar
+                            size="28"
+                            attr:user-id={row.actor.userId ?? undefined}
+                            attr:app={row.actor.app ?? undefined}
+                            prop:user={getUser(row.actor.userId)}
+                          />
 
-                        <div class="min-w-0 flex-1">
-                          <div class="flex min-w-0 items-baseline gap-1 text-ui-sm leading-medium">
-                            <span class="truncate font-medium text-ink">
-                              {activityActorName(group.actor, getUserName)}
-                            </span>
-                            <span class="shrink-0 text-ink-muted">{batch.action}</span>
-                            <span class="min-w-0 truncate text-ink-subtle">
-                              ·{" "}
-                              {batch.isPermission
-                                ? t("Members")
-                                : getDocumentName(batch.docId)}
-                            </span>
+                          <div class="min-w-0 flex-1">
+                            <div class="flex min-w-0 items-baseline justify-between gap-3">
+                              <span class="truncate font-medium text-ink text-ui">
+                                {row.isPermission
+                                  ? t("Members")
+                                  : getDocumentName(row.docId)}
+                              </span>
+                              <span class="shrink-0 text-ink-subtle text-ui-xs">
+                                {formatRelativeTime(row.time, lang, {
+                                  style: "narrow",
+                                  maxDays: 7,
+                                })}
+                              </span>
+                            </div>
+                            <div class="mt-0.5 truncate text-ink-muted text-ui-sm">
+                              {activityActorName(row.actor, getUserName)}{" "}
+                              <span class="text-ink-subtle">{row.action}</span>
+                              <Show when={summary()}>
+                                {(text) => (
+                                  <span class="text-ink-subtle"> · {text()}</span>
+                                )}
+                              </Show>
+                              <Show when={row.actor.via}>
+                                {(via) => (
+                                  <span class="text-ink-subtle">
+                                    {" "}
+                                    · {t("via {app}").replace("{app}", via())}
+                                  </span>
+                                )}
+                              </Show>
+                            </div>
                           </div>
-                          <div class="truncate text-ink-subtle text-ui-xs">
-                            {getBatchSummary(batch, lang)}
-                            <Show when={group.actor.via}>
-                              {(via) => (
-                                <span> · {t("via {app}").replace("{app}", via())}</span>
-                              )}
-                            </Show>
-                          </div>
-                        </div>
-
-                        <Icon
-                          class={cn(
-                            "h-4 w-4 shrink-0 text-ink-subtle",
-                            batch.isPermission && "invisible",
-                          )}
-                          name="chevron-right-thin"
-                        />
-                      </a>
-                    )}
+                        </a>
+                      );
+                    }}
                   </For>
                 </div>
-              </>
+              </div>
             )}
           </For>
         </div>
       </Show>
-    </div>
+    </section>
   );
 }

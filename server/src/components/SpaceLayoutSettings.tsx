@@ -1,4 +1,4 @@
-import { createSignal, For, Show } from "solid-js";
+import { createMemo, createSignal, Show } from "solid-js";
 import { useSpaceLayout } from "#composeables/useSpaceLayout.ts";
 import { useToast } from "#composeables/useToast.ts";
 import {
@@ -7,6 +7,7 @@ import {
   type SidebarSection,
   toggleItem,
 } from "#utils/spaceLayout.ts";
+import { FilterSelect, type FilterSelectOption } from "./FilterSelect.tsx";
 import { SidebarLayoutEditor } from "./SidebarLayoutEditor.tsx";
 
 const SECTION_LABELS: Record<SidebarSection, string> = {
@@ -35,39 +36,31 @@ export function SpaceLayoutSettings() {
   const saveSidebar = (change: Partial<SidebarLayout>) =>
     void save(() => layout.setSidebar({ ...layout.sidebar(), ...change }));
 
+  const homeOptions = createMemo<FilterSelectOption[]>(() => {
+    const options: FilterSelectOption[] = [
+      { value: "", label: "Activity" },
+      ...layout.homeCandidates().map((app) => ({ value: app.id, label: app.title })),
+    ];
+    const home = layout.homeApp();
+    if (layout.homeAvailable() === false && home) {
+      options.push({ value: home.id, label: `${home.id} (not installed)` });
+    }
+    return options;
+  });
+
   return (
     <div class="flex flex-col gap-6">
       <div>
         <label for="settings-home-app" class="form-label">
           Home
         </label>
-        <select
+        <FilterSelect
           id="settings-home-app"
-          class="form-control"
+          value={layout.homeApp()?.id ?? ""}
           disabled={saving()}
-          onChange={(event) => {
-            const id = event.currentTarget.value;
-            void save(() => layout.setHomeApp(id || null));
-          }}
-        >
-          <option value="" selected={!layout.homeApp()}>
-            Activity
-          </option>
-          <For each={layout.homeCandidates()}>
-            {(app) => (
-              <option value={app.id} selected={layout.homeApp()?.id === app.id}>
-                {app.title}
-              </option>
-            )}
-          </For>
-          <Show when={layout.homeAvailable() === false && layout.homeApp()}>
-            {(home) => (
-              <option value={home().id} selected>
-                {home().id} (not installed)
-              </option>
-            )}
-          </Show>
-        </select>
+          options={homeOptions()}
+          onChange={(id) => void save(() => layout.setHomeApp(id || null))}
+        />
         <p class="form-hint">
           What the space opens with. Apps with a "home" view can be chosen.
         </p>

@@ -46,14 +46,14 @@ export function BadgeEditor(props: Props) {
         class="group/badge relative h-11 w-11 cursor-pointer rounded-lg transition-transform active:scale-95"
       >
         {props.preview}
-        <span class="absolute -right-1 -bottom-1 flex h-5 w-5 items-center justify-center rounded-full border border-(--control-border) bg-background text-neutral-600 shadow-sm transition-colors group-hover/badge:text-neutral-900">
+        <span class="absolute -right-1 -bottom-1 flex h-5 w-5 items-center justify-center rounded-full border border-line bg-surface-elevated text-ink-muted shadow-e1 transition-colors group-hover/badge:text-ink">
           <Icon class="h-3 w-3" name="edit-entry" />
         </span>
       </button>
 
       <a-popover class="group" placements="bottom-start,top-start">
-        <div class="w-max py-2 opacity-0 transition-opacity duration-100 group-[&[enabled]]:opacity-100">
-          <div class="flex origin-top-left scale-95 flex-col gap-3 rounded-lg border border-(--menu-surface-border) bg-background p-2 shadow-large transition-all duration-150 group-[&[enabled]]:scale-100">
+        <div class="w-max py-1.5 opacity-0 transition-opacity duration-100 group-[&[enabled]]:opacity-100">
+          <div class="surface-menu flex origin-top-left scale-95 flex-col gap-3 rounded-panel p-2.5 transition-all duration-150 group-[&[enabled]]:scale-100">
             <div class="flex w-[220px] items-center gap-1.5">
               <Show when={props.text}>
                 {(text) => (

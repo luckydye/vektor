@@ -137,50 +137,50 @@ export function SpaceGeneralSettings(props: Props) {
         >
           <form
             id="space-settings-profile-form"
+            class="space-y-5"
             onSubmit={(event) => {
               event.preventDefault();
               void handleSave();
             }}
           >
-            <div class="flex @lg:flex-row flex-col @lg:items-start @lg:gap-3.5 gap-4">
-              <SpaceAppearance
-                name={localName()}
-                brandColor={localBrandColor()}
-                logo={localLogoSvg()}
-                onUpdateBrandColor={setLocalBrandColor}
-                onUpdateLogo={setLocalLogoSvg}
-              />
-              <div class="grid min-w-0 flex-1 @lg:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)] gap-4">
-                <div class="min-w-0">
-                  <label for="settings-space-name" class="form-label">
-                    Name
-                  </label>
-                  <input
-                    id="settings-space-name"
-                    value={localName()}
-                    onInput={(e) => setLocalName(e.currentTarget.value)}
-                    type="text"
-                    required
-                    class="form-control @lg:h-9 h-11 py-0"
-                  />
-                </div>
-                <div class="min-w-0">
-                  <label for="settings-space-description" class="form-label">
-                    Description
-                  </label>
-                  <input
-                    id="settings-space-description"
-                    value={localDescription()}
-                    onInput={(e) => setLocalDescription(e.currentTarget.value)}
-                    type="text"
-                    placeholder="e.g., Engineering / Documentation"
-                    class="form-control @lg:h-9 h-11 py-0"
-                  />
-                </div>
+            <SpaceAppearance
+              name={localName()}
+              brandColor={localBrandColor()}
+              logo={localLogoSvg()}
+              onUpdateBrandColor={setLocalBrandColor}
+              onUpdateLogo={setLocalLogoSvg}
+            />
+
+            <div class="grid min-w-0 grid-cols-1 @lg:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)] gap-4">
+              <div class="min-w-0">
+                <label for="settings-space-name" class="form-label">
+                  Name
+                </label>
+                <input
+                  id="settings-space-name"
+                  value={localName()}
+                  onInput={(e) => setLocalName(e.currentTarget.value)}
+                  type="text"
+                  required
+                  class="form-control @lg:h-9 h-11 py-0 text-ui"
+                />
+              </div>
+              <div class="min-w-0">
+                <label for="settings-space-description" class="form-label">
+                  Description
+                </label>
+                <input
+                  id="settings-space-description"
+                  value={localDescription()}
+                  onInput={(e) => setLocalDescription(e.currentTarget.value)}
+                  type="text"
+                  placeholder="e.g., Engineering / Documentation"
+                  class="form-control @lg:h-9 h-11 py-0 text-ui"
+                />
               </div>
             </div>
             <Show when={error()}>
-              <p class="form-error mt-4">{error()}</p>
+              <p class="form-error">{error()}</p>
             </Show>
           </form>
         </SettingsSection>

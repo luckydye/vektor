@@ -49,9 +49,9 @@ function generateDarkColorPalette(baseColor: string): Record<string, string> {
     { key: "100", lightness: 20, saturation: s * 0.7 },
     { key: "200", lightness: 28, saturation: s * 0.75 },
     { key: "300", lightness: 38, saturation: s * 0.8 },
-    { key: "400", lightness: 48, saturation: s * 0.85 },
-    { key: "500", lightness: 58, saturation: s * 0.9 },
-    { key: "600", lightness: 68, saturation: s * 0.95 },
+    { key: "400", lightness: 44, saturation: s * 0.9 },
+    { key: "500", lightness: 52, saturation: Math.min(1, s * 1.05) },
+    { key: "600", lightness: 60, saturation: Math.min(1, s * 1.05) },
     { key: "700", lightness: 78, saturation: s },
     { key: "800", lightness: 85, saturation: s },
     { key: "900", lightness: 90, saturation: s * 0.95 },
@@ -168,9 +168,9 @@ export function generatePaletteCss(baseColor: string) {
       `--color-accent-softer: ${dark[10]};`,
       `--color-accent-line: ${dark[200]};`,
       `--color-ink-on-accent: ${getTextColor(dark[500])};`,
-      `--color-surface-hover: ${hexToRgba(baseColor, 0.09)};`,
-      `--color-surface-selected: ${hexToRgba(baseColor, 0.16)};`,
-      `--color-surface-active: ${hexToRgba(baseColor, 0.22)};`,
+      `--color-surface-hover: ${hexToRgba(dark[600], 0.08)};`,
+      `--color-surface-selected: ${hexToRgba(dark[600], 0.14)};`,
+      `--color-surface-active: ${hexToRgba(dark[600], 0.2)};`,
       declare("primary", dark),
     ].join("\n  "),
   };
@@ -187,7 +187,7 @@ export function getTextColor(bgColor: string | undefined) {
   const b = parseInt(hex.substr(4, 2), 16);
   const brightness = (r * 299 + g * 587 + b * 114) / 1000;
 
-  return brightness > 155 ? "#1F2937" : "#FFFFFF";
+  return brightness > 145 ? "#1F2937" : "#FFFFFF";
 }
 
 export const PRESET_COLORS = [
