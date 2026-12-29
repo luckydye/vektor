@@ -929,10 +929,7 @@ export function SpaceMembers() {
           </div>
         </Show>
 
-        <form
-          onSubmit={(event) => void handleInviteRows(event)}
-          class="order-1"
-        >
+        <form onSubmit={(event) => void handleInviteRows(event)} class="order-1">
           <Show
             when={inviteRows().length > 0}
             fallback={
@@ -972,7 +969,12 @@ export function SpaceMembers() {
                           { value: Permission.VIEWER, label: roleLabel("viewer", lang) },
                           { value: Permission.EDITOR, label: roleLabel("editor", lang) },
                           ...(row().scope === "space"
-                            ? [{ value: Permission.OWNER, label: roleLabel("owner", lang) }]
+                            ? [
+                                {
+                                  value: Permission.OWNER,
+                                  label: roleLabel("owner", lang),
+                                },
+                              ]
                             : []),
                         ];
 
@@ -1042,9 +1044,7 @@ export function SpaceMembers() {
                                   value={row().value}
                                   options={personOptions(row())}
                                   placeholder={t("person@example.com")}
-                                  filterPlaceholder={t(
-                                    "Search people or type an email…",
-                                  )}
+                                  filterPlaceholder={t("Search people or type an email…")}
                                   fallbackIcon={() => (
                                     <Icon class="h-4 w-4 text-ink-subtle" name="people" />
                                   )}
@@ -1099,7 +1099,9 @@ export function SpaceMembers() {
                       >
                         <div class="flex min-w-0 flex-col gap-2">
                           <Show
-                            when={!(row().type === "token" && row().role === "extensions")}
+                            when={
+                              !(row().type === "token" && row().role === "extensions")
+                            }
                             fallback={
                               <div class="flex h-9 items-center rounded-control border border-line bg-surface px-3 text-ink-subtle text-ui">
                                 {t("Extensions (install/update)")}

@@ -14,11 +14,7 @@ interface Props {
   hrefOf: (channelId: string) => string;
   canCreate: boolean;
   onCreate: () => void;
-  onReorder?: (
-    botId: string,
-    targetBotId: string,
-    placement: "before" | "after",
-  ) => void;
+  onReorder?: (botId: string, targetBotId: string, placement: "before" | "after") => void;
 }
 
 const rowClass =

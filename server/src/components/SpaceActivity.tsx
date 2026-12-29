@@ -133,7 +133,9 @@ export function SpaceActivity() {
                                     class="h-3.5 w-3.5 shrink-0 text-ink-subtle group-hover:text-ink-muted"
                                     name={documentTypeIcon(doc.type)}
                                   />
-                                  <span class="truncate">{doc.type || t("Document")}</span>
+                                  <span class="truncate">
+                                    {doc.type || t("Document")}
+                                  </span>
                                 </span>
                                 <Show when={doc.publishedRev === null}>
                                   <span class="shrink-0 rounded-pill border border-line bg-surface px-2 py-px font-medium text-ink-muted text-ui-xs">
