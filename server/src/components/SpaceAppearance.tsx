@@ -34,7 +34,7 @@ export function SpaceAppearance(props: Props) {
   }
 
   return (
-    <div class="flex flex-wrap items-start justify-between gap-4">
+    <div class="grid grid-cols-1 @lg:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)] items-start gap-4">
       <div class="flex items-center gap-3.5">
         <div
           class="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-card"
@@ -104,9 +104,9 @@ export function SpaceAppearance(props: Props) {
               </span>
             </button>
 
-            <a-popover class="group" placements="bottom-end,top-end">
+            <a-popover class="group" placements="bottom-start,top-start">
               <div class="w-max py-1.5 opacity-0 transition-opacity duration-100 group-[&[enabled]]:opacity-100">
-                <div class="surface-menu origin-top-right scale-95 rounded-panel p-2.5 transition-all duration-150 group-[&[enabled]]:scale-100">
+                <div class="surface-menu origin-top-left scale-95 rounded-panel p-2.5 transition-all duration-150 group-[&[enabled]]:scale-100">
                   <ColorPickerPanel
                     value={props.brandColor}
                     onUpdateValue={(color) => props.onUpdateBrandColor?.(color)}

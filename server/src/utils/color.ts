@@ -48,11 +48,11 @@ function generateDarkColorPalette(baseColor: string): Record<string, string> {
     { key: "50", lightness: 16, saturation: s * 0.65 },
     { key: "100", lightness: 20, saturation: s * 0.7 },
     { key: "200", lightness: 28, saturation: s * 0.75 },
-    { key: "300", lightness: 38, saturation: s * 0.8 },
-    { key: "400", lightness: 44, saturation: s * 0.9 },
-    { key: "500", lightness: 52, saturation: Math.min(1, s * 1.05) },
-    { key: "600", lightness: 60, saturation: Math.min(1, s * 1.05) },
-    { key: "700", lightness: 78, saturation: s },
+    { key: "300", lightness: 32, saturation: s * 0.85 },
+    { key: "400", lightness: 38, saturation: s * 0.9 },
+    { key: "500", lightness: 44, saturation: Math.min(1, s * 0.95) },
+    { key: "600", lightness: 50, saturation: Math.min(1, s * 0.95) },
+    { key: "700", lightness: 68, saturation: s },
     { key: "800", lightness: 85, saturation: s },
     { key: "900", lightness: 90, saturation: s * 0.95 },
     { key: "950", lightness: 95, saturation: s * 0.9 },
@@ -187,7 +187,7 @@ export function getTextColor(bgColor: string | undefined) {
   const b = parseInt(hex.substr(4, 2), 16);
   const brightness = (r * 299 + g * 587 + b * 114) / 1000;
 
-  return brightness > 145 ? "#1F2937" : "#FFFFFF";
+  return brightness > 165 ? "#1F2937" : "#FFFFFF";
 }
 
 export const PRESET_COLORS = [

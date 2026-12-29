@@ -134,7 +134,8 @@
   @apply transition-colors enabled:hover:bg-accent-hover enabled:active:bg-accent-hover;
 }
 @utility button-primary {
-  @apply button-primary-base button-primary-pointer disabled:button-disabled button-with-icon flex-none transition-shadow duration-200 shadow-e1;
+  @apply button-primary-base button-primary-pointer button-with-icon flex-none transition-shadow duration-200 shadow-e1;
+  @apply disabled:cursor-not-allowed disabled:border-line disabled:bg-surface-sunken disabled:text-ink-disabled disabled:shadow-none;
   @apply px-2.5;
 }
 @utility button-secondary {
