@@ -46,96 +46,102 @@ export function BotChannelList(props: Props) {
               const dropPlacement = () =>
                 dropTarget()?.id === channel.id ? dropTarget()?.placement : null;
               return (
-                <a
-                  href={props.hrefOf(channel.id)}
-                  draggable={canReorder()}
-                  data-tooltip={channel.title}
-                  data-tooltip-pos="right"
-                  onDragStart={(e) => {
-                    if (!canReorder()) return;
-                    setDraggedId(channel.id);
-                    e.dataTransfer?.setData(BOT_REORDER_MIME, channel.id);
-                    if (e.dataTransfer) e.dataTransfer.effectAllowed = "move";
-                  }}
-                  onDragOver={(e) => {
-                    const sourceId = draggedId();
-                    if (!sourceId || sourceId === channel.id) return;
-                    e.preventDefault();
-                    if (e.dataTransfer) e.dataTransfer.dropEffect = "move";
-                    const placement = placementFor(e.currentTarget, e.clientY);
-                    setDropTarget((current) =>
-                      current?.id === channel.id && current.placement === placement
-                        ? current
-                        : { id: channel.id, placement },
-                    );
-                  }}
-                  onDragLeave={(e) => {
-                    if (e.currentTarget.contains(e.relatedTarget as Node | null)) return;
-                    setDropTarget((current) =>
-                      current?.id === channel.id ? null : current,
-                    );
-                  }}
-                  onDrop={(e) => {
-                    const sourceId =
-                      draggedId() || e.dataTransfer?.getData(BOT_REORDER_MIME) || null;
-                    if (!sourceId) return;
-                    e.preventDefault();
-                    const placement =
-                      dropPlacement() ?? placementFor(e.currentTarget, e.clientY);
-                    setDraggedId(null);
-                    setDropTarget(null);
-                    if (sourceId === channel.id) return;
-                    props.onReorder?.(sourceId, channel.id, placement);
-                  }}
-                  onDragEnd={() => {
-                    setDraggedId(null);
-                    setDropTarget(null);
-                  }}
+                <div
                   class={cn(
-                    rowClass,
-                    props.activeId === channel.id
-                      ? "bg-surface-selected text-ink"
-                      : "hover:bg-surface-hover hover:text-ink active:bg-surface-active",
+                    "block",
                     draggedId() === channel.id && "opacity-50",
                     dropPlacement() === "before" &&
-                      "shadow-[0_-2px_0_0_var(--color-accent)]",
+                      "shadow-[0_-1px_0_0_var(--color-neutral-400)]",
                     dropPlacement() === "after" &&
-                      "shadow-[0_2px_0_0_var(--color-accent)]",
+                      "shadow-[0_1px_0_0_var(--color-neutral-400)]",
                   )}
                 >
-                  {}
-                  <div class="flex min-w-0 flex-1 items-center gap-2.5 text-ui">
-                    <BotAvatar
-                      avatar={channel.avatar}
-                      class="sidebar-bot-emoji-size h-[var(--sidebar-bot-avatar-size,1.35em)] w-[var(--sidebar-bot-avatar-size,1.35em)] rounded-full"
-                    />
-                    <span class="sidebar-label-fade min-w-0 flex-1 truncate">
-                      {channel.title}
-                    </span>
-                    <Show when={channel.visibility === "space"}>
-                      <span
-                        class="inline-flex @max-rail:hidden shrink-0 items-center text-ink-subtle"
-                        title="Shared with everyone in this space"
-                      >
-                        <Icon name="users" class="!h-3.5 !w-3.5" />
+                  <a
+                    href={props.hrefOf(channel.id)}
+                    draggable={canReorder()}
+                    data-tooltip={channel.title}
+                    data-tooltip-pos="right"
+                    onDragStart={(e) => {
+                      if (!canReorder()) return;
+                      setDraggedId(channel.id);
+                      e.dataTransfer?.setData(BOT_REORDER_MIME, channel.id);
+                      if (e.dataTransfer) e.dataTransfer.effectAllowed = "move";
+                    }}
+                    onDragOver={(e) => {
+                      const sourceId = draggedId();
+                      if (!sourceId || sourceId === channel.id) return;
+                      e.preventDefault();
+                      if (e.dataTransfer) e.dataTransfer.dropEffect = "move";
+                      const placement = placementFor(e.currentTarget, e.clientY);
+                      setDropTarget((current) =>
+                        current?.id === channel.id && current.placement === placement
+                          ? current
+                          : { id: channel.id, placement },
+                      );
+                    }}
+                    onDragLeave={(e) => {
+                      if (e.currentTarget.contains(e.relatedTarget as Node | null)) return;
+                      setDropTarget((current) =>
+                        current?.id === channel.id ? null : current,
+                      );
+                    }}
+                    onDrop={(e) => {
+                      const sourceId =
+                        draggedId() || e.dataTransfer?.getData(BOT_REORDER_MIME) || null;
+                      if (!sourceId) return;
+                      e.preventDefault();
+                      const placement =
+                        dropPlacement() ?? placementFor(e.currentTarget, e.clientY);
+                      setDraggedId(null);
+                      setDropTarget(null);
+                      if (sourceId === channel.id) return;
+                      props.onReorder?.(sourceId, channel.id, placement);
+                    }}
+                    onDragEnd={() => {
+                      setDraggedId(null);
+                      setDropTarget(null);
+                    }}
+                    class={cn(
+                      rowClass,
+                      props.activeId === channel.id
+                        ? "bg-surface-selected text-ink"
+                        : "hover:bg-surface-hover hover:text-ink active:bg-surface-active",
+                    )}
+                  >
+                    {}
+                    <div class="flex min-w-0 flex-1 items-center gap-2.5 text-ui">
+                      <BotAvatar
+                        avatar={channel.avatar}
+                        class="sidebar-bot-emoji-size h-[var(--sidebar-bot-avatar-size,1.35em)] w-[var(--sidebar-bot-avatar-size,1.35em)] rounded-full"
+                      />
+                      <span class="sidebar-label-fade min-w-0 flex-1 truncate">
+                        {channel.title}
                       </span>
-                    </Show>
-                    <Show when={channel.managedBy}>
+                      <Show when={channel.visibility === "space"}>
+                        <span
+                          class="inline-flex @max-rail:hidden shrink-0 items-center text-ink-subtle"
+                          title="Shared with everyone in this space"
+                        >
+                          <Icon name="users" class="!h-3.5 !w-3.5" />
+                        </span>
+                      </Show>
+                      <Show when={channel.managedBy}>
+                        <span
+                          class="ml-1.5 @max-rail:hidden shrink-0 rounded-pill bg-surface-sunken px-1.5 py-0.5 font-medium text-ink-subtle text-ui-xs"
+                          title={`Managed by ${manager()?.title ?? "another bot"}`}
+                        >
+                          Managed
+                        </span>
+                      </Show>
+                    </div>
+                    <Show when={channel.running}>
                       <span
-                        class="ml-1.5 @max-rail:hidden shrink-0 rounded-pill bg-surface-sunken px-1.5 py-0.5 font-medium text-ink-subtle text-ui-xs"
-                        title={`Managed by ${manager()?.title ?? "another bot"}`}
-                      >
-                        Managed
-                      </span>
+                        class="@max-rail:hidden h-1.5 w-1.5 shrink-0 animate-pulse rounded-full bg-accent"
+                        title="Answering"
+                      />
                     </Show>
-                  </div>
-                  <Show when={channel.running}>
-                    <span
-                      class="@max-rail:hidden h-1.5 w-1.5 shrink-0 animate-pulse rounded-full bg-accent"
-                      title="Answering"
-                    />
-                  </Show>
-                </a>
+                  </a>
+                </div>
               );
             }}
           </For>
