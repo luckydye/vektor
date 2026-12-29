@@ -3,6 +3,7 @@ import { createEffect, createSignal, on, Show } from "solid-js";
 import { Dynamic } from "solid-js/web";
 import { api } from "#api/client.ts";
 import { cn } from "#utils/cn.ts";
+import { Icon } from "./Icon.tsx";
 
 interface Props {
   title: string;
@@ -54,6 +55,11 @@ export function TitleEditor(props: Props) {
     setIsEditing(true);
   }
 
+  function cancelEditing() {
+    setLocalTitle(props.title);
+    setIsEditing(false);
+  }
+
   async function updateTitle() {
     if (localTitle() !== props.title) {
       if (!props.canEdit) {
@@ -87,11 +93,11 @@ export function TitleEditor(props: Props) {
   const titleTag = () => (variant() === "breadcrumb" ? "span" : "h1");
   const displayClasses = () =>
     variant() === "breadcrumb"
-      ? "flex h-7 items-center rounded-md px-2 font-normal text-ink transition-colors"
-      : "flex items-center gap-3 px-1 font-semibold text-title text-ink";
+      ? "group flex h-7 items-center rounded-md px-2 pt-px font-normal text-ink transition-[background-color,box-shadow]"
+      : "group flex items-center gap-2 rounded-control px-1 font-semibold text-title text-ink transition-colors";
   const inputClasses = () =>
     variant() === "breadcrumb"
-      ? "h-7 [field-sizing:content] rounded-md bg-surface-sunken px-2 font-normal text-ink outline-none transition-[background-color,box-shadow] placeholder:text-ink-subtle focus:ring-2 focus:ring-accent/30"
+      ? "h-7 [field-sizing:content] rounded-md bg-surface px-2 font-normal text-ink outline-none ring-1 ring-accent ring-inset transition-[background-color,box-shadow] placeholder:text-ink-subtle"
       : "flex-1 rounded-control bg-surface-sunken px-1 font-semibold text-title text-ink outline-none transition-[background-color,box-shadow] placeholder:text-ink-subtle focus:ring-2 focus:ring-accent/30";
 
   return (
@@ -109,13 +115,22 @@ export function TitleEditor(props: Props) {
               component={titleTag()}
               class={displayClasses()}
               classList={{
-                "cursor-text hover:bg-surface-hover": props.canEdit,
+                "cursor-text hover:bg-surface hover:ring-1 hover:ring-line-strong hover:ring-inset":
+                  props.canEdit && variant() === "breadcrumb",
+                "cursor-text hover:bg-surface-hover":
+                  props.canEdit && variant() !== "breadcrumb",
                 "cursor-default": !props.canEdit,
               }}
               title={localTitle()}
               onDblClick={() => props.canEdit && startEditing()}
             >
-              {localTitle() || "Untitled Document"}
+              <span>{localTitle() || "Untitled Document"}</span>
+              <Show when={props.canEdit && variant() !== "breadcrumb"}>
+                <Icon
+                  name="edit-entry"
+                  class="h-4 w-4 shrink-0 text-ink-subtle opacity-0 transition-opacity duration-150 group-hover:opacity-100"
+                />
+              </Show>
             </Dynamic>
           </div>
         }
@@ -130,6 +145,10 @@ export function TitleEditor(props: Props) {
           onBlur={updateTitle}
           onKeyDown={(event) => {
             if (event.key === "Enter") void updateTitle();
+            else if (event.key === "Escape") {
+              event.preventDefault();
+              cancelEditing();
+            }
           }}
         />
       </Show>

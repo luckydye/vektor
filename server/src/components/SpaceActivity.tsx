@@ -113,39 +113,50 @@ export function SpaceActivity() {
 
                   <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
                     <For each={recentDocuments()}>
-                      {(doc) => (
-                        <a
-                          href={spacePath(space().slug, `/doc/${doc.slug}`)}
-                          class="group flex min-w-0 flex-col justify-between gap-3.5 rounded-panel border border-line bg-surface-sunken/45 p-4 shadow-e1 transition-colors hover:border-line-strong hover:bg-surface-sunken/80 active:bg-surface-active"
-                        >
-                          <div class="flex items-center justify-between gap-2">
-                            <span class="inline-flex min-w-0 items-center gap-1.5 font-medium text-ink-muted text-ui-xs capitalize">
-                              <Icon
-                                class="h-3.5 w-3.5 shrink-0 text-ink-subtle group-hover:text-ink-muted"
-                                name={documentTypeIcon(doc.type)}
-                              />
-                              <span class="truncate">{doc.type || t("Document")}</span>
-                            </span>
-                            <Show when={doc.publishedRev === null}>
-                              <span class="shrink-0 rounded-pill border border-line bg-surface px-2 py-px font-medium text-ink-muted text-ui-xs">
-                                {t("Draft")}
-                              </span>
-                            </Show>
-                          </div>
+                      {(doc) => {
+                        const docUrl = () => spacePath(space().slug, `/doc/${doc.slug}`);
+                        return (
+                          <page-target
+                            class="block min-w-0 [&[data-dragging]]:opacity-50"
+                            attr:data-document-id={doc.id}
+                            attr:data-document-type={doc.type ?? undefined}
+                            attr:data-space-id={space().id}
+                            attr:data-document-url={docUrl()}
+                          >
+                            <a
+                              href={docUrl()}
+                              class="group flex h-full min-w-0 flex-col justify-between gap-3.5 rounded-panel border border-line bg-surface-sunken/45 p-4 shadow-e1 transition-colors hover:border-line-strong hover:bg-surface-sunken/80 active:bg-surface-active"
+                            >
+                              <div class="flex items-center justify-between gap-2">
+                                <span class="inline-flex min-w-0 items-center gap-1.5 font-medium text-ink-muted text-ui-xs capitalize">
+                                  <Icon
+                                    class="h-3.5 w-3.5 shrink-0 text-ink-subtle group-hover:text-ink-muted"
+                                    name={documentTypeIcon(doc.type)}
+                                  />
+                                  <span class="truncate">{doc.type || t("Document")}</span>
+                                </span>
+                                <Show when={doc.publishedRev === null}>
+                                  <span class="shrink-0 rounded-pill border border-line bg-surface px-2 py-px font-medium text-ink-muted text-ui-xs">
+                                    {t("Draft")}
+                                  </span>
+                                </Show>
+                              </div>
 
-                          <div class="min-w-0">
-                            <div class="truncate font-semibold text-ink text-ui-lg">
-                              {documentTitle(doc, lang)}
-                            </div>
-                            <div class="mt-0.5 truncate text-ink-subtle text-ui-xs">
-                              {formatRelativeTime(doc.updatedAt, lang, {
-                                style: "narrow",
-                                maxDays: 7,
-                              })}
-                            </div>
-                          </div>
-                        </a>
-                      )}
+                              <div class="min-w-0">
+                                <div class="truncate font-semibold text-ink text-ui-lg">
+                                  {documentTitle(doc, lang)}
+                                </div>
+                                <div class="mt-0.5 truncate text-ink-subtle text-ui-xs">
+                                  {formatRelativeTime(doc.updatedAt, lang, {
+                                    style: "narrow",
+                                    maxDays: 7,
+                                  })}
+                                </div>
+                              </div>
+                            </a>
+                          </page-target>
+                        );
+                      }}
                     </For>
                   </div>
                 </section>
