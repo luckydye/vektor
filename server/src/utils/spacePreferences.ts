@@ -22,6 +22,10 @@ export function isWorkflowCreationEnabled(
   return preferences?.[spacePreferenceKeys.workflowCreationEnabled] === "true";
 }
 
+/** What a refused workflow action says, so the caller knows the way out. */
+export const WORKFLOWS_DISABLED_MESSAGE =
+  "Workflows are disabled in this space. A manager can enable them under General in the space settings";
+
 export function isRepositoryCreationEnabled(
   preferences: Record<string, string> | null | undefined,
 ): boolean {

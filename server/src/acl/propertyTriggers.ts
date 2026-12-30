@@ -12,7 +12,10 @@ import {
 } from "#documents/properties.ts";
 import type { AccessServices } from "#services/services.ts";
 import { getSpace } from "#spaces/spaces.ts";
-import { isWorkflowCreationEnabled } from "#utils/spacePreferences.ts";
+import {
+  isWorkflowCreationEnabled,
+  WORKFLOWS_DISABLED_MESSAGE,
+} from "#utils/spacePreferences.ts";
 
 function writerOf(key: string, userId: string | undefined): string {
   if (!userId) {
@@ -28,7 +31,7 @@ export async function assertTriggersEnabled(
   spaceId: string,
 ): Promise<void> {
   if (!isWorkflowCreationEnabled((await getSpace(services, spaceId))?.preferences)) {
-    throw new PermissionDeniedError("Workflows are disabled for this space");
+    throw new PermissionDeniedError(WORKFLOWS_DISABLED_MESSAGE);
   }
 }
 

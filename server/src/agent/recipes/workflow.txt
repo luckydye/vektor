@@ -23,3 +23,8 @@ inputs; never guess a job id. If no job does what is asked, say so.
 The agent cannot create, list or delete workflow schedules: the schedule
 routes require a signed-in user and reject the agent's job token. Say so when
 asked to schedule a workflow.
+
+Creating a workflow document or a trigger is refused when the space has
+workflows disabled. Say that a manager can enable them under General in the
+space settings. Running a job directly with `run_extension_job` works
+regardless.

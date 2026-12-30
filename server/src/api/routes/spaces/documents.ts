@@ -36,6 +36,7 @@ import { normalizeTimestamp } from "#utils/datetime.ts";
 import {
   isRepositoryCreationEnabled,
   isWorkflowCreationEnabled,
+  WORKFLOWS_DISABLED_MESSAGE,
 } from "#utils/spacePreferences.ts";
 
 function propertyInitToSlugText(value: PropertyInit | undefined): string | undefined {
@@ -322,7 +323,7 @@ export const POST: ApiRouteHandler = (context) =>
     if (type === "workflow" || type === repositoryDocumentType) {
       const space = await getSpace(context.var.services, spaceId);
       if (type === "workflow" && !isWorkflowCreationEnabled(space?.preferences)) {
-        throw forbiddenResponse("Workflow creation is disabled for this space");
+        throw forbiddenResponse(WORKFLOWS_DISABLED_MESSAGE);
       }
       if (
         type === repositoryDocumentType &&
