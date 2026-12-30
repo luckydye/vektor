@@ -68,7 +68,7 @@ const VEKTOR_USAGE = `usage: vektor <tool> [json-arguments]   (arguments are rea
        vektor extension init <id>       (a new sandboxed app in ./<id>)
        vektor extension pull <id> [--draft]   (the source of an installed one, or of its draft)
        vektor extension draft <directory>     (saves an app for review)
-       vektor extension install <zip-file>    (installs without a review)
+       vektor extension upload <directory|.zip>  (installs without a review)
 `;
 
 type Subcommand = (
@@ -96,7 +96,7 @@ const SUBCOMMANDS: Record<
   },
   extension: {
     usage:
-      "usage: vektor extension init <id> | pull <id> [--draft] | draft <directory> | install <zip-file>\n",
+      "usage: vektor extension init <id> | pull <id> [--draft] | draft <directory> | upload <directory-or-zip>\n",
     requiredTool: "extension",
     run: extension,
   },
@@ -248,8 +248,66 @@ async function extension(args: string[], ctx: CommandContext, config: ToolConfig
     return await pullExtension(target, option === "--draft", ctx, config);
   }
   if (subcommand === "draft") return await draftExtension(target, ctx, config);
-  if (subcommand === "install") return await installExtension(target, ctx, config);
+  if (subcommand === "upload") return await uploadExtension(target, ctx, config);
   throw new UsageError();
+}
+
+/** Zips an app folder; the manifest inside names the archive. */
+async function zipApp(
+  directory: string,
+  ctx: CommandContext,
+): Promise<{ zip: Buffer; id: string }> {
+  const sources = new Map<string, string>();
+  await collectFiles(ctx, await existingPath(ctx, directory), "", sources);
+  const zip = createZipBuffer(
+    await Promise.all(
+      [...sources].map(async ([name, path]) => ({
+        name,
+        data: Buffer.from(await ctx.fs.readFileBuffer(path)),
+      })),
+    ),
+  );
+  return { zip, id: extractManifest(zip).id };
+}
+
+function zipForm(zip: Buffer, id: string): FormData {
+  const form = new FormData();
+  form.set(
+    "file",
+    new Blob([new Uint8Array(zip)], { type: "application/zip" }),
+    `${id}.zip`,
+  );
+  return form;
+}
+
+async function draftExtension(
+  directory: string,
+  ctx: CommandContext,
+  config: ToolConfig,
+) {
+  const { zip, id } = await zipApp(directory, ctx);
+  const draft = await apiRequest(config, spacePath(config, "/extension-drafts"), {
+    method: "POST",
+    body: zipForm(zip, id),
+  });
+  return printed(`${JSON.stringify(draft, null, 2)}\n`);
+}
+
+/** Installs without a review: a directory is zipped as it is, a zip passes through. */
+async function uploadExtension(
+  target: string,
+  ctx: CommandContext,
+  config: ToolConfig,
+) {
+  const zip = target.endsWith(".zip")
+    ? Buffer.from(await ctx.fs.readFileBuffer(await existingPath(ctx, target)))
+    : (await zipApp(target, ctx)).zip;
+  const { id } = extractManifest(zip);
+  const installed = await apiRequest(config, spacePath(config, "/extensions"), {
+    method: "POST",
+    body: zipForm(zip, id),
+  });
+  return printed(`${JSON.stringify(installed, null, 2)}\n`);
 }
 
 /** Unpacks an extension's package, which is also its source, into a new directory. */
@@ -286,50 +344,6 @@ async function pullExtension(
     await ctx.fs.writeFile(path, data);
   }
   return printed(files.map(({ name }) => `${id}/${name}\n`).join(""));
-}
-
-async function draftExtension(
-  directory: string,
-  ctx: CommandContext,
-  config: ToolConfig,
-) {
-  const sources = new Map<string, string>();
-  await collectFiles(ctx, await existingPath(ctx, directory), "", sources);
-  const zip = createZipBuffer(
-    await Promise.all(
-      [...sources].map(async ([name, path]) => ({
-        name,
-        data: Buffer.from(await ctx.fs.readFileBuffer(path)),
-      })),
-    ),
-  );
-  const { id } = extractManifest(zip);
-
-  const form = new FormData();
-  form.set(
-    "file",
-    new Blob([new Uint8Array(zip)], { type: "application/zip" }),
-    `${id}.zip`,
-  );
-  const draft = await apiRequest(config, spacePath(config, "/extension-drafts"), {
-    method: "POST",
-    body: form,
-  });
-  return printed(`${JSON.stringify(draft, null, 2)}\n`);
-}
-
-async function installExtension(file: string, ctx: CommandContext, config: ToolConfig) {
-  const path = await existingPath(ctx, file);
-  const zip = Buffer.from(await ctx.fs.readFileBuffer(path));
-  extractManifest(zip);
-
-  const form = new FormData();
-  form.set("file", new Blob([zip], { type: "application/zip" }), posix.basename(path));
-  const installed = await apiRequest(config, spacePath(config, "/extensions"), {
-    method: "POST",
-    body: form,
-  });
-  return printed(`${JSON.stringify(installed, null, 2)}\n`);
 }
 
 async function initExtension(id: string, ctx: CommandContext) {

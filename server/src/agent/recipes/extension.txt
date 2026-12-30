@@ -1,6 +1,6 @@
 ---
 title: Build an in-page extension
-keywords: extension, plugin, action, command, suggestion, block, presence, install, package, zip
+keywords: extension, plugin, action, command, suggestion, block, presence, install, upload, package, zip
 ---
 
 For a tool, dashboard or view of its own build an app instead (recipe `app`).
@@ -159,7 +159,7 @@ export function activate(ctx) {
 Call `room.update(nextState)` to publish local presence changes. Presence rooms
 are ephemeral and must not be used as document storage.
 
-### Package and install
+### Package and upload
 
 Write already bundled browser JavaScript into `dist`. Zip from inside the
 directory so `manifest.json` is at the ZIP root:
@@ -168,7 +168,7 @@ directory so `manifest.json` is at the ZIP root:
 cd my-ext
 zip ../my-ext.zip .
 zipinfo ../my-ext.zip
-vektor extension install ../my-ext.zip
+vektor extension upload ../my-ext.zip
 ```
 
 The `zipinfo` listing must show `manifest.json` and every declared entry at the

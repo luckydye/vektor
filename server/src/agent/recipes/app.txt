@@ -32,8 +32,8 @@ The user watches the draft while you work, so save only what is meant to run: ne
 a probe or a half-finished app. This recipe is the complete reference of what
 "vektor" exports and which elements exist.
 
-A space keeps one draft per app: saving again replaces it. Never use `install`
-unless the user explicitly asks to skip the review.
+A space keeps one draft per app: saving again replaces it. Never use
+`extension upload` unless the user explicitly asks to skip the review.
 
 ## Files
 

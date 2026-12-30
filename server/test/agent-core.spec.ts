@@ -438,14 +438,7 @@ describe("Vektor's agent", () => {
 
     try {
       expect((await bash.exec("vektor extension init test-extension")).exitCode).toBe(0);
-      expect(
-        (
-          await bash.exec(
-            "cd test-extension && zip ../test-extension.zip manifest.json app",
-          )
-        ).exitCode,
-      ).toBe(0);
-      const result = await bash.exec("vektor extension install test-extension.zip");
+      const result = await bash.exec("vektor extension upload test-extension");
       expect(result.exitCode).toBe(0);
       expect(JSON.parse(result.stdout)).toEqual({ id: "test-extension" });
     } finally {
