@@ -233,7 +233,9 @@ loading, empty and filled state, and make it work on a phone.
 ## Jobs
 
 Jobs run in Vektor's sandboxed Boa JavaScript VM, not Node or worker_threads.
-Add a job definition to the manifest:
+Add a job definition to the manifest; the `description` fields are what the
+agent reads (via `list_extensions`) to call the job from a workflow, so say
+what the job and each field mean:
 
 ```json
 {
@@ -241,15 +243,21 @@ Add a job definition to the manifest:
     {
       "id": "word-count",
       "name": "Word Count",
-      "entry": "dist/word-count.js",
-      "inputs": { "documentId": { "type": "string", "required": true } },
-      "outputs": { "words": { "type": "text" } }
+      "description": "Counts the words in a document's content.",
+      "entry": "app/jobs/word-count.js",
+      "inputs": {
+        "documentId": { "type": "string", "required": true, "description": "Document to count" }
+      },
+      "outputs": {
+        "words": { "type": "string", "description": "Number of words" }
+      }
     }
   ]
 }
 ```
 
-Job entry:
+The entry is one self-contained file inside `app/`, the source the app ships:
+no `import`, `export`, `require`, or `node:*` usage in it.
 
 ```js
 const { documentId } = input;
@@ -262,9 +270,20 @@ await output({
 });
 ```
 
-- Job bundles contain no `import`, `export`, `require`, or `node:*` usage.
-- Results go through `output()`; throwing fails the run.
-- Available capabilities include document operations, `fetch`, `apiFetch`,
-  `uploadArtifact`, secrets, archives, spreadsheets, scratch storage, cache,
-  timers, and `agentPrompt`. Use the canonical extension documentation for
-  exact signatures.
+- The job reads its arguments from the `input` global and calls `output()`
+  once, last. Throwing fails the run; the message lands in the run log. The
+  app calls its own job with `runJob("word-count", { documentId })`.
+- Globals a job can use: `input`, `output()`, `log()`; the documents
+  `readDocument`, `writeDocument`, `createDocument`, `searchDocuments`;
+  `uploadArtifact` (a permanent space upload URL), `getSecret`,
+  `notifyInitiator` (emails the user who started the run); `fetch` (the public
+  internet — loopback and private ranges are refused) and `apiFetch` (this
+  instance's own API, as the run); `agentPrompt` (one agent turn, returns
+  `{ sessionId, text }`, pass `{ sessionId }` to continue; needs a run that a
+  user started); the native helpers `hash`, `hmac`, `image`, `zip`,
+  `spreadsheet`; `scratch` (a private directory, discarded after the run),
+  `exec` (the allowlisted conversion tools), `jobCache` (a per-job disk cache
+  that can be evicted) and `sleep`.
+- Binary results: `output({ thumb: { type: "blob", bytes, mimeType, name } })`
+  reaches the caller as a fetchable URL that expires with the job cache; for
+  something permanent use `uploadArtifact`.
