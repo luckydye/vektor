@@ -1,5 +1,6 @@
 import type { JSX } from "solid-js";
 import { Show } from "solid-js";
+import { cn } from "#utils/cn.ts";
 import { Icon, type IconName } from "./Icon.tsx";
 import "@atrium-ui/elements/tabs";
 
@@ -16,7 +17,7 @@ interface TabsProps {
 export function TabsList(props: { class?: string; children: JSX.Element }) {
   return (
     <a-tabs-list
-      class={`inline-flex h-9 max-w-full items-center gap-1 overflow-x-auto rounded-control border border-line bg-surface px-1 max-md:h-11 ${props.class ?? ""}`}
+      class={`inline-flex h-auto max-w-full items-center overflow-x-auto rounded-none border-0 bg-transparent p-0 ${props.class ?? ""}`}
     >
       {props.children}
     </a-tabs-list>
@@ -51,6 +52,26 @@ function TabPill(props: { icon?: IconName; children: JSX.Element }) {
 const TAB_CLASS =
   "group/tab inline-flex h-7 max-md:h-9 items-center justify-center rounded-sm text-label opacity-60 hover:opacity-100 [&[aria-selected=true]]:opacity-100 [&[selected]]:opacity-100";
 
+/** Page-level tabs in the underline style of the settings layout. */
+const UNDERLINE_TAB_CLASS = cn(
+  "group/tab relative mr-6 inline-flex h-10 flex-none items-center px-0.5 whitespace-nowrap font-medium text-ui text-ink-subtle transition-colors last:mr-0",
+  "hover:text-ink [&[aria-selected=true]]:text-ink [&[selected]]:text-ink",
+  "after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:rounded-full after:bg-transparent after:content-['']",
+  "[&[aria-selected=true]]:after:bg-accent [&[selected]]:after:bg-accent",
+  "[&[inert]]:opacity-40",
+);
+
+function TabLabel(props: { icon?: IconName; children: JSX.Element }) {
+  return (
+    <span class="inline-flex items-center gap-1.5">
+      <Show when={props.icon}>
+        {(icon) => <Icon class="h-[15px] w-[15px]" name={icon()} />}
+      </Show>
+      {props.children}
+    </span>
+  );
+}
+
 interface TabProps {
   selected?: boolean;
   icon?: IconName;
@@ -62,9 +83,9 @@ export function Tab(props: TabProps) {
   return (
     <a-tabs-tab
       attr:selected={props.selected ? "" : undefined}
-      class={`${TAB_CLASS} ${props.class ?? ""}`}
+      class={`${UNDERLINE_TAB_CLASS} ${props.class ?? ""}`}
     >
-      <TabPill icon={props.icon}>{props.children}</TabPill>
+      <TabLabel icon={props.icon}>{props.children}</TabLabel>
     </a-tabs-tab>
   );
 }

@@ -12,7 +12,7 @@ import {
 import { Portal } from "solid-js/web";
 import type { ExtensionInfo, WorkflowRunStatus } from "#api/ApiClient.ts";
 import { api } from "#api/client.ts";
-import { useCursorPagedList } from "#composeables/useCursorPagedList.ts";
+import { useInfiniteQuery, useQueryClient } from "#composeables/query.ts";
 import { useSeriesPoints } from "#composeables/useSeries.ts";
 import { useSpace } from "#composeables/useSpace.ts";
 import { useLocale } from "#composeables/useTranslation.ts";
@@ -84,19 +84,17 @@ type ATabsEl = HTMLElement & {
   selectTabByIndex: (index: number, focus?: boolean) => void;
 };
 
-const HISTORY_ROW_HEIGHT = 68;
-const HISTORY_PAGER_HEIGHT = 72;
-const MIN_WORKFLOW_RUNS_PAGE_SIZE = 5;
+const RUNS_PAGE_SIZE = 10;
 
 const HISTORY_TAB_INDEX = 2;
 
 const statusBadgeClass: Record<string, string> = {
-  pending: "bg-neutral-100 text-neutral-500",
-  running: "bg-blue-100 dark:bg-blue-900/40 text-blue-700 dark:text-blue-400",
+  pending: "bg-surface-sunken text-ink-subtle",
+  running: "bg-info-soft text-info-text",
   completed:
-    "bg-emerald-100 dark:bg-emerald-900/40 text-emerald-700 dark:text-emerald-400",
-  failed: "bg-red-100 dark:bg-red-900/40 text-red-700 dark:text-red-400",
-  cancelled: "bg-neutral-100 text-neutral-400",
+    "bg-success-soft text-success-text",
+  failed: "bg-danger-soft text-danger-text",
+  cancelled: "bg-surface-sunken text-ink-subtle",
 };
 
 function unwrapOutputValue(val: unknown): string | null {
@@ -185,7 +183,6 @@ export function WorkflowView(props: Props) {
   let workflowTabsEl: ATabsEl | undefined;
   let workflowContainerEl: HTMLDivElement | undefined;
   let historySidebarEl: HTMLElement | undefined;
-  const [runsPageSize, setRunsPageSize] = createSignal(10);
   let selectedWorkflowTabIndex = 0;
 
   function selectWorkflowTab(index: number, focus = true) {
@@ -227,30 +224,51 @@ export function WorkflowView(props: Props) {
     animateWorkflowTabPanel(index, direction);
   }
 
+  const queryClient = useQueryClient();
+
   const {
-    items: fetchedRuns,
-    isFetching: isFetchingRuns,
-    hasPrevPage: hasPrevRunsPage,
-    hasNextPage: hasNextRunsPage,
-    nextPage: nextRunsPage,
-    prevPage: prevRunsPage,
-    refresh: refreshRuns,
-  } = useCursorPagedList<RunSummary>({
+    data: runsData,
+    fetchNextPage: fetchNextRunsPage,
+    hasNextPage: hasMoreRuns,
+    isFetchingNextPage: isFetchingMoreRuns,
+    isLoading: isLoadingRuns,
+  } = useInfiniteQuery({
     queryKey: createMemo(() => ["workflow_runs", props.spaceId, props.documentId]),
-    fetcher: async ({ limit, cursor }) => {
-      const page = await api.workflows.listRuns(props.spaceId, {
+    queryFn: async ({ pageParam }: { pageParam: string | undefined }) =>
+      await api.workflows.listRuns(props.spaceId, {
         filterDocumentId: props.documentId,
-        limit,
-        cursor,
-      });
-      return { items: page.runs, nextCursor: page.nextCursor ?? null };
-    },
-    pageSize: runsPageSize,
+        limit: RUNS_PAGE_SIZE,
+        cursor: pageParam,
+      }),
+    getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,
+    initialPageParam: undefined,
   });
 
-  const runList = createMemo(() =>
-    fetchedRuns().filter((run) => run.documentId === props.documentId),
-  );
+  // Pages are cursor-anchored, so after new runs arrive a refreshed first page
+  // can overlap the next one; the first sight of a run wins.
+  const runList = createMemo(() => {
+    const runs = runsData()?.pages.flatMap((page) => page.runs) ?? [];
+    return [...new Map(runs.map((run) => [run.runId, run])).values()].filter(
+      (run) => run.documentId === props.documentId,
+    );
+  });
+
+  async function refreshRuns() {
+    const firstPage = await api.workflows.listRuns(props.spaceId, {
+      filterDocumentId: props.documentId,
+      limit: RUNS_PAGE_SIZE,
+    });
+    // Splice the fresh first page in front of the older, cursor-anchored pages;
+    // a plain refetch would collapse the accumulated list back to one page.
+    queryClient.setQueryData<{
+      pages: { runs: RunSummary[]; nextCursor: string | null }[];
+      pageParams: (string | undefined)[];
+    }>(["workflow_runs", props.spaceId, props.documentId], (old) =>
+      old
+        ? { pageParams: old.pageParams, pages: [firstPage, ...old.pages.slice(1)] }
+        : undefined,
+    );
+  }
 
   function runIdFromUrl(): string | null {
     const runParam = new URLSearchParams(window.location.search).get("run")?.trim();
@@ -343,20 +361,6 @@ export function WorkflowView(props: Props) {
     void selectRun(runId);
     selectWorkflowTab(0);
   }
-
-  onMount(() => {
-    const sidebarEl = historySidebarEl;
-    if (!sidebarEl) return;
-    const sizeObserver = new ResizeObserver(() => {
-      if (getComputedStyle(sidebarEl).display === "none") return;
-      const rows = Math.floor(
-        (sidebarEl.clientHeight - HISTORY_PAGER_HEIGHT) / HISTORY_ROW_HEIGHT,
-      );
-      setRunsPageSize(Math.max(MIN_WORKFLOW_RUNS_PAGE_SIZE, rows));
-    });
-    sizeObserver.observe(sidebarEl);
-    onCleanup(() => sizeObserver.disconnect());
-  });
 
   onMount(() => {
     const containerEl = workflowContainerEl;
@@ -629,11 +633,10 @@ export function WorkflowView(props: Props) {
   const historyProps = () => ({
     runs: runList(),
     selectedRunId: selectedRunId(),
-    hasPrevPage: hasPrevRunsPage(),
-    hasNextPage: hasNextRunsPage(),
-    busy: isFetchingRuns(),
-    onPrev: prevRunsPage,
-    onNext: nextRunsPage,
+    hasMore: hasMoreRuns(),
+    loading: isLoadingRuns(),
+    busy: isFetchingMoreRuns(),
+    onLoadMore: () => void fetchNextRunsPage(),
   });
 
   return (
@@ -642,7 +645,7 @@ export function WorkflowView(props: Props) {
         <Portal mount={breadcrumbSlot() as HTMLElement}>
           <a
             href={sourceExtensionHref() as string}
-            class="inline-flex items-center gap-1.5 text-neutral-400 text-size-medium transition-colors hover:text-neutral-600"
+            class="inline-flex h-7 items-center gap-1.5 rounded-md px-2 text-ink-muted text-ui transition-colors hover:bg-surface-hover hover:text-ink"
           >
             <Icon class="h-4 w-4" name="chevron-left-thin" />
             Back
@@ -657,9 +660,9 @@ export function WorkflowView(props: Props) {
         <div class="mx-auto flex @4xl/workflow:grid min-h-0 w-full flex-1 @4xl/workflow:grid-cols-[20rem_minmax(0,1fr)] flex-col">
           <aside
             ref={historySidebarEl}
-            class="page-spacing @4xl/workflow:flex hidden min-h-0 min-w-0 flex-col border-neutral-100 @4xl/workflow:border-r pt-1"
+            class="@4xl/workflow:flex hidden min-h-0 min-w-0 flex-col border-line px-xs pt-2xs @4xl/workflow:border-r md:px-s"
           >
-            <h3 class="mb-2 shrink-0 font-semibold text-neutral-400 text-size-extra-small uppercase tracking-[0.12em]">
+            <h3 class="mb-2 flex h-10 shrink-0 items-center font-semibold text-ink-subtle text-size-extra-small uppercase tracking-[0.12em]">
               History
             </h3>
             <div class="min-h-0 flex-1 overflow-y-auto pr-3 pb-12">
@@ -670,12 +673,12 @@ export function WorkflowView(props: Props) {
             </div>
           </aside>
 
-          <div class="min-h-0 min-w-0 flex-1 space-y-8 overflow-y-auto px-xs pt-1 pb-12 md:px-s">
+          <div class="min-h-0 min-w-0 flex-1 space-y-8 overflow-y-auto px-xs pt-2xs pb-12 md:px-s">
             <a-tabs
               ref={workflowTabsEl as never}
               on:tab-selected={handleWorkflowTabSelected}
             >
-              <div class="flex flex-wrap items-center justify-between gap-4">
+              <div class="flex flex-wrap items-center justify-between gap-4 border-line border-b">
                 <TabsList>
                   <Tab>Results</Tab>
                   <Tab>Run Details</Tab>
@@ -685,7 +688,7 @@ export function WorkflowView(props: Props) {
                 <div class="flex items-center gap-3">
                   <Show when={selectedRunCreatedAt()}>
                     {(createdAt) => (
-                      <span class="text-neutral-400 text-size-small">
+                      <span class="text-ink-subtle text-size-small">
                         {formatDateTime(createdAt(), lang)}
                       </span>
                     )}
@@ -696,7 +699,7 @@ export function WorkflowView(props: Props) {
                         <span
                           class={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 font-medium text-size-medium capitalize ${
                             statusBadgeClass[detail().status] ??
-                            "bg-neutral-100 text-neutral-500"
+                            "bg-surface-sunken text-ink-subtle"
                           }`}
                         >
                           <Show
@@ -719,43 +722,43 @@ export function WorkflowView(props: Props) {
                 <div class="space-y-4 pt-4">
                   <Show when={isSelectedRunActive()}>
                     <section
-                      class="relative overflow-hidden rounded-xl border border-sky-100 bg-[linear-gradient(135deg,rgba(240,249,255,0.9),rgba(255,255,255,0.96)_55%,rgba(236,253,245,0.8))] p-5 shadow-[0_8px_24px_rgba(14,116,144,0.08)] dark:border-sky-900/50 dark:bg-[linear-gradient(135deg,rgba(12,74,110,0.2),rgba(23,23,23,0.96)_55%,rgba(6,78,59,0.2))]"
+                      class="relative overflow-hidden rounded-xl border border-info-line bg-info-soft p-5"
                       aria-live="polite"
                     >
-                      <div class="absolute -top-16 -right-12 h-40 w-40 rounded-full bg-sky-200/25 blur-3xl dark:bg-sky-500/10" />
+                      <div class="absolute -top-16 -right-12 h-40 w-40 rounded-full bg-info/10 blur-3xl" />
                       <div class="relative space-y-5">
                         <div class="flex items-start justify-between gap-4">
                           <div class="flex items-start gap-3">
-                            <div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-sky-100 text-sky-600 shadow-inner shadow-sky-200/60 dark:bg-sky-900/50 dark:text-sky-300 dark:shadow-none">
+                            <div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-surface text-info-text">
                               <Icon class="h-5 w-5 animate-spin" name="spinner" />
                             </div>
                             <div>
-                              <p class="font-semibold text-neutral-800">
+                              <p class="font-semibold text-ink">
                                 Your workflow is in progress
                               </p>
-                              <p class="mt-0.5 text-neutral-500 text-size-small">
+                              <p class="mt-0.5 text-ink-muted text-size-small">
                                 {activeRunPhase()}
                               </p>
                             </div>
                           </div>
-                          <span class="rounded-full border border-sky-200 bg-white/70 px-2.5 py-1 font-semibold text-size-extra-small text-sky-700 uppercase tracking-[0.1em] dark:border-sky-800 dark:bg-sky-950/30 dark:text-sky-300">
+                          <span class="rounded-full border border-info-line bg-surface px-2.5 py-1 font-semibold text-size-extra-small text-info-text uppercase tracking-[0.1em]">
                             Working
                           </span>
                         </div>
 
                         <div>
-                          <div class="relative h-1.5 overflow-hidden rounded-full bg-sky-100 dark:bg-sky-950/70">
-                            <div class="absolute inset-y-0 w-1/3 animate-workflow-progress rounded-full bg-[linear-gradient(90deg,transparent,rgba(14,165,233,0.95),transparent)] motion-reduce:translate-x-full motion-reduce:animate-none" />
+                          <div class="relative h-1.5 overflow-hidden rounded-full bg-info-line">
+                            <div class="absolute inset-y-0 w-1/3 animate-workflow-progress rounded-full bg-[linear-gradient(90deg,transparent,var(--color-info),transparent)] motion-reduce:translate-x-full motion-reduce:animate-none" />
                           </div>
                         </div>
 
                         <Show when={recentActivity().length}>
-                          <div class="border-sky-100/80 border-t pt-3 dark:border-sky-900/60">
+                          <div class="border-info-line border-t pt-3">
                             <div class="mb-2 flex items-center justify-between gap-3">
-                              <span class="font-semibold text-neutral-400 text-size-extra-small uppercase tracking-[0.12em]">
+                              <span class="font-semibold text-ink-subtle text-size-extra-small uppercase tracking-[0.12em]">
                                 Recent activity
                               </span>
-                              <span class="text-neutral-400 text-size-extra-small">
+                              <span class="text-ink-subtle text-size-extra-small">
                                 {logLines().length} updates
                               </span>
                             </div>
@@ -765,8 +768,8 @@ export function WorkflowView(props: Props) {
                                   <div
                                     class="flex min-w-0 items-center gap-2 text-size-small"
                                     classList={{
-                                      "text-neutral-700": activity.isLatest,
-                                      "text-neutral-400": !activity.isLatest,
+                                      "text-ink": activity.isLatest,
+                                      "text-ink-subtle": !activity.isLatest,
                                     }}
                                     style={{
                                       "view-transition-name": viewTransitionName(
@@ -778,8 +781,8 @@ export function WorkflowView(props: Props) {
                                     <span
                                       class="h-1.5 w-1.5 shrink-0 rounded-full"
                                       classList={{
-                                        "animate-pulse bg-sky-500": activity.isLatest,
-                                        "bg-neutral-300": !activity.isLatest,
+                                        "animate-pulse bg-info": activity.isLatest,
+                                        "bg-ink-disabled": !activity.isLatest,
                                       }}
                                     />
                                     <span class="truncate" title={activity.message}>
@@ -821,9 +824,9 @@ export function WorkflowView(props: Props) {
                               href={artifact().url}
                               target="_blank"
                               rel="noreferrer"
-                              class="inline-flex items-center gap-2 rounded-lg border border-neutral-200 bg-white px-4 py-2.5 font-medium text-neutral-800 text-size-medium transition-colors hover:border-sky-300 hover:bg-sky-50 dark:bg-neutral-100 dark:hover:border-neutral-300 dark:hover:bg-neutral-200"
+                              class="inline-flex items-center gap-2 rounded-lg border border-line bg-surface px-4 py-2.5 font-medium text-ink text-size-medium transition-colors hover:border-line-strong hover:bg-surface-hover"
                             >
-                              <Icon class="h-4 w-4 text-neutral-400" name="download" />
+                              <Icon class="h-4 w-4 text-ink-subtle" name="download" />
                               Result JSON
                             </a>
                           )}
@@ -832,9 +835,9 @@ export function WorkflowView(props: Props) {
                         <Show when={outputDocumentId() && outputDocumentHref()}>
                           <a
                             href={outputDocumentHref() as string}
-                            class="inline-flex items-center gap-2 rounded-lg border border-neutral-200 bg-white px-4 py-2.5 font-medium text-neutral-800 text-size-medium transition-colors hover:border-sky-300 hover:bg-sky-50 dark:bg-neutral-100 dark:hover:border-neutral-300 dark:hover:bg-neutral-200"
+                            class="inline-flex items-center gap-2 rounded-lg border border-line bg-surface px-4 py-2.5 font-medium text-ink text-size-medium transition-colors hover:border-line-strong hover:bg-surface-hover"
                           >
-                            <Icon class="h-4 w-4 text-neutral-400" name="document" />
+                            <Icon class="h-4 w-4 text-ink-subtle" name="document" />
                             {outputDocumentTitle() ?? "Open document"}
                           </a>
                         </Show>
@@ -844,17 +847,17 @@ export function WorkflowView(props: Props) {
                             href={selectedRunFileUrl() as string}
                             target="_blank"
                             rel="noreferrer"
-                            class="inline-flex items-center gap-2 rounded-lg border border-neutral-200 bg-white px-4 py-2.5 font-medium text-neutral-800 text-size-medium transition-colors hover:border-sky-300 hover:bg-sky-50 dark:bg-neutral-100 dark:hover:border-neutral-300 dark:hover:bg-neutral-200"
+                            class="inline-flex items-center gap-2 rounded-lg border border-line bg-surface px-4 py-2.5 font-medium text-ink text-size-medium transition-colors hover:border-line-strong hover:bg-surface-hover"
                           >
                             <Icon
-                              class="h-4 w-4 text-neutral-400"
+                              class="h-4 w-4 text-ink-subtle"
                               name="file-attachment"
                             />
                             {selectedRunFileName()}
                           </a>
                           <button
                             type="button"
-                            class="inline-flex items-center gap-1.5 rounded-lg border border-neutral-200 bg-white px-3 py-2.5 text-neutral-500 text-size-medium transition-colors hover:border-neutral-300 hover:bg-neutral-50 dark:bg-neutral-100"
+                            class="inline-flex items-center gap-1.5 rounded-lg border border-line bg-surface px-3 py-2.5 text-ink-subtle text-size-medium transition-colors hover:border-line-strong hover:bg-surface-hover"
                             title="Download"
                             onClick={() =>
                               void downloadFile(
@@ -878,7 +881,7 @@ export function WorkflowView(props: Props) {
                           !selectedRunDetail()?.resultArtifact
                         }
                       >
-                        <p class="text-neutral-400 text-size-medium">No output</p>
+                        <p class="text-ink-subtle text-size-medium">No output</p>
                       </Show>
                     </Show>
                   </Show>
@@ -891,7 +894,15 @@ export function WorkflowView(props: Props) {
                     }
                   >
                     <div class="space-y-3">
-                      <p class="text-red-600 text-size-medium">
+                      <p
+                        class="text-size-medium"
+                        classList={{
+                          "text-danger-text":
+                            selectedRunDetail()?.status !== "cancelled",
+                          "text-ink-subtle":
+                            selectedRunDetail()?.status === "cancelled",
+                        }}
+                      >
                         {selectedRunDetail()?.error ??
                           (selectedRunDetail()?.status === "cancelled"
                             ? "Run cancelled."
@@ -899,7 +910,7 @@ export function WorkflowView(props: Props) {
                       </p>
                       <button
                         type="button"
-                        class="inline-flex items-center gap-2 rounded-md bg-neutral-900 px-3 py-1.5 font-medium text-size-medium text-white transition-colors hover:bg-neutral-700 disabled:cursor-not-allowed disabled:opacity-40 dark:bg-neutral-100 dark:text-neutral-900 dark:hover:bg-neutral-300"
+                        class="inline-flex items-center gap-2 rounded-md bg-accent px-3 py-1.5 font-medium text-size-medium text-ink-on-accent transition-colors hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-40"
                         disabled={retrying()}
                         title="Start a new run, replaying already-completed steps from cache"
                         onClick={() => void retrySelectedRun()}
@@ -913,7 +924,7 @@ export function WorkflowView(props: Props) {
                         {retrying() ? "Retrying…" : "Retry"}
                       </button>
                       <Show when={retryError()}>
-                        <p class="text-red-600 text-size-small">{retryError()}</p>
+                        <p class="text-danger-text text-size-small">{retryError()}</p>
                       </Show>
                     </div>
                   </Show>
@@ -925,7 +936,7 @@ export function WorkflowView(props: Props) {
                       !canRetrySelectedRun()
                     }
                   >
-                    <p class="text-neutral-400 text-size-medium">
+                    <p class="text-ink-subtle text-size-medium">
                       {!selectedRunDetail()
                         ? (selectedRunError() ??
                           "Select a run from History to see results.")
@@ -940,26 +951,26 @@ export function WorkflowView(props: Props) {
                   <Show when={selectedRunInputs()}>
                     {(inputs) => (
                       <div>
-                        <div class="mb-2 font-medium text-neutral-500 text-size-small uppercase tracking-wide">
+                        <div class="mb-2 font-medium text-ink-muted text-size-small uppercase tracking-wide">
                           Input fields
                         </div>
-                        <div class="grid h-9 grid-cols-[180px_1fr] items-center border-neutral-100 border-b bg-neutral-50 transition-colors">
-                          <div class="px-4 font-medium text-neutral-500 text-size-small uppercase tracking-wide">
+                        <div class="grid h-9 grid-cols-[180px_1fr] items-center border-line border-b bg-surface-sunken transition-colors">
+                          <div class="px-4 font-medium text-ink-muted text-size-small uppercase tracking-wide">
                             Field
                           </div>
-                          <div class="pr-4 font-medium text-neutral-500 text-size-small uppercase tracking-wide">
+                          <div class="pr-4 font-medium text-ink-muted text-size-small uppercase tracking-wide">
                             Value
                           </div>
                         </div>
                         <div>
                           <For each={Object.entries(inputs())}>
                             {([key, val]) => (
-                              <div class="border-neutral-100 border-b transition-colors hover:bg-neutral-50">
+                              <div class="border-line border-b transition-colors hover:bg-surface-hover">
                                 <div class="grid grid-cols-[180px_1fr] items-center text-size-medium">
-                                  <div class="truncate px-4 py-2.5 font-medium font-mono text-neutral-500 text-size-extra-small">
+                                  <div class="truncate px-4 py-2.5 font-medium font-mono text-ink-muted text-size-extra-small">
                                     {key}
                                   </div>
-                                  <pre class="overflow-x-auto whitespace-pre-wrap break-all px-0 py-2.5 pr-4 text-neutral-700 text-size-small">
+                                  <pre class="overflow-x-auto whitespace-pre-wrap break-all px-0 py-2.5 pr-4 text-ink text-size-small">
                                     {typeof val === "object"
                                       ? JSON.stringify(val, null, 2)
                                       : String(val)}
@@ -974,8 +985,8 @@ export function WorkflowView(props: Props) {
                   </Show>
 
                   <Show when={allLogs().length > 0}>
-                    <div class="flex flex-col rounded-lg bg-neutral-950 p-4 dark:bg-neutral-50">
-                      <div class="text-neutral-400 text-size-small">Logs</div>
+                    <div class="flex flex-col rounded-control bg-surface-sunken p-4">
+                      <div class="text-ink-subtle text-size-small">Logs</div>
                       <div class="mt-2 max-h-[400px] w-full overflow-x-auto">
                         <div class="space-y-0.5 font-mono text-size-extra-small">
                           <For each={allLogs()}>
@@ -983,9 +994,8 @@ export function WorkflowView(props: Props) {
                               <div class="flex gap-3">
                                 <span
                                   classList={{
-                                    "text-red-400": entry.isError,
-                                    "text-neutral-300 dark:text-neutral-600":
-                                      !entry.isError,
+                                    "text-danger-text": entry.isError,
+                                    "text-ink-muted": !entry.isError,
                                   }}
                                 >
                                   {entry.line}
@@ -999,7 +1009,7 @@ export function WorkflowView(props: Props) {
                   </Show>
 
                   <Show when={!selectedRunInputs() && allLogs().length === 0}>
-                    <p class="text-neutral-400 text-size-medium">No details available.</p>
+                    <p class="text-ink-subtle text-size-medium">No details available.</p>
                   </Show>
                 </div>
               </a-tabs-panel>
