@@ -382,7 +382,7 @@ export function DocumentGroupedList(props: Props) {
                           <Show when={group.previews.length > 0}>
                             {}
                             <FilePreviews
-                              class="mb-4 rounded-card border border-line bg-surface px-[2.375rem] py-4 max-md:grid-cols-3 max-md:gap-2 max-md:border-0 max-md:bg-transparent max-md:p-0"
+                              class="mb-4 max-md:grid-cols-3 max-md:gap-2"
                               items={group.previews}
                               selectedIds={selectedIds()}
                               onToggleSelect={toggleSelect}
