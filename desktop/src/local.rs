@@ -134,6 +134,7 @@ fn run(key: &str, states: &UnboundedSender<State>) -> Result<std::process::ExitS
         .env("VEKTOR_NO_AUTH_KEY", key)
         .env("VEKTOR_SPACES_OVERVIEW", "0")
         .env("VEKTOR_ERROR_REPORTS", "0")
+        .env("VEKTOR_JOB_FETCH_ALLOW_PRIVATE", "1")
         .env("AUTH_SECRET", secret)
         .current_dir(&directory)
         .stdin(Stdio::piped())

@@ -234,10 +234,7 @@ function formatToolPreview(
     return formatBashResultPreview(message, result, messages);
   }
 
-  if (
-    message.toolName === "get_document" ||
-    message.toolName === "get_current_document"
-  ) {
+  if (message.toolName === "get_document") {
     const summary = summarizeDocumentLikeResult(result);
     if (summary) {
       const record = result as Record<string, unknown>;

@@ -49,6 +49,8 @@ interface SpaceSettingsDestination {
   ownerOnly?: boolean;
   /** Means nothing in a local space, which has one user and no server behind it. */
   hostedOnly?: boolean;
+  /** Only applies in a local (no-auth) space running on this machine. */
+  localOnly?: boolean;
 }
 
 const SPACE_SETTINGS_DESTINATIONS: readonly SpaceSettingsDestination[] = [
@@ -112,6 +114,15 @@ const SPACE_SETTINGS_DESTINATIONS: readonly SpaceSettingsDestination[] = [
     hostedOnly: true,
   },
   {
+    id: "local-agent",
+    tab: "ai",
+    title: "Local AI Agent",
+    description:
+      "Choose a local CLI agent (Antigravity, Claude Code, Codex, OpenCode) for this space",
+    ownerOnly: true,
+    localOnly: true,
+  },
+  {
     id: "ai-system-prompt",
     tab: "ai",
     title: "AI System Prompt",
@@ -157,7 +168,9 @@ export function spaceSettingsTabs() {
 
 export function spaceSettingsDestinations(): SpaceSettingsDestination[] {
   return SPACE_SETTINGS_DESTINATIONS.filter(
-    (destination) => !destination.hostedOnly || !isNoAuthMode(),
+    (destination) =>
+      (!destination.hostedOnly || !isNoAuthMode()) &&
+      (!destination.localOnly || isNoAuthMode()),
   );
 }
 

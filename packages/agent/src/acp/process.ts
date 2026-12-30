@@ -8,6 +8,8 @@ import {
 } from "#agent-lib/acp/protocol.ts";
 
 export type { PermissionPolicy };
+export { openClaudeSession } from "./claude.ts";
+export { openCodexSession } from "./codex.ts";
 
 export type McpServer = {
   name: string;
@@ -154,6 +156,10 @@ export async function openAcpSession(
   transport: StdioTransport,
   options: { cwd: string; mcpServers: McpServer[]; policy: PermissionPolicy },
 ): Promise<AcpProcessSession> {
+  const policy: PermissionPolicy = {
+    ...options.policy,
+    mcpServers: options.policy.mcpServers ?? options.mcpServers.map((server) => server.name),
+  };
   let onUpdate: ((update: AcpUpdate) => void) | undefined;
   const connection = new StdioConnection(transport, {
     onNotification(method, params) {
@@ -163,7 +169,7 @@ export async function openAcpSession(
     },
     async onRequest(method, params) {
       if (method === "session/request_permission") {
-        return answerPermission(options.policy, params);
+        return answerPermission(policy, params);
       }
       throw new Error(`Unsupported request: ${method}`);
     },

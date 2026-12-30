@@ -183,7 +183,6 @@ describe("Vektor's agent", () => {
 
     const names = requests[0]?.tools.map((tool) => tool.function.name);
     expect(names?.slice(0, 4)).toEqual(["javascript", "bash", "recipes", "web_search"]);
-    expect(names).toContain("get_current_document");
     expect(names).toContain("run_workflow");
     expect(names).toContain("start_subagent");
     expect(names).not.toContain("upload_artifact");

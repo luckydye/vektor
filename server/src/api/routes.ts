@@ -95,6 +95,7 @@ import * as workflowSchedules from "./routes/spaces/workflow-schedules.ts";
 import * as transcribeOnDevice from "./routes/transcribe/on-device.ts";
 import * as transcribeOnDeviceAsset from "./routes/transcribe/on-device-asset.ts";
 import * as transcribe from "./routes/transcribe.ts";
+import * as localAgents from "./routes/local-agents.ts";
 import * as urlMetadata from "./routes/url-metadata.ts";
 import * as usersAvatar from "./routes/users/avatar.ts";
 import * as usersInvitations from "./routes/users/invitations.ts";
@@ -121,6 +122,7 @@ export const apiRoutes: ApiRoute[] = [
 
   { pattern: "/api/v1/chat/acp", module: chatAcp },
   { pattern: "/api/v1/chat/completions", module: chatCompletions },
+  { pattern: "/api/v1/local-agents", module: localAgents },
 
   { pattern: "/api/v1/spaces", module: spaces },
   { pattern: "/api/v1/spaces/[spaceId]", module: space },

@@ -129,7 +129,6 @@ const DOCUMENT_CHANGING_TOOLS = new Set([
 const DOCUMENT_REFERENCE_TOOLS = new Set([
   ...DOCUMENT_CHANGING_TOOLS,
   "read_document",
-  "get_current_document",
   "search_documents",
   "read_canvas",
 ]);

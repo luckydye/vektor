@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { invoke } from "#core/client.ts";
-import type { ExtensionMcpServer } from "#extensions/manifest.ts";
+import type { ExtensionHttpMcpServer } from "#extensions/manifest.ts";
 import { listExtensions } from "#extensions/store.ts";
 import {
   getOAuthProviderConfiguration,
@@ -79,7 +79,7 @@ async function secretHeaders(
 async function connectServer(
   fetch: SafeFetch,
   { spaceId, userId }: McpCaller,
-  server: ExtensionMcpServer,
+  server: ExtensionHttpMcpServer,
 ): Promise<McpClient> {
   const headers = await secretHeaders(spaceId, server.headers ?? {});
   if (!server.integration) return await connection(fetch, server.url, headers);
@@ -125,6 +125,7 @@ async function mcpServers({ spaceId, connected }: McpCaller) {
   const extensions = await listExtensions(spaceId);
   return extensions.flatMap((extension) =>
     (extension.manifest.mcpServers ?? [])
+      .filter((server): server is ExtensionHttpMcpServer => "url" in server)
       .filter((server) => !server.integration || connected.includes(server.integration))
       .map((server) => ({ id: `${extension.id}/${server.id}`, server })),
   );

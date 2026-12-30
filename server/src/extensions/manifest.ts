@@ -83,7 +83,7 @@ export interface ExtensionIntegration {
 }
 
 /** An MCP server over HTTP whose tools the agent gets. */
-export interface ExtensionMcpServer {
+export interface ExtensionHttpMcpServer {
   id: string;
   label: string;
   /** `{instance}` stands for the instance URL of `integration`. */
@@ -93,6 +93,18 @@ export interface ExtensionMcpServer {
   /** `${NAME}` stands for the space secret of that name. */
   headers?: Record<string, string>;
 }
+
+/** A local stdio MCP server (used in no-auth local mode). */
+export interface ExtensionStdioMcpServer {
+  id: string;
+  label: string;
+  /** Local executable name or path, e.g. `"vm"`. */
+  command: string;
+  args?: string[];
+  env?: Record<string, string>;
+}
+
+export type ExtensionMcpServer = ExtensionHttpMcpServer | ExtensionStdioMcpServer;
 
 export interface ExtensionUiComponent {
   tag: string;
@@ -418,6 +430,33 @@ function validateMcpServers(manifest: ExtensionManifest): void {
     seen.add(server.id);
     if (typeof server.label !== "string" || !server.label.trim()) {
       throw new Error(`${name} is missing required 'label' field`);
+    }
+    if ("command" in server && server.command !== undefined) {
+      if (typeof server.command !== "string" || !server.command.trim()) {
+        throw new Error(`${name} 'command' must be a non-empty string`);
+      }
+      if ("url" in server && server.url !== undefined) {
+        throw new Error(`${name} cannot specify both 'command' and 'url'`);
+      }
+      if (server.args !== undefined) {
+        if (
+          !Array.isArray(server.args) ||
+          server.args.some((arg) => typeof arg !== "string")
+        ) {
+          throw new Error(`${name} 'args' must be an array of strings`);
+        }
+      }
+      if (server.env !== undefined) {
+        if (
+          typeof server.env !== "object" ||
+          server.env === null ||
+          Array.isArray(server.env) ||
+          Object.values(server.env).some((value) => typeof value !== "string")
+        ) {
+          throw new Error(`${name} 'env' must be an object of strings`);
+        }
+      }
+      continue;
     }
     const { integration, headers = {} } = server;
     if (integration !== undefined) {

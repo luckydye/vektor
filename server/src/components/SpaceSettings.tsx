@@ -19,6 +19,7 @@ import { SettingsSection } from "./SettingsSection.tsx";
 import { SpaceAISystemPrompt } from "./SpaceAISystemPrompt.tsx";
 import { SpaceAIUsage } from "./SpaceAIUsage.tsx";
 import { SpaceGeneralSettings } from "./SpaceGeneralSettings.tsx";
+import { SpaceLocalAgent } from "./SpaceLocalAgent.tsx";
 import { SpaceLogo } from "./SpaceLogo.tsx";
 import { SpaceMembers } from "./SpaceMembers.tsx";
 import { SpaceRunners } from "./SpaceRunners.tsx";
@@ -147,6 +148,9 @@ export function SpaceSettings() {
           >
             <Show when={!isNoAuthMode()}>
               <SpaceAIUsage />
+            </Show>
+            <Show when={isNoAuthMode()}>
+              <SpaceLocalAgent />
             </Show>
             <SpaceAISystemPrompt />
             <SettingsSection

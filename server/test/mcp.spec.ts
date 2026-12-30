@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 import { fetchApiByUrl } from "#agent/toolkit/api.ts";
 import type { ToolConfig } from "#agent/toolkit/config.ts";
-import { handleMcpRequest } from "#cli/mcp.ts";
+import { createSandbox, handleMcpRequest } from "#cli/mcp.ts";
 import { nativePdfReader } from "#services/bun/pdf.ts";
 import { services } from "./helpers/services.ts";
 
@@ -157,6 +157,74 @@ describe("MCP stdio server", () => {
         code: -32602,
         message: "Unknown tool: missing_tool",
       },
+    });
+  });
+
+  test("offers the sandboxed bash and javascript tools to MCP clients", async () => {
+    const sandbox = createSandbox({ current: config }, services.fetch);
+    const response = await handleMcpRequest(
+      config,
+      {
+        jsonrpc: "2.0",
+        id: 7,
+        method: "tools/list",
+        params: { _meta: requestMeta },
+      },
+      sandbox,
+    );
+
+    const names = (
+      (response as { result?: { tools?: Array<{ name: string }> } }).result?.tools ?? []
+    ).map((tool) => tool.name);
+    expect(names).toContain("bash");
+    expect(names).toContain("javascript");
+  });
+
+  test("refuses bash when no sandbox is configured", async () => {
+    const response = await handleMcpRequest(config, {
+      jsonrpc: "2.0",
+      id: 8,
+      method: "tools/call",
+      params: { _meta: requestMeta, name: "bash", arguments: { command: "echo hi" } },
+    });
+
+    expect(response).toMatchObject({
+      id: 8,
+      error: { code: -32602, message: "Unknown tool: bash" },
+    });
+  });
+
+  test("runs commands and keeps the sandbox between calls", async () => {
+    const sandbox = createSandbox({ current: config }, services.fetch);
+    const call = (id: number, command: string) =>
+      handleMcpRequest(
+        config,
+        {
+          jsonrpc: "2.0",
+          id,
+          method: "tools/call",
+          params: { _meta: requestMeta, name: "bash", arguments: { command } },
+        },
+        sandbox,
+      );
+
+    const echoed = await call(9, "echo hello from the sandbox");
+    expect(echoed).toMatchObject({
+      id: 9,
+      result: { content: [{ type: "text", text: "hello from the sandbox" }] },
+    });
+
+    const usage = await call(10, "vektor --help");
+    expect(usage).toMatchObject({
+      id: 10,
+      result: { content: [{ type: "text", text: expect.stringContaining("usage: vektor") }] },
+    });
+
+    await call(11, "echo kept > note.txt");
+    const kept = await call(12, "cat note.txt");
+    expect(kept).toMatchObject({
+      id: 12,
+      result: { content: [{ type: "text", text: "kept" }] },
     });
   });
 });

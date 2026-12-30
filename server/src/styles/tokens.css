@@ -243,7 +243,7 @@
     --color-surface-selected: rgb(255 255 255 / 0.085);
     --color-surface-active: rgb(255 255 255 / 0.12);
 
-    --color-ink: #fafafa;
+    --color-ink: #e4e4e7;
     --color-ink-muted: #a1a1aa;
     --color-ink-subtle: #8b8b94;
     --color-ink-disabled: #52525b;
@@ -341,7 +341,7 @@
   --color-surface-selected: rgb(255 255 255 / 0.085);
   --color-surface-active: rgb(255 255 255 / 0.12);
 
-  --color-ink: #fafafa;
+  --color-ink: #e4e4e7;
   --color-ink-muted: #a1a1aa;
   --color-ink-subtle: #8b8b94;
   --color-ink-disabled: #52525b;

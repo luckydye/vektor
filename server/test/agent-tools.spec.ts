@@ -91,8 +91,6 @@ describe("documents", () => {
     const { document } = await call("read_document", { documentId });
     expect(document.content).toContain("Zwei");
     expect(document.properties).toMatchObject({ title: "Harbour", Status: "Open" });
-    const current = await call("get_current_document", {}, { ...config, documentId });
-    expect(current.document.id).toBe(documentId);
 
     const found = await call("search_documents", {
       filters: [{ key: "Status", value: "open" }],

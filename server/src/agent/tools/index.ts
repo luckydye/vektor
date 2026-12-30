@@ -5,6 +5,7 @@ import type { ToolInputSchema, VektorTool } from "#agent/toolkit/tool.ts";
 import { type ToolWorkspace, toolWorkspace } from "#agent/toolkit/workspace.ts";
 import { archiveBot } from "./archiveBot.ts";
 import { commitFiles } from "./commitFiles.ts";
+import { connectIntegrationTool } from "./connectIntegration.ts";
 import { createAgentTrigger } from "./createAgentTrigger.ts";
 import { deleteAgentTrigger } from "./deleteAgentTrigger.ts";
 import { deleteDocument } from "./deleteDocument.ts";
@@ -12,7 +13,6 @@ import { deleteWorkflowSchedule } from "./deleteWorkflowSchedule.ts";
 import { directMessage } from "./directMessage.ts";
 import { editCanvas } from "./editCanvas.ts";
 import { editDocument } from "./editDocument.ts";
-import { getCurrentDocument } from "./getCurrentDocument.ts";
 import { inspectModel } from "./inspectModel.ts";
 import { integrationApiRequest } from "./integrationApiRequest.ts";
 import { listAgentTriggers } from "./listAgentTriggers.ts";
@@ -27,7 +27,9 @@ import { readChat } from "./readChat.ts";
 import { readDocument } from "./readDocument.ts";
 import { readFile } from "./readFile.ts";
 import { readRepository } from "./readRepository.ts";
+import { recipes } from "./recipes.ts";
 import { removeBot } from "./removeBot.ts";
+import { requestApprovalTool } from "./requestApproval.ts";
 import { restoreBot } from "./restoreBot.ts";
 import { runExtensionJob } from "./runExtensionJob.ts";
 import { runWorkflow } from "./runWorkflow.ts";
@@ -39,6 +41,7 @@ import { spawnBot } from "./spawnBot.ts";
 import { updateDocumentProperties } from "./updateDocumentProperties.ts";
 import { uploadArtifact } from "./uploadArtifact.ts";
 import { viewCanvas } from "./viewCanvas.ts";
+import { webSearch } from "./webSearch.ts";
 import { workflowRuns } from "./workflowRuns.ts";
 import { writeDocument } from "./writeDocument.ts";
 
@@ -47,6 +50,8 @@ import { writeDocument } from "./writeDocument.ts";
  * are tools only Vektor's own agent has; `setup.ts` adds those.
  */
 const vektorTools: VektorTool[] = [
+  recipes,
+  webSearch,
   searchDocuments,
   readDocument,
   readFile,
@@ -84,7 +89,8 @@ const vektorTools: VektorTool[] = [
   listWorkflowSchedules,
   deleteWorkflowSchedule,
   integrationApiRequest,
-  getCurrentDocument,
+  requestApprovalTool,
+  connectIntegrationTool,
 ];
 
 function availableTools(config: ToolConfig): VektorTool[] {

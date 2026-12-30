@@ -1,13 +1,13 @@
-import type { AgentTool } from "@vektorapp/agent";
 import { queryRecipes } from "#agent/recipes/recipes.ts";
+import type { VektorTool } from "#agent/toolkit/tool.ts";
 
-export const recipes: AgentTool = {
+export const recipes: VektorTool = {
   name: "recipes",
   description:
     "List, search, or fetch a step-by-step playbook for a common task (editing " +
     "documents, canvases, workflows, uploads, etc). Call with no arguments to list " +
     "all recipes.",
-  parameters: {
+  inputSchema: {
     type: "object",
     properties: {
       name: {
