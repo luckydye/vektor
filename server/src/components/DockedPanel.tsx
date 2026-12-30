@@ -346,12 +346,12 @@ export function DockedPanel(props: Props) {
                   {props.title}
                 </span>
               </div>
-              <div class="panel-close flex shrink-0 items-center gap-0.5">
+              <div class="panel-close flex shrink-0 items-center gap-1">
                 {props.actions}
                 <IconButton
                   icon="cancel"
                   label={t("Close")}
-                  class="text-ink-subtle"
+                  class="ml-2 text-ink-subtle"
                   onClick={onClose}
                 />
               </div>
