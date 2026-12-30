@@ -154,10 +154,15 @@ export function ExtensionDraftPanel(props: Props) {
                 </Show>
                 <Show when={!compact()}>
                   <span
-                    class="mr-1 whitespace-nowrap rounded-pill bg-accent-soft px-2 py-0.5 font-medium text-accent-text text-ui-xs"
+                    class="flex flex-none items-center gap-1"
                     title={`Version ${bundle().version}. Only editors see it until it is added.`}
                   >
-                    Draft
+                    <span class="rounded-pill bg-accent-soft px-2 py-0.5 font-medium text-accent-text text-ui-xs">
+                      Draft
+                    </span>
+                    <span class="whitespace-nowrap text-ink-subtle text-ui-xs tabular-nums">
+                      v{bundle().version}
+                    </span>
                   </span>
                 </Show>
               </>

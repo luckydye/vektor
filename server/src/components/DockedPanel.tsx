@@ -324,7 +324,7 @@ export function DockedPanel(props: Props) {
       <Show when={isOpen()}>
         <div class="docked-panel fixed z-50 flex flex-col" style={overlayStyle()}>
           <div class="relative flex min-h-0 flex-1 flex-col overflow-hidden rounded-panel border border-line bg-surface shadow-e3">
-            <div class="flex h-12 shrink-0 items-center gap-2 border-line border-b px-2.5">
+            <div class="flex h-11 shrink-0 items-center gap-2 border-line border-b px-2.5">
               <Show when={props.headerStart}>
                 <div class="flex min-w-0 flex-1 items-center">{props.headerStart}</div>
               </Show>
