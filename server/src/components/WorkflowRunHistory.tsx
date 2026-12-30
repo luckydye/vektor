@@ -23,8 +23,7 @@ interface Props {
 const statusBadgeClass: Record<string, string> = {
   pending: "bg-surface-sunken text-ink-subtle",
   running: "bg-info-soft text-info-text",
-  completed:
-    "bg-success-soft text-success-text",
+  completed: "bg-success-soft text-success-text",
   failed: "bg-danger-soft text-danger-text",
   cancelled: "bg-surface-sunken text-ink-subtle",
 };

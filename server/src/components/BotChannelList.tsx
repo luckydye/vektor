@@ -80,7 +80,8 @@ export function BotChannelList(props: Props) {
                       );
                     }}
                     onDragLeave={(e) => {
-                      if (e.currentTarget.contains(e.relatedTarget as Node | null)) return;
+                      if (e.currentTarget.contains(e.relatedTarget as Node | null))
+                        return;
                       setDropTarget((current) =>
                         current?.id === channel.id ? null : current,
                       );

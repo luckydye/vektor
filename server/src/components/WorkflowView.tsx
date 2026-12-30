@@ -91,8 +91,7 @@ const HISTORY_TAB_INDEX = 2;
 const statusBadgeClass: Record<string, string> = {
   pending: "bg-surface-sunken text-ink-subtle",
   running: "bg-info-soft text-info-text",
-  completed:
-    "bg-success-soft text-success-text",
+  completed: "bg-success-soft text-success-text",
   failed: "bg-danger-soft text-danger-text",
   cancelled: "bg-surface-sunken text-ink-subtle",
 };
@@ -897,10 +896,8 @@ export function WorkflowView(props: Props) {
                       <p
                         class="text-size-medium"
                         classList={{
-                          "text-danger-text":
-                            selectedRunDetail()?.status !== "cancelled",
-                          "text-ink-subtle":
-                            selectedRunDetail()?.status === "cancelled",
+                          "text-danger-text": selectedRunDetail()?.status !== "cancelled",
+                          "text-ink-subtle": selectedRunDetail()?.status === "cancelled",
                         }}
                       >
                         {selectedRunDetail()?.error ??

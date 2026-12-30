@@ -77,9 +77,7 @@ export function useUserProfileEditor() {
       toast.success(t("Profile image updated"));
       return true;
     } catch (err) {
-      setError(
-        err instanceof Error ? err.message : t("Failed to upload profile image"),
-      );
+      setError(err instanceof Error ? err.message : t("Failed to upload profile image"));
       return false;
     } finally {
       setIsUploadingAvatar(false);
@@ -95,9 +93,7 @@ export function useUserProfileEditor() {
       toast.success(t("Profile image removed"));
       return true;
     } catch (err) {
-      setError(
-        err instanceof Error ? err.message : t("Failed to remove profile image"),
-      );
+      setError(err instanceof Error ? err.message : t("Failed to remove profile image"));
       return false;
     } finally {
       setIsRemovingAvatar(false);

@@ -54,9 +54,6 @@ export async function saveUserAvatar(
   return { hash, url: userAvatarUrl(userId, hash) };
 }
 
-export async function deleteUserAvatar(
-  authDb: Database,
-  userId: string,
-): Promise<void> {
+export async function deleteUserAvatar(authDb: Database, userId: string): Promise<void> {
   await authDb.delete(userAvatar).where(eq(userAvatar.userId, userId));
 }
