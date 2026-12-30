@@ -10,6 +10,7 @@ import { toolWorkspace } from "#agent/toolkit/workspace.ts";
 import { callTool, listTools } from "#agent/tools/index.ts";
 import { extractManifest } from "#extensions/manifest.ts";
 import { MAX_PACKAGE_BYTES } from "#extensions/packageCache.ts";
+import { appScaffoldFiles } from "#extensions/scaffold.ts";
 import { createZipBuffer, unzipSync } from "#utils/zip.ts";
 
 export const bash = bashTool(
@@ -333,38 +334,9 @@ async function initExtension(id: string, ctx: CommandContext) {
   if (!/^[a-z0-9-]+$/.test(id)) {
     throw new Error("name must be lowercase alphanumeric and hyphens only");
   }
-  const name = id
-    .split("-")
-    .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
-    .join(" ");
-  const files = {
-    "manifest.json": `${JSON.stringify(
-      {
-        id,
-        name,
-        version: "1.0.0",
-        description: "",
-        entries: { app: "app/main.js" },
-        permissions: ["documents:read"],
-        routes: [
-          {
-            path: id,
-            title: name,
-            menuItem: { title: name },
-            placements: ["standalone", "home"],
-          },
-        ],
-      },
-      null,
-      2,
-    )}\n`,
-    "app/main.js": `import { html, view } from "vektor";
-
-view("${id}", () => html\`<v-page heading="${name}"></v-page>\`);
-`,
-  };
   const directory = ctx.fs.resolvePath(ctx.cwd, id);
   if (await ctx.fs.exists(directory)) throw new Error(`${id} already exists here`);
+  const files = appScaffoldFiles(id);
   await ctx.fs.mkdir(posix.join(directory, "app"), { recursive: true });
   for (const [path, content] of Object.entries(files)) {
     await ctx.fs.writeFile(posix.join(directory, path), content);

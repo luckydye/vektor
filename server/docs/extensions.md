@@ -117,7 +117,8 @@ An app's own CSS and elements can use the design tokens: colours (`--color-ink`,
 ### Drafts
 
 `POST /api/v1/spaces/:spaceId/extension-drafts` saves a zipped app for review. Any editor
-can, and so can an agent on their behalf, because a draft changes nothing. Code that cannot
+can, and so can an agent on their behalf, because a draft changes nothing. From a terminal,
+`vektor extension draft <directory>` does the same. Code that cannot
 work is refused with the lines to fix: syntax errors, imports that do not exist, unclosed
 elements, and elements, attributes or values the UI kit does not have. There is one
 draft per app. Everyone who edits the space sees it in a docked panel, opened from **Apps** in
@@ -952,13 +953,16 @@ starting with `_` are hidden in the UI).
 
 ## Building and Packaging
 
-The CLI scaffolds, builds and uploads. All three take the extension id, and
-`package` and `upload` default to the current folder when you leave it out:
+The CLI scaffolds, builds and uploads. All of them take the extension id, and
+`package`, `upload` and `draft` default to the current folder when you leave it out:
 
 ```bash
-vektor extension create  <extension-id>   # scaffolds the folder
+vektor extension init <extension-id>      # scaffolds a sandboxed app in ./
+vektor extension pull <extension-id>      # unpacks an installed one; --draft for its draft
+vektor extension draft [directory]        # saves an app for review in the space
+vektor extension create <extension-id>    # scaffolds a built extension
 vektor extension package <extension-id>   # runs the build, bumps the version, zips
-vektor extension upload  <extension-id>   # uploads the zip to a space
+vektor extension upload <extension-id>    # uploads the zip to a space
 vektor extension install <extension-id>   # installs from the server's store
 ```
 
