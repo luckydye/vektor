@@ -238,7 +238,9 @@ async function collectFiles(
 
 async function extension(args: string[], ctx: CommandContext, config: ToolConfig) {
   const [subcommand, target, option] = args;
-  if (!target || (option && !(subcommand === "pull" && option === "--draft"))) {
+  // A flag where the id goes (`init --help`) is a usage mistake, not an id:
+  // every id character is in `[a-z0-9-]`, so `--help` would pass as one.
+  if (!target || target.startsWith("-") || (option && !(subcommand === "pull" && option === "--draft"))) {
     throw new UsageError();
   }
   if (subcommand === "init") return await initExtension(target, ctx);
