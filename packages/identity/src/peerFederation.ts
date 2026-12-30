@@ -206,7 +206,7 @@ function normalizedEmail(raw: unknown): string {
   return raw.trim().toLowerCase();
 }
 
-const peerFederation = (federation: Federation) =>
+export const peerFederation = (federation: Federation) =>
   ({
     id: "peer-federation",
     endpoints: {
