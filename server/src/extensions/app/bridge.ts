@@ -1,8 +1,146 @@
 import { api } from "#api/client.ts";
 import { confirmDialog } from "#composeables/useDialogs.ts";
 import { useToast } from "#composeables/useToast.ts";
-import type { AppPermission } from "#extensions/app/permissions.ts";
+import {
+  type AppPermission,
+  appAllows,
+} from "#extensions/app/permissions.ts";
 import { spacePath } from "#utils/spaceAddress.ts";
+
+const PREVIEW_REFUSAL =
+  "This is a preview, so nothing was changed. It works once the app is added to the space.";
+
+/** Public API client namespaces an app may call. */
+const API_NAMESPACES = new Set([
+  "accessTokens",
+  "aiLimit",
+  "auditLogs",
+  "categories",
+  "category",
+  "chatSessions",
+  "comments",
+  "document",
+  "documentAccess",
+  "documentBreadcrumbs",
+  "documentContributors",
+  "documentDiff",
+  "documentHistory",
+  "documentPublish",
+  "documents",
+  "extensions",
+  "git",
+  "integrations",
+  "invitations",
+  "jobs",
+  "linkPreview",
+  "localAgents",
+  "permissions",
+  "personalAccessTokens",
+  "properties",
+  "runners",
+  "search",
+  "secrets",
+  "series",
+  "shares",
+  "space",
+  "spaceMembers",
+  "spaces",
+  "store",
+  "upload",
+  "uploads",
+  "users",
+  "workflows",
+]);
+
+/** API calls that read only; anything else is treated as a change in preview. */
+const API_READ_METHODS = new Set([
+  "accessTokens.get",
+  "accessTokens.getById",
+  "aiLimit.get",
+  "auditLogs.get",
+  "categories.get",
+  "categories.getCached",
+  "category.get",
+  "chatSessions.get",
+  "chatSessions.getCached",
+  "chatSessions.list",
+  "chatSessions.messages",
+  "chatSessions.threads",
+  "comments.get",
+  "comments.getCached",
+  "document.get",
+  "document.getCached",
+  "documentAccess.get",
+  "documentBreadcrumbs.get",
+  "documentContributors.get",
+  "documentDiff.get",
+  "documentHistory.get",
+  "documents.archived",
+  "documents.get",
+  "documents.getByCategories",
+  "documents.getByCategoriesCached",
+  "documents.getCached",
+  "documents.getPinned",
+  "documents.getPinnedCached",
+  "extensions.app",
+  "extensions.downloadPackage",
+  "extensions.draft",
+  "extensions.drafts",
+  "extensions.get",
+  "extensions.getById",
+  "extensions.getCached",
+  "extensions.versions",
+  "git.blob",
+  "git.log",
+  "git.overview",
+  "git.preview",
+  "git.tree",
+  "integrations.get",
+  "integrations.getByProvider",
+  "integrations.listAIModels",
+  "integrations.pastedCallbackUrl",
+  "integrations.startUrl",
+  "invitations.list",
+  "invitations.received",
+  "linkPreview.get",
+  "localAgents.list",
+  "permissions.getMe",
+  "permissions.list",
+  "personalAccessTokens.get",
+  "properties.get",
+  "properties.values",
+  "runners.available",
+  "runners.describe",
+  "runners.list",
+  "search.get",
+  "search.otherSpaces",
+  "secrets.get",
+  "secrets.getByName",
+  "series.get",
+  "series.list",
+  "series.points",
+  "series.query",
+  "shares.get",
+  "space.get",
+  "space.getNotificationPreference",
+  "spaceMembers.get",
+  "spaces.get",
+  "spaces.getCached",
+  "spaces.slugProblem",
+  "store.get",
+  "store.list",
+  "upload.get",
+  "uploads.get",
+  "users.all",
+  "users.get",
+  "users.getById",
+  "users.inviteSuggestions",
+  "users.me",
+  "workflows.getLatestRun",
+  "workflows.getRun",
+  "workflows.listRuns",
+  "workflows.listSchedules",
+]);
 
 export interface AppBridgeOptions {
   spaceId: string;
@@ -123,6 +261,29 @@ const BRIDGE_METHODS: Record<string, BridgeMethod> = {
       return await response.blob();
     },
   },
+  "api": {
+    permission: "api",
+    run: async (app, [namespace, method, args]) => {
+      if (typeof namespace !== "string" || !API_NAMESPACES.has(namespace)) {
+        throw new Error(`Unknown API namespace: ${JSON.stringify(namespace)}`);
+      }
+      const target = (api as unknown as Record<string, Record<string, unknown>>)[
+        namespace
+      ]!;
+      if (typeof method !== "string" || !Object.hasOwn(target, method)) {
+        throw new Error(`Unknown API method: ${namespace}.${String(method)}`);
+      }
+      const fn = target[method];
+      if (typeof fn !== "function") {
+        throw new Error(`API member is not a method: ${namespace}.${method}`);
+      }
+      if (!Array.isArray(args)) throw new Error("API arguments must be an array");
+      if (app.readOnly && !API_READ_METHODS.has(`${namespace}.${method}`)) {
+        throw new PreviewRefusal(PREVIEW_REFUSAL);
+      }
+      return await (fn as (...values: unknown[]) => unknown).apply(target, args);
+    },
+  },
   "jobs.run": {
     permission: "jobs:run",
     changesData: true,
@@ -186,15 +347,13 @@ export async function callAppBridge(
   if (!Array.isArray(args)) throw new Error("Arguments must be an array");
 
   const method = BRIDGE_METHODS[name]!;
-  if (method.permission && !app.permissions.includes(method.permission)) {
+  if (method.permission && !appAllows(app.permissions, method.permission)) {
     throw new Error(
       `${name} needs the "${method.permission}" permission in manifest.json`,
     );
   }
   if (method.changesData && app.readOnly) {
-    throw new PreviewRefusal(
-      "This is a preview, so nothing was changed. It works once the app is added to the space.",
-    );
+    throw new PreviewRefusal(PREVIEW_REFUSAL);
   }
   return await method.run(app, args);
 }

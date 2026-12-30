@@ -4,6 +4,7 @@ import { api } from "#api/client.ts";
 import { MOBILE_QUERY } from "#composeables/useIsMobile.ts";
 import { callAppBridge, PreviewRefusal } from "#extensions/app/bridge.ts";
 import type { AppBundle } from "#extensions/app/bundle.ts";
+import { appAllows } from "#extensions/app/permissions.ts";
 import { realtimeTopics } from "#realtime/protocol.ts";
 import kitSource from "./kit.js?raw";
 import runtimeSource from "./runtime.js?raw";
@@ -268,6 +269,8 @@ export async function mountAppFrame(
       theme: readFrameTheme(),
       title: title ?? "",
       context: {
+        extensionId: bundle.id,
+        spaceId,
         route,
         path: routePath.slice(route.length + 1),
         documentId,
@@ -291,7 +294,7 @@ export async function mountAppFrame(
   const stopWatchingTheme = watchTheme(() =>
     port.postMessage({ type: "theme", theme: readFrameTheme() }),
   );
-  const unsubscribe = bundle.permissions.includes("documents:read")
+  const unsubscribe = appAllows(bundle.permissions, "documents:read")
     ? api.subscribeToTopics(
         spaceId,
         [

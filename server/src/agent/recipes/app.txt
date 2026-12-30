@@ -64,7 +64,9 @@ my-app/
 
 - `id`: lowercase letters, digits and hyphens.
 - `permissions`: only what the app uses. `documents:read`, `documents:write`,
-  `jobs:run`. The reviewer sees them.
+  `jobs:run`, or `api` for the full API client as the person using it (it
+  covers the rest). Calls have that person's permissions: an editor can change
+  what they edit, a viewer can only read. The reviewer sees them.
 - `placements` (default `["standalone"]`): `standalone` is its own page, `home`
   lets the space choose it as its home, `database` is a tab on a database and
   `document` sits beside a document (both get `context.documentId`), `inline`
@@ -74,7 +76,8 @@ my-app/
   TypeScript. Import by path in the package, `import { x } from "app/other.js"`;
   relative imports do not work.
 - The app has no network, cookies or storage. Data comes from "vektor" only.
-  For another service, write a job and call `runJob`.
+  Never route Vektor data or uploads through a job: `api` does what the page
+  does. For another service, write a job and call `runJob`.
 
 ## Code
 
@@ -122,15 +125,26 @@ lit-html: `@click=${fn}`, `.value=${x}`, `?disabled=${x}`. Assigning a key of
 `update()`. Never change state while rendering. Until the entry has run, the first
 `await load()` included, the app shows a loading placeholder by itself.
 
-- `context`: `route`, `path` (what follows it), `documentId`, `data`, `user`
-  (`id`, `name`), `preview`.
+- `context`: `route`, `path` (what follows it), `extensionId`, `spaceId`,
+  `documentId`, `data`, `user` (`id`, `name`), `preview`.
 - `records(databaseId)`: every row. Cells are text in `row.properties`, so
   convert with `Number()` before calculating.
-- `documents.list({ parentId, sort, order, limit, cursor })`,
-  `documents.search({ q, filters })`, `documents.get(id)`.
-- `documents.create({ parentId, type: "record", properties: { title, … } })`,
-  `documents.update(id, properties)` (`null` clears one), `documents.archive(id)`.
+- `documents`: `list({ parentId, sort, order, limit, cursor })`,
+  `search({ q, filters })`, `get(id)`,
+  `create({ parentId, type: "record", properties: { title, … } })`,
+  `update(id, properties)` (`null` clears one), `archive(id)`.
+- `api`: the same API client the Vektor page uses, called as the person using
+  the app and within their permissions (viewers can only read). Needs the
+  `api` permission; pass `context.spaceId` where a method asks for a space.
+  It covers uploads, documents, comments, workflows and the rest:
+  `const { url } = await api.uploads.post(context.spaceId, file, file.name)`
+  takes a `File` or `Blob` from an `<input type="file">`, drop or paste and
+  returns a permanent upload URL. Callbacks, subscriptions and streams do not
+  cross the sandbox.
 - `runJob(jobId, inputs)`: one of the app's own jobs; returns its outputs.
+  Only for server-side work the app cannot do itself (external services,
+  secrets, native helpers) — not for reading, writing or uploading through
+  Vektor's API.
 - `fileUrl(url)`: turns an uploaded file's URL into one for `<img src>`.
 - `openDocument(id)`, `openApp(path)`, `openUrl(url)`, `toast(message, type)`
   with `info`, `success` or `error`.
@@ -189,6 +203,15 @@ Controls
   Do not check it again in the handler. `error=${text}` shows a problem only the
   app can know, such as a name already taken; remove it when it is solved.
 - `<v-checkbox label>`, `<v-switch label>`: `.checked` and `@change`.
+- `<v-date label placeholder required min max>`: a calendar field; `.value` is
+  `YYYY-MM-DD`, or `start/end` with `mode="range"`. Event `change`.
+- `<v-rich-text label placeholder required headings>`: rich text with a small
+  toolbar (bold, italic, code, lists) and Mod-B / Mod-I; `.value` is markdown,
+  `@input` fires per edit and `@change` on blur.
+- `<v-dropzone label hint accept multiple required>`: takes drops, pastes and
+  the file picker, and lists the files with image previews. `.files` holds the
+  picked `File`s and `event.detail.files` comes with `@change`. Upload each
+  with `api.uploads.post(context.spaceId, file, file.name)`.
 - `<v-tabs .tabs value @change>`: texts or `{ value, label, count }`.
 - `<v-dialog heading ?open=${x} @close>`: put a `<form>` inside.
 
@@ -198,7 +221,7 @@ html`<v-dialog heading="New task" ?open=${app.adding} @close=${() => (app.adding
     <v-grid column="10rem" gap="4">
       <v-input name="title" label="Title" required wide></v-input>
       <v-select name="status" label="Status" .options=${STATUSES}></v-select>
-      <v-input name="due" label="Due" type="date"></v-input>
+      <v-date name="due" label="Due"></v-date>
       <v-actions wide>
         <v-button variant="quiet" @click=${() => (app.adding = false)}>Cancel</v-button>
         <v-button type="submit" variant="primary">Create</v-button>

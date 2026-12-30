@@ -53,11 +53,14 @@ await load();
 
 An app runs in an iframe with an opaque origin whose requests are blocked. It reaches the
 space only through the `"vektor"` module, whose calls the page checks against the manifest's
-`permissions` and makes as the user who is looking at it. Browsers offer no way to block
+`permissions` and makes as the user who is looking at it. Space owners add, update and
+remove apps; editors and viewers use the installed ones, with their own access: an editor
+can change what they can edit, while a viewer can only read. Browsers offer no way to block
 WebRTC in there, so do not apply an app from somebody you would not trust with the data.
 
 | Permission | Allows |
 |------------|--------|
+| `api` | The full API client as the user looking at the app, including uploads (covers the others) |
 | `documents:read` | Reading documents, databases and uploaded files the user can open |
 | `documents:write` | Creating, changing and archiving documents the user can edit |
 | `jobs:run` | Running the app's own [jobs](#jobs) |
@@ -75,14 +78,34 @@ work), and every `.css` file there is loaded. Templates are
 | `html`, `svg`, `nothing` | lit-html templates |
 | `state(initial)` | An object that renders again when one of its own keys is assigned |
 | `update()` | Renders again after changing anything else |
-| `context` | `route`, `path` below it, `documentId`, `data`, `user`, `preview` |
+| `context` | `route`, `path` below it, `extensionId`, `spaceId`, `documentId`, `data`, `user`, `preview` |
 | `records(databaseId)` | Every row of a database, cells as text in `properties` |
 | `documents` | `list`, `get`, `search`, `create`, `update`, `archive` |
+| `api` | The page's API client, called as the user looking at the app; needs the `api` permission |
 | `onChange(listener)` | Called when documents of the space changed, or `context.documentId` did because the user opened another one (the app keeps running); returns an unsubscribe |
 | `runJob(jobId, inputs)` | Runs one of the app's jobs and returns its outputs |
 | `fileUrl(url)` | An object URL for an uploaded file |
 | `openDocument`, `openApp`, `openUrl` | Navigation; `openUrl` asks the user first |
 | `toast(message, type)` | `info`, `success` or `error` |
+
+### API client
+
+`api` exposes the same client the Vektor page uses, as the user looking at
+the app, limited to what that user may do: an editor can change and upload,
+while a viewer can only read. Methods take `context.spaceId` where one is
+needed:
+
+```js
+const { url } = await api.uploads.post(context.spaceId, file, file.name);
+const fileDoc = await api.document.get(context.spaceId, documentId);
+await documents.update(documentId, { headerImage: url });
+```
+
+`uploads.post(spaceId, file, filename)` takes a `File` or `Blob` — from a
+file input, drag and drop or a paste event — and resolves to a permanent
+upload URL in the space. `uploads.get(spaceId)` lists the space's uploads.
+Callbacks, subscriptions and streams (realtime rooms, canvas transport)
+cannot cross the sandbox.
 
 ### UI kit
 
@@ -105,11 +128,15 @@ Vektor's design tokens in both themes. Lists and objects are properties, the res
 | `v-empty`, `v-spinner`, `v-progress` | `heading`, slot `actions`; none; `value`, `max`, `label` |
 | `v-button` | `variant="primary\|quiet\|danger"`, `type="submit"`, `label`, `disabled` |
 | `v-input`, `v-textarea`, `v-select` | `label`, `hint`, `error`, `name`, `placeholder`, `required`, `disabled`, `.value`; `type`, `min`, `max`, `step`; `rows`; `.options` |
+| `v-date` | `label`, `hint`, `error`, `name`, `placeholder`, `required`, `disabled`, `min`, `max`; `.value` is `YYYY-MM-DD`, or `start/end` with `mode="range"`; event `change` |
 | `v-checkbox`, `v-switch` | `label`, `hint`, `name`, `value`, `.checked` |
+| `v-rich-text` | `label`, `hint`, `error`, `name`, `placeholder`, `required`, `disabled`, `headings`; `.value` is markdown, written by its toolbar or Mod-B, Mod-I and Mod-Shift-7/8; events `input` and `change` |
+| `v-dropzone` | `label`, `hint`, `error`, `name`, `required`, `disabled`, `accept`, `multiple`; `.files`, and `event.detail.files` with `change`; takes drops and pastes, and shows the files with image previews |
 | `v-tabs` | `.tabs` (`{ value, label, count }`), `value`; event `change` |
 | `v-dialog` | `heading`, `open`; event `close` |
 
 Controls take part in a surrounding `<form>`: `FormData`, `required` and `reset()` work.
+A `v-dropzone` with `multiple` keeps its files out of `FormData`; read `.files` instead.
 An app's own CSS and elements can use the design tokens: colours (`--color-ink`,
 `--color-line`, …), distances (`--spacing-1` to `--spacing-16`), text sizes
 (`--text-xs` to `--text-2xl`), `--radius-…` and `--shadow-…`.

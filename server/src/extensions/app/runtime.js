@@ -29,7 +29,12 @@ function call(method, ...args) {
   return new Promise((resolve, reject) => {
     const id = ++nextCallId;
     calls.set(id, { resolve, reject });
-    port.postMessage({ type: "call", id, method, args });
+    try {
+      port.postMessage({ type: "call", id, method, args });
+    } catch (error) {
+      calls.delete(id);
+      reject(error);
+    }
   });
 }
 
@@ -171,6 +176,36 @@ export const documents = {
   update: (id, properties) => call("documents.update", id, properties),
   archive: (id) => call("documents.archive", id),
 };
+
+const apiNamespaces = new Map();
+
+function apiNamespace(namespace) {
+  let methods = apiNamespaces.get(namespace);
+  if (!methods) {
+    methods = new Proxy(
+      {},
+      {
+        get(_target, method) {
+          if (typeof method !== "string" || method === "then") return undefined;
+          return (...args) => call("api", namespace, method, args);
+        },
+      },
+    );
+    apiNamespaces.set(namespace, methods);
+  }
+  return methods;
+}
+
+/** The page's API client, reaching the space as the user looking at the app. */
+export const api = new Proxy(
+  {},
+  {
+    get(_target, namespace) {
+      if (typeof namespace !== "string" || namespace === "then") return undefined;
+      return apiNamespace(namespace);
+    },
+  },
+);
 
 /** Every row of a database document. A row's cells are in its `properties`, as text. */
 export async function records(databaseId) {
