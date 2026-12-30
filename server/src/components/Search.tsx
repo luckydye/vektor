@@ -541,45 +541,39 @@ export function Search(props: Props) {
         </Show>
 
         <div class="mb-3 flex gap-3 max-md:mb-0 max-md:gap-2">
-          <div class="relative flex-1 rounded-control border border-line bg-surface-sunken transition-colors focus-within:border-accent focus-within:ring-2 focus-within:ring-accent/20">
-            <Icon
-              class="pointer-events-none absolute top-1/2 left-4 z-10 h-5 w-5 -translate-y-1/2 text-ink-subtle max-md:left-3.5 max-md:h-4 max-md:w-4"
-              name="search"
-            />
-            <SearchQueryInput
-              value={searchQuery()}
-              segments={parsedQuery().segments}
-              properties={completionProperties()}
-              loadValues={loadCompletionValues}
-              placeholder={t("Find anything…")}
-              onInput={setSearchQuery}
-              onEnter={handleSearch}
-            />
-            {}
-            <Show when={searchQuery()}>
-              <IconButton
-                class="absolute top-1/2 right-3 z-10 -translate-y-1/2 max-md:right-2"
-                icon="cancel"
-                label={t("Clear search")}
-                onClick={clear}
+          <div class="flex flex-1 items-center gap-2 rounded-control border border-line bg-surface-sunken pr-1.5 pl-4 transition-colors focus-within:border-accent focus-within:ring-2 focus-within:ring-accent/20 max-md:pl-3">
+            <Icon class="h-5 w-5 shrink-0 text-ink-subtle max-md:h-4 max-md:w-4" name="search" />
+            <div class="relative min-w-0 flex-1">
+              <SearchQueryInput
+                value={searchQuery()}
+                segments={parsedQuery().segments}
+                properties={completionProperties()}
+                loadValues={loadCompletionValues}
+                placeholder={t("Find anything…")}
+                onInput={setSearchQuery}
+                onEnter={handleSearch}
               />
-            </Show>
+            </div>
+            <div class="flex shrink-0 items-center gap-1">
+              <Show when={searchQuery()}>
+                <IconButton icon="cancel" label={t("Clear search")} onClick={clear} />
+              </Show>
+              <button
+                type="button"
+                onClick={handleSearch}
+                disabled={isSearchBusy() || !canSearch()}
+                aria-label={isSearchBusy() ? t("Searching…") : t("Search")}
+                class="flex h-9 w-9 items-center justify-center rounded-control bg-accent text-ink-on-accent transition-colors enabled:hover:bg-accent-hover disabled:cursor-not-allowed disabled:bg-surface-sunken disabled:text-ink-disabled max-md:h-8 max-md:w-8"
+              >
+                <Show
+                  when={!isSearchBusy()}
+                  fallback={<Icon class="h-4 w-4 animate-spin" name="spinner" />}
+                >
+                  <Icon class="h-4 w-4" name="search" />
+                </Show>
+              </button>
+            </div>
           </div>
-
-          <button
-            type="button"
-            onClick={handleSearch}
-            disabled={isSearchBusy() || !canSearch()}
-            class="flex items-center gap-2 whitespace-nowrap rounded-control bg-accent px-5 py-3 font-medium text-ink-on-accent transition-colors enabled:hover:bg-accent-hover disabled:cursor-not-allowed disabled:bg-surface-sunken disabled:text-ink-disabled max-md:hidden"
-          >
-            <Show
-              when={!isSearchBusy()}
-              fallback={<Icon class="h-4 w-4 animate-spin" name="spinner" />}
-            >
-              <Icon class="h-4 w-4" name="search" />
-            </Show>
-            {isSearchBusy() ? t("Searching…") : t("Search")}
-          </button>
 
           <div class="md:hidden">
             <SearchFilters

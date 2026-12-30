@@ -22,7 +22,7 @@ interface Props {
 }
 
 const FIELD =
-  "w-full rounded-control border border-transparent py-3 pr-12 pl-12 text-base leading-normal max-md:h-[2.625rem] max-md:py-0 max-md:pr-10 max-md:pl-10 max-md:leading-[2.625rem]";
+  "w-full rounded-control border border-transparent py-3 pr-2 pl-1 text-base leading-normal max-md:h-[2.625rem] max-md:py-0 max-md:leading-[2.625rem]";
 
 const SEGMENT_CLASS: Record<QuerySegment["kind"], string> = {
   text: "text-ink",
@@ -208,7 +208,7 @@ export function SearchQueryInput(props: Props) {
 
       <Show when={completions().length > 0}>
         {}
-        <div class="absolute top-full left-11 z-20 mt-1 w-64 overflow-hidden rounded-card border border-line bg-surface py-1 shadow-e3">
+        <div class="absolute top-full left-0 z-20 mt-1 w-64 overflow-hidden rounded-card border border-line bg-surface py-1 shadow-e3">
           <For each={completions()}>
             {(completion, index) => (
               <button
