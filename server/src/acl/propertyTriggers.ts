@@ -54,8 +54,10 @@ export async function authorizeTriggerWrites(
       (operation.type === undefined &&
         existingTriggerKeys.has(canonicalPropertyKey(operation.key)));
     if (!writesTrigger) continue;
-    await assertTriggersEnabled(services, spaceId);
+    // Removing a trigger is always allowed: with workflows disabled it is the
+    // only way to take an existing one out.
     if (operation.value === "") continue;
+    await assertTriggersEnabled(services, spaceId);
 
     const writer = writerOf(operation.key, userId);
     const { workflow } = parseTriggerSpec(operation.key, operation.value);

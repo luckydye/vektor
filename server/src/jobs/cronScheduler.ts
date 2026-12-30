@@ -1,7 +1,6 @@
 import { verifyAccess } from "#acl/guards.ts";
 import { createJobToken } from "#acl/jobToken.ts";
 import { Permission, ResourceType } from "#acl/permissions.ts";
-import { assertTriggersEnabled } from "#acl/propertyTriggers.ts";
 import { getLocalOrigin } from "#config";
 import { invoke } from "#core/client.ts";
 import type { WorkflowSchedule } from "#core/types.ts";
@@ -66,9 +65,6 @@ async function runScheduledWorkflow(
       }
     }
 
-    if (schedule.sourceDocumentId) {
-      await assertTriggersEnabled(services, spaceId);
-    }
     await verifyAccess(
       services,
       spaceId,

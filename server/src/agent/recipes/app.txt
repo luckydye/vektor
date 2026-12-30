@@ -287,7 +287,8 @@ await output({
 - Binary results: `output({ thumb: { type: "blob", bytes, mimeType, name } })`
   reaches the caller as a fetchable URL that expires with the job cache; for
   something permanent use `uploadArtifact`.
-- Running a job directly (`run_extension_job`) always works, but a trigger or
-  schedule that fires it needs the space's workflows enabled. When they are
-  off, writing the trigger is refused — tell the user a manager can enable
-  them under General in the space settings.
+- Running a job directly (`run_extension_job`) always works. Writing a
+  trigger or schedule that fires the job needs the space's workflows
+  enabled; when they are off the write is refused — tell the user a
+  manager can enable them under General in the space settings. A written
+  trigger keeps firing even after workflows are turned off again.
