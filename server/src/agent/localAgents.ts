@@ -271,6 +271,7 @@ async function openLocalSession(
         allowMcp: true,
         mcpOnly: !allowLocalTools,
         bypassPermissions: allowLocalTools,
+        mcpServers: options.mcpServers.map((server) => server.name),
         confirm: async () => allowLocalTools,
       },
     },

@@ -31,4 +31,4 @@ export type {
 } from "./types.ts";
 export type { RunScript, ScriptHost } from "./workspace/javascript.ts";
 export { bashTool, javascriptTool } from "./workspace/tools.ts";
-export type { LoadShell, Workspace, WorkspaceOptions } from "./workspace/workspace.ts";
+export { Workspace, type LoadShell, type WorkspaceOptions } from "./workspace/workspace.ts";

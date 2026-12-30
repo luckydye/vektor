@@ -1,11 +1,14 @@
-import { isToolImage } from "@vektorapp/agent";
+import { isToolImage, type AgentTool, Workspace } from "@vektorapp/agent";
 import { fetchApiByUrl } from "#agent/toolkit/api.ts";
 import { assertObject, expectString } from "#agent/toolkit/arguments.ts";
 import type { ToolConfig } from "#agent/toolkit/config.ts";
+import { bash, bashCommands } from "#agent/tools/bash.ts";
 import type { ConnectOffer } from "#agent/tools/connectIntegration.ts";
+import { javascript, javascriptFunctions } from "#agent/tools/javascript.ts";
 import { callTool, listTools } from "#agent/tools/index.ts";
 import { config } from "#config";
 import type { PdfReader } from "#files/pdf.ts";
+import { runNativeScript } from "#services/bun/scripts.ts";
 import type { SafeFetch } from "#utils/ssrf.ts";
 import { resolveConfig } from "./resolve.ts";
 
@@ -168,9 +171,55 @@ function createDiscoveryResult() {
   };
 }
 
+/** The `bash` and `javascript` tools, shared by every request of this MCP process. */
+export type Sandbox = {
+  tools: AgentTool[];
+  run(name: string, args: Record<string, unknown>): Promise<unknown>;
+};
+
+/**
+ * The same sandboxed workspace Vektor's own agent works in: an in-memory shell with the
+ * `vektor` command, and a script VM. Nothing in it touches the machine it runs on.
+ */
+export function createSandbox(
+  configRef: { current: ToolConfig },
+  fetch: SafeFetch,
+): Sandbox {
+  let opening: Promise<Workspace> | null = null;
+  const open = () =>
+    (opening ??= Workspace.open({
+      fetch,
+      loadShell: () => import("just-bash"),
+      commands: bashCommands(configRef, {
+        host: {
+          runIntegrationCommand: () =>
+            Promise.reject(
+              new Error(
+                "Integration commands do not work in this sandbox. Use the integration_api_request tool instead.",
+              ),
+            ),
+        },
+        userId: null,
+        integrationCommands: [],
+      }),
+      javascript: { run: runNativeScript, functions: javascriptFunctions(configRef) },
+    }));
+
+  const tools = [bash, javascript];
+  return {
+    tools,
+    async run(name, args) {
+      const tool = tools.find((candidate) => candidate.name === name);
+      if (!tool) throw new Error(`Unknown tool: ${name}`);
+      return await tool.run(args, { workspace: await open(), endTurn: () => {} });
+    },
+  };
+}
+
 export async function handleMcpRequest(
   config: ToolConfig,
   request: JsonRpcRequest,
+  sandbox?: Sandbox,
 ): Promise<JsonRpcResponse> {
   if (request.jsonrpc !== "2.0" || typeof request.method !== "string") {
     return createError(null, -32600, "Invalid Request");
@@ -245,7 +294,14 @@ export async function handleMcpRequest(
         }
         return createInvalidParamsError(request.id, "Invalid tools/list cursor");
       }
-      const tools = listTools(config);
+      const tools = [
+        ...listTools(config),
+        ...(sandbox?.tools ?? []).map(({ name, description, parameters }) => ({
+          name,
+          description,
+          inputSchema: parameters,
+        })),
+      ];
       tools.sort((left, right) => left.name.localeCompare(right.name));
       return hasVektorMeta
         ? createResult(request.id, {
@@ -285,13 +341,16 @@ export async function handleMcpRequest(
         );
       }
 
-      const tools = listTools(config);
-      if (!tools.some((tool) => tool.name === name)) {
+      const sandboxTool = sandbox?.tools.find((tool) => tool.name === name);
+      if (!sandboxTool && !listTools(config).some((tool) => tool.name === name)) {
         return createInvalidParamsError(request.id, `Unknown tool: ${name}`);
       }
 
       try {
-        const result = await callTool(config, name, args);
+        const result =
+          sandboxTool && sandbox
+            ? await sandbox.run(sandboxTool.name, args)
+            : await callTool(config, name, args);
         const formatted = formatToolResult(result);
         return hasVektorMeta
           ? createResult(request.id, formatted)
@@ -339,6 +398,7 @@ async function handleLine(
   line: string,
   mcpConfig: ToolConfig,
   requestState: McpRequestState,
+  sandbox: Sandbox,
 ): Promise<void> {
   const trimmed = line.trim();
   if (!trimmed) return;
@@ -371,7 +431,7 @@ async function handleLine(
 
   requestState.activeRequestIds.add(request.id);
   try {
-    const response = await handleMcpRequest(mcpConfig, request);
+    const response = await handleMcpRequest(mcpConfig, request, sandbox);
     if (!requestState.cancelledRequestIds.delete(request.id)) {
       writeResponse(response);
     }
@@ -413,6 +473,7 @@ export async function commandMcp(fetch: SafeFetch, pdf: PdfReader): Promise<void
     connectedProviders: [],
     localFiles: true,
   };
+  const sandbox = createSandbox({ current: mcpConfig }, fetch);
 
   const decoder = new TextDecoder();
   let buffer = "";
@@ -423,7 +484,7 @@ export async function commandMcp(fetch: SafeFetch, pdf: PdfReader): Promise<void
   const pending = new Set<Promise<void>>();
 
   function handleNextLine(line: string): void {
-    const handling = handleLine(line, mcpConfig, requestState);
+    const handling = handleLine(line, mcpConfig, requestState, sandbox);
     pending.add(handling);
     void handling.finally(() => pending.delete(handling));
   }
