@@ -217,7 +217,9 @@ describe("MCP stdio server", () => {
     const usage = await call(10, "vektor --help");
     expect(usage).toMatchObject({
       id: 10,
-      result: { content: [{ type: "text", text: expect.stringContaining("usage: vektor") }] },
+      result: {
+        content: [{ type: "text", text: expect.stringContaining("usage: vektor") }],
+      },
     });
 
     await call(11, "echo kept > note.txt");

@@ -1,10 +1,7 @@
 import { api } from "#api/client.ts";
 import { confirmDialog } from "#composeables/useDialogs.ts";
 import { useToast } from "#composeables/useToast.ts";
-import {
-  type AppPermission,
-  appAllows,
-} from "#extensions/app/permissions.ts";
+import { type AppPermission, appAllows } from "#extensions/app/permissions.ts";
 import { spacePath } from "#utils/spaceAddress.ts";
 
 const PREVIEW_REFUSAL =
@@ -261,7 +258,7 @@ const BRIDGE_METHODS: Record<string, BridgeMethod> = {
       return await response.blob();
     },
   },
-  "api": {
+  api: {
     permission: "api",
     run: async (app, [namespace, method, args]) => {
       if (typeof namespace !== "string" || !API_NAMESPACES.has(namespace)) {

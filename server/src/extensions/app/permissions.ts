@@ -1,6 +1,6 @@
 /** What an app may ask the space for, with the wording a reviewer sees. */
 export const APP_PERMISSIONS = {
-  "api": "Use the full Vektor API as yourself, with your own permissions, including uploads",
+  api: "Use the full Vektor API as yourself, with your own permissions, including uploads",
   "documents:read": "Read documents and databases you can open",
   "documents:write": "Create, change and archive documents you can edit",
   "jobs:run": "Run its own background jobs",

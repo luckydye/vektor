@@ -364,7 +364,7 @@ export function AccessTokensPanel(props: Props) {
                           </p>
                         </div>
                         <div
-                          class="flex shrink-0 items-center gap-3 transition-opacity max-md:opacity-100 md:opacity-0 md:focus-within:opacity-100 md:group-hover:opacity-100"
+                          class="flex shrink-0 items-center gap-3 transition-opacity max-md:opacity-100 md:opacity-0 md:group-hover:opacity-100 md:focus-within:opacity-100"
                           classList={{
                             "md:opacity-100": props.pendingTokenId === token.id,
                           }}

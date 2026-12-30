@@ -431,7 +431,7 @@ function validateMcpServers(manifest: ExtensionManifest): void {
     if (typeof server.label !== "string" || !server.label.trim()) {
       throw new Error(`${name} is missing required 'label' field`);
     }
-    if ("command" in server && server.command !== undefined) {
+    if ("command" in server) {
       if (typeof server.command !== "string" || !server.command.trim()) {
         throw new Error(`${name} 'command' must be a non-empty string`);
       }

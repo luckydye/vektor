@@ -520,11 +520,7 @@ export async function compactMemory(
       .join("\n\n");
     let provider: Awaited<ReturnType<typeof resolveUserAIProvider>>;
     try {
-      provider = await resolveUserAIProvider(
-        services.fetch,
-        spaceId,
-        channel.createdBy,
-      );
+      provider = await resolveUserAIProvider(services.fetch, spaceId, channel.createdBy);
     } catch {
       return;
     }

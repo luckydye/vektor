@@ -210,7 +210,7 @@ export function FilterSelect(props: Props) {
         aria-label={props.ariaLabel}
         onClick={() => setIsOpen((open) => !open)}
         class={cn(
-          "flex w-full min-w-0 cursor-pointer items-center gap-1.5 rounded-control border border-line bg-surface-sunken px-3 py-1.5 text-left transition-[border-color,box-shadow] duration-150 enabled:hover:border-line-strong focus:border-accent focus:outline-none focus:ring-3 focus:ring-accent/20 disabled:cursor-not-allowed disabled:opacity-60",
+          "flex w-full min-w-0 cursor-pointer items-center gap-1.5 rounded-control border border-line bg-surface-sunken px-3 py-1.5 text-left transition-[border-color,box-shadow] duration-150 focus:border-accent focus:outline-none focus:ring-3 focus:ring-accent/20 enabled:hover:border-line-strong disabled:cursor-not-allowed disabled:opacity-60",
           props.class,
         )}
         classList={{ invisible: isOpen() }}

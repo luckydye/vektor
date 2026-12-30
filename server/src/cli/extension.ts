@@ -12,7 +12,7 @@ import { extractManifest } from "#extensions/manifest.ts";
 import { MAX_PACKAGE_BYTES } from "#extensions/packageCache.ts";
 import { appScaffoldFiles } from "#extensions/scaffold.ts";
 import { kebabToTitle } from "#utils/utils.ts";
-import { createZipBuffer, type ZipEntry, unzipSync } from "#utils/zip.ts";
+import { createZipBuffer, unzipSync, type ZipEntry } from "#utils/zip.ts";
 
 const EXTENSIONS_DIR = "extensions";
 

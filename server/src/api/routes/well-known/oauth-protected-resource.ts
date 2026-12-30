@@ -1,6 +1,6 @@
 import { mcpOAuthOrigin } from "@vektorapp/identity";
-import { config } from "#config";
 import type { ApiRouteHandler } from "#api/server/types.ts";
+import { config } from "#config";
 
 /**
  * OAuth protected resource metadata

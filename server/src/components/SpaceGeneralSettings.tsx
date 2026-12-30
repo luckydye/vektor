@@ -151,7 +151,7 @@ export function SpaceGeneralSettings(props: Props) {
               onUpdateLogo={setLocalLogoSvg}
             />
 
-            <div class="grid min-w-0 grid-cols-1 @lg:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)] gap-4">
+            <div class="grid min-w-0 @lg:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)] grid-cols-1 gap-4">
               <div class="min-w-0">
                 <label for="settings-space-name" class="form-label">
                   Name

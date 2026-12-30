@@ -659,7 +659,7 @@ export function WorkflowView(props: Props) {
         <div class="mx-auto flex @4xl/workflow:grid min-h-0 w-full flex-1 @4xl/workflow:grid-cols-[20rem_minmax(0,1fr)] flex-col">
           <aside
             ref={historySidebarEl}
-            class="@4xl/workflow:flex hidden min-h-0 min-w-0 flex-col border-line px-xs pt-2xs @4xl/workflow:border-r md:px-s"
+            class="@4xl/workflow:flex hidden min-h-0 min-w-0 flex-col border-line @4xl/workflow:border-r px-xs pt-2xs md:px-s"
           >
             <h3 class="mb-2 flex h-10 shrink-0 items-center font-semibold text-ink-subtle text-size-extra-small uppercase tracking-[0.12em]">
               History
@@ -740,7 +740,7 @@ export function WorkflowView(props: Props) {
                               </p>
                             </div>
                           </div>
-                          <span class="rounded-full border border-info-line bg-surface px-2.5 py-1 font-semibold text-size-extra-small text-info-text uppercase tracking-[0.1em]">
+                          <span class="rounded-full border border-info-line bg-surface px-2.5 py-1 font-semibold text-info-text text-size-extra-small uppercase tracking-[0.1em]">
                             Working
                           </span>
                         </div>
@@ -907,7 +907,7 @@ export function WorkflowView(props: Props) {
                       </p>
                       <button
                         type="button"
-                        class="inline-flex items-center gap-2 rounded-md bg-accent px-3 py-1.5 font-medium text-size-medium text-ink-on-accent transition-colors hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-40"
+                        class="inline-flex items-center gap-2 rounded-md bg-accent px-3 py-1.5 font-medium text-ink-on-accent text-size-medium transition-colors hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-40"
                         disabled={retrying()}
                         title="Start a new run, replaying already-completed steps from cache"
                         onClick={() => void retrySelectedRun()}

@@ -1,6 +1,6 @@
 import { createSignal, For, Show } from "solid-js";
 import { authClient } from "#composeables/auth-client.ts";
-import { t, type TranslationKey } from "#utils/lang.ts";
+import { type TranslationKey, t } from "#utils/lang.ts";
 import { Button } from "./Button.tsx";
 
 const SCOPE_LABELS: Record<string, TranslationKey> = {
@@ -28,7 +28,9 @@ export function Consent(props: Props) {
   const scopes = () => props.scope.split(" ").filter(Boolean);
 
   void authClient
-    .$fetch("/oauth2/public-client", { query: { client_id: props.clientId } })
+    .$fetch<{ name?: string }>("/oauth2/public-client", {
+      query: { client_id: props.clientId },
+    })
     .then(({ data }) => {
       if (data?.name) setClientName(data.name);
     })
@@ -38,10 +40,13 @@ export function Consent(props: Props) {
     setLoading(true);
     setError("");
     try {
-      const { data, error } = await authClient.$fetch("/oauth2/consent", {
-        method: "POST",
-        body: { accept },
-      });
+      const { data, error } = await authClient.$fetch<{ url?: string }>(
+        "/oauth2/consent",
+        {
+          method: "POST",
+          body: { accept },
+        },
+      );
       if (error) {
         setError(error.message || translate("Something went wrong"));
         setLoading(false);
@@ -55,9 +60,7 @@ export function Consent(props: Props) {
         setLoading(false);
       }
     } catch (err) {
-      setError(
-        err instanceof Error ? err.message : translate("Something went wrong"),
-      );
+      setError(err instanceof Error ? err.message : translate("Something went wrong"));
       setLoading(false);
     }
   }
@@ -82,7 +85,10 @@ export function Consent(props: Props) {
       </div>
 
       <div>
-        <h2 class="font-semibold text-neutral-900" style="font-size: 1.6rem; line-height: 1.2">
+        <h2
+          class="font-semibold text-neutral-900"
+          style="font-size: 1.6rem; line-height: 1.2"
+        >
           {translate("Connect to Vektor?")}
         </h2>
         <p class="mt-1.5 text-neutral-500 text-size-medium">
@@ -94,7 +100,7 @@ export function Consent(props: Props) {
       <ul class="space-y-2">
         <For each={scopes()}>
           {(scope) => (
-            <li class="flex items-start gap-2 text-size-medium text-neutral-700">
+            <li class="flex items-start gap-2 text-neutral-700 text-size-medium">
               <svg
                 aria-hidden="true"
                 width="14"
@@ -105,7 +111,11 @@ export function Consent(props: Props) {
                 stroke-width="2"
                 class="mt-0.5 flex-none"
               >
-                <path d="M20 6L9 17l-5-5" stroke-linecap="round" stroke-linejoin="round" />
+                <path
+                  d="M20 6L9 17l-5-5"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                />
               </svg>
               {KNOWN_SCOPES.has(scope) ? translate(SCOPE_LABELS[scope]) : scope}
             </li>
@@ -114,7 +124,9 @@ export function Consent(props: Props) {
       </ul>
 
       <Show when={error()}>
-        <div class="rounded-sm bg-red-50 p-2 text-red-600 text-size-medium">{error()}</div>
+        <div class="rounded-sm bg-red-50 p-2 text-red-600 text-size-medium">
+          {error()}
+        </div>
       </Show>
 
       <div class="flex gap-3">

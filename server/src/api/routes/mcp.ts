@@ -1,17 +1,10 @@
 import { mcpOAuthOrigin } from "@vektorapp/identity";
-import {
-  AuthenticationRequiredError,
-  CredentialRejectedError,
-} from "#acl/errors.ts";
+import { AuthenticationRequiredError, CredentialRejectedError } from "#acl/errors.ts";
 import { authenticateJobTokenOrSpaceRole, type CallerCredentials } from "#acl/guards.ts";
 import { createJobToken, parseJobToken } from "#acl/jobToken.ts";
 import { Permission } from "#acl/permissions.ts";
 import type { ToolConfig } from "#agent/toolkit/config.ts";
-import {
-  badRequestResponse,
-  parseJsonBody,
-  withApiErrorHandling,
-} from "#api/http.ts";
+import { badRequestResponse, parseJsonBody, withApiErrorHandling } from "#api/http.ts";
 import type { ApiRouteHandler } from "#api/server/types.ts";
 import { handleMcpRequest, type JsonRpcRequest, type JsonRpcResponse } from "#cli/mcp.ts";
 import { config, getLocalOrigin } from "#config";

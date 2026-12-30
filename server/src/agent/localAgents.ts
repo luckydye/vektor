@@ -17,8 +17,8 @@ import { invoke } from "#core/client.ts";
 import type { NewChatMessage, StoredChatSession } from "#core/types.ts";
 import type { ExtensionStdioMcpServer } from "#extensions/manifest.ts";
 import { listExtensions } from "#extensions/store.ts";
+import type { AccessServices } from "#services/services.ts";
 import { getSpace } from "#spaces/spaces.ts";
-import type { Services } from "#services/services.ts";
 import { spacePreferenceKeys } from "#utils/spacePreferences.ts";
 
 export type LocalAgentId = "antigravity" | "claude" | "codex" | "opencode";
@@ -127,9 +127,11 @@ export async function resolveLocalAgent(
   if (available.length === 0) return null;
 
   const preferred =
-    (await invoke(spaceId, "preferences.get", {
-      key: spacePreferenceKeys.localAgent,
-    }))?.trim() ?? "";
+    (
+      await invoke(spaceId, "preferences.get", {
+        key: spacePreferenceKeys.localAgent,
+      })
+    )?.trim() ?? "";
 
   if (preferred === "none") return null;
   if (preferred) {
@@ -163,9 +165,7 @@ function vektorMcpServer(
       VEKTOR_HOST: getLocalOrigin(),
       VEKTOR_SPACE_ID: spaceId,
       VEKTOR_JOB_TOKEN: jobToken,
-      ...(options.chatSessionId
-        ? { VEKTOR_CHAT_SESSION_ID: options.chatSessionId }
-        : {}),
+      ...(options.chatSessionId ? { VEKTOR_CHAT_SESSION_ID: options.chatSessionId } : {}),
       ...(options.connectOffers?.length
         ? { VEKTOR_CONNECT_OFFERS: JSON.stringify(options.connectOffers) }
         : {}),
@@ -279,7 +279,7 @@ async function openLocalSession(
 }
 
 export async function runLocalAgentTurn(
-  services: Pick<Services, "core">,
+  services: AccessServices,
   options: {
     agent: LocalAgentInfo;
     spaceId: string;

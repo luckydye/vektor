@@ -11,9 +11,15 @@ function icon(path) {
 const DOWN_ARROW = icon("m4 6 4 4 4-4");
 const CHECK = icon("m3.5 8.5 3 3 6-7");
 const MAGNIFIER = icon("M7 11.5a4.5 4.5 0 1 0 0-9 4.5 4.5 0 0 0 0 9m3.3-1.2 3.2 3.2");
-const CALENDAR = icon("M3 4.5h10a1 1 0 0 1 1 1v7.5a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V5.5a1 1 0 0 1 1-1zM5 2.5V6M11 2.5V6M2 8.5h12");
-const UPLOAD = icon("M8 10.5V2.5m0 0L4.8 5.7M8 2.5l3.2 3.2M2.5 10.5V12a1.5 1.5 0 0 0 1.5 1.5h8a1.5 1.5 0 0 0 1.5-1.5v-1.5");
-const FILE = icon("M9 2H4.5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h7a1 1 0 0 0 1-1V5.5L9 2zm0 0v3.5h3.5");
+const CALENDAR = icon(
+  "M3 4.5h10a1 1 0 0 1 1 1v7.5a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V5.5a1 1 0 0 1 1-1zM5 2.5V6M11 2.5V6M2 8.5h12",
+);
+const UPLOAD = icon(
+  "M8 10.5V2.5m0 0L4.8 5.7M8 2.5l3.2 3.2M2.5 10.5V12a1.5 1.5 0 0 0 1.5 1.5h8a1.5 1.5 0 0 0 1.5-1.5v-1.5",
+);
+const FILE = icon(
+  "M9 2H4.5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h7a1 1 0 0 0 1-1V5.5L9 2zm0 0v3.5h3.5",
+);
 
 const SELECT_KEYS = ["ArrowDown", "ArrowUp", "Home", "End", "Enter", " "];
 
@@ -59,7 +65,7 @@ class KitElement extends HTMLElement {
   static shadow = { mode: "open" };
 
   static get observedAttributes() {
-    return Object.keys(this.attributes);
+    return Object.keys(KitElement.attributes);
   }
 
   constructor() {
@@ -1014,7 +1020,10 @@ const DATE_FORMAT = new Intl.DateTimeFormat(undefined, {
   month: "short",
   day: "numeric",
 });
-const MONTH_FORMAT = new Intl.DateTimeFormat(undefined, { month: "long", year: "numeric" });
+const MONTH_FORMAT = new Intl.DateTimeFormat(undefined, {
+  month: "long",
+  year: "numeric",
+});
 const WEEKDAY_FORMAT = new Intl.DateTimeFormat(undefined, { weekday: "short" });
 /* 2024 began on a Monday, so the seven days from there name the columns. */
 const WEEKDAYS = Array.from({ length: 7 }, (_, day) =>
@@ -1092,7 +1101,9 @@ class DateField extends Field {
     const { start, end } = this.ends;
     if (!start) return "";
     const from = DATE_FORMAT.format(parseDateKey(start));
-    return end && end !== start ? `${from} – ${DATE_FORMAT.format(parseDateKey(end))}` : from;
+    return end && end !== start
+      ? `${from} – ${DATE_FORMAT.format(parseDateKey(end))}`
+      : from;
   }
   get clearable() {
     return !this.required && this.value !== "";
@@ -1104,9 +1115,17 @@ class DateField extends Field {
     const view = this.viewDate ?? new Date();
     const year = view.getFullYear();
     const month = view.getMonth();
-    const start = new Date(year, month, 1 - ((new Date(year, month, 1).getDay() + 6) % 7));
+    const start = new Date(
+      year,
+      month,
+      1 - ((new Date(year, month, 1).getDay() + 6) % 7),
+    );
     return Array.from({ length: 42 }, (_, index) => {
-      const date = new Date(start.getFullYear(), start.getMonth(), start.getDate() + index);
+      const date = new Date(
+        start.getFullYear(),
+        start.getMonth(),
+        start.getDate() + index,
+      );
       const key = dateKey(date);
       return {
         key,
@@ -1210,7 +1229,9 @@ class DateField extends Field {
     }
     if (!this.focusPending) return;
     this.focusPending = false;
-    this.root.querySelector(`[data-key="${this.focusKey}"]`)?.focus({ preventScroll: true });
+    this.root
+      .querySelector(`[data-key="${this.focusKey}"]`)
+      ?.focus({ preventScroll: true });
   }
   toggled({ newState }) {
     this.whileOpen?.abort();
@@ -1349,15 +1370,21 @@ function escapeHtml(text) {
 function inlineHtml(text) {
   let out = escapeHtml(text);
   const codes = [];
+  /* The private-use hole stands in for each code span while the rest is marked up. */
   out = out.replace(/`([^`]+)`/g, (_, code) => {
     codes.push(code);
-    return `\u0000${codes.length - 1}\u0000`;
+    return `\uE000${codes.length - 1}\uE000`;
   });
   out = out.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
   out = out.replace(/(^|[^*])\*([^*]+)\*/g, "$1<em>$2</em>");
-  out = out.replace(/\[([^\]]+)\]\((https?:[^)\s]+)\)/g, (_, label, href) =>
-    `<a href="${href}" target="_blank" rel="noreferrer">${label}</a>`);
-  return out.replace(/\u0000(\d+)\u0000/g, (_, index) => `<code>${codes[Number(index)]}</code>`);
+  out = out.replace(
+    /\[([^\]]+)\]\((https?:[^)\s]+)\)/g,
+    (_, label, href) => `<a href="${href}" target="_blank" rel="noreferrer">${label}</a>`,
+  );
+  return out.replace(
+    /\uE000(\d+)\uE000/g,
+    (_, index) => `<code>${codes[Number(index)]}</code>`,
+  );
 }
 
 function markdownToHtml(markdown, headings) {
@@ -1372,7 +1399,9 @@ function markdownToHtml(markdown, headings) {
     }
     const heading = headings ? /^(#{1,3})\s+(.*)$/.exec(line) : null;
     if (heading) {
-      blocks.push(`<h${heading[1].length}>${inlineHtml(heading[2])}</h${heading[1].length}>`);
+      blocks.push(
+        `<h${heading[1].length}>${inlineHtml(heading[2])}</h${heading[1].length}>`,
+      );
       at += 1;
       continue;
     }
@@ -1384,7 +1413,9 @@ function markdownToHtml(markdown, headings) {
         items.push(`<li>${inlineHtml(lines[at].replace(marker, ""))}</li>`);
         at += 1;
       }
-      blocks.push(`<${ordered ? "ol" : "ul"}>${items.join("")}</${ordered ? "ol" : "ul"}>`);
+      blocks.push(
+        `<${ordered ? "ol" : "ul"}>${items.join("")}</${ordered ? "ol" : "ul"}>`,
+      );
       continue;
     }
     if (/^>\s?/.test(line)) {
@@ -1421,9 +1452,12 @@ function inlineMarkdown(nodes) {
       continue;
     }
     const inner = inlineMarkdown([...node.childNodes]);
-    if (node.nodeName === "STRONG" || node.nodeName === "B") out += wrapInline("**", inner);
-    else if (node.nodeName === "EM" || node.nodeName === "I") out += wrapInline("*", inner);
-    else if (["S", "STRIKE", "DEL"].includes(node.nodeName)) out += wrapInline("~~", inner);
+    if (node.nodeName === "STRONG" || node.nodeName === "B")
+      out += wrapInline("**", inner);
+    else if (node.nodeName === "EM" || node.nodeName === "I")
+      out += wrapInline("*", inner);
+    else if (["S", "STRIKE", "DEL"].includes(node.nodeName))
+      out += wrapInline("~~", inner);
     else if (node.nodeName === "CODE") out += inner.trim() ? `\`${inner.trim()}\`` : "";
     else if (node.nodeName === "A") {
       out += `[${inner.trim()}](${node.getAttribute("href") ?? inner.trim()})`;
@@ -1446,7 +1480,11 @@ function listMarkdown(list) {
     }
     lines.push(`${ordered ? `${number++}.` : "-"} ${inlineMarkdown(inline).trim()}`);
     for (const block of nested) {
-      lines.push(...listMarkdown(block).split("\n").map((line) => `  ${line}`));
+      lines.push(
+        ...listMarkdown(block)
+          .split("\n")
+          .map((line) => `  ${line}`),
+      );
     }
   }
   return lines.join("\n");
@@ -1456,7 +1494,9 @@ function blocksMarkdown(container, headings, blocks = []) {
   const inline = [];
   const flush = () => {
     if (!inline.length) return;
-    const text = inlineMarkdown(inline).replace(/\n{3,}/g, "\n\n").trim();
+    const text = inlineMarkdown(inline)
+      .replace(/\n{3,}/g, "\n\n")
+      .trim();
     if (text) blocks.push(text);
     inline.length = 0;
   };
@@ -1484,7 +1524,13 @@ function blocksMarkdown(container, headings, blocks = []) {
     if (node.nodeName === "BLOCKQUOTE") {
       flush();
       const text = blocksMarkdown(node, headings).join("\n\n").trim();
-      if (text) blocks.push(text.split("\n").map((line) => `> ${line}`).join("\n"));
+      if (text)
+        blocks.push(
+          text
+            .split("\n")
+            .map((line) => `> ${line}`)
+            .join("\n"),
+        );
       continue;
     }
     if (node.nodeName === "DIV" || node.nodeName === "P") {
@@ -1658,7 +1704,11 @@ class RichText extends Field {
   }
   pasted(event) {
     event.preventDefault();
-    document.execCommand("insertText", false, event.clipboardData?.getData("text/plain") ?? "");
+    document.execCommand(
+      "insertText",
+      false,
+      event.clipboardData?.getData("text/plain") ?? "",
+    );
   }
 }
 
@@ -1738,7 +1788,8 @@ class Dropzone extends Field {
     if (!this.accept) return true;
     return this.accept.split(",").some((type) => {
       const wanted = type.trim();
-      if (wanted.startsWith(".")) return file.name.toLowerCase().endsWith(wanted.toLowerCase());
+      if (wanted.startsWith("."))
+        return file.name.toLowerCase().endsWith(wanted.toLowerCase());
       if (wanted.endsWith("/*")) return file.type.startsWith(wanted.slice(0, -1));
       return file.type === wanted;
     });
@@ -1807,21 +1858,25 @@ class Dropzone extends Field {
         <i class="glyph" aria-hidden="true"></i>
         <span class="text">Drag & drop here or choose a file</span>
       </button>
-      ${this.files.length
-        ? html`<ul class="files">
+      ${
+        this.files.length
+          ? html`<ul class="files">
             ${this.files.map((file) => {
               const thumb = this.preview(file);
               return html`<li>
-                ${thumb
-                  ? html`<img src=${thumb} alt="">`
-                  : html`<i class="glyph" aria-hidden="true"></i>`}
+                ${
+                  thumb
+                    ? html`<img src=${thumb} alt="">`
+                    : html`<i class="glyph" aria-hidden="true"></i>`
+                }
                 <span class="name">${file.name}</span>
                 <span class="size">${formatBytes(file.size)}</span>
                 <button type="button" aria-label="Remove ${file.name}" @click=${() => this.remove(file)}>×</button>
               </li>`;
             })}
           </ul>`
-        : nothing}
+          : nothing
+      }
       ${this.note()}
     `;
   }

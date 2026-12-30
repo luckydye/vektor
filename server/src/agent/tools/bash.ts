@@ -240,7 +240,11 @@ async function extension(args: string[], ctx: CommandContext, config: ToolConfig
   const [subcommand, target, option] = args;
   // A flag where the id goes (`init --help`) is a usage mistake, not an id:
   // every id character is in `[a-z0-9-]`, so `--help` would pass as one.
-  if (!target || target.startsWith("-") || (option && !(subcommand === "pull" && option === "--draft"))) {
+  if (
+    !target ||
+    target.startsWith("-") ||
+    (option && !(subcommand === "pull" && option === "--draft"))
+  ) {
     throw new UsageError();
   }
   if (subcommand === "init") return await initExtension(target, ctx);
@@ -294,11 +298,7 @@ async function draftExtension(
 }
 
 /** Installs without a review: a directory is zipped as it is, a zip passes through. */
-async function uploadExtension(
-  target: string,
-  ctx: CommandContext,
-  config: ToolConfig,
-) {
+async function uploadExtension(target: string, ctx: CommandContext, config: ToolConfig) {
   const zip = target.endsWith(".zip")
     ? Buffer.from(await ctx.fs.readFileBuffer(await existingPath(ctx, target)))
     : (await zipApp(target, ctx)).zip;

@@ -14,10 +14,7 @@ import {
   CANVAS_COMMENT_SESSION_TITLE,
   CANVAS_COMMENT_SYSTEM_INSTRUCTIONS,
 } from "#canvas/comments.ts";
-import {
-  describeDecision,
-  requestApproval,
-} from "#chat/approvals.ts";
+import { describeDecision, requestApproval } from "#chat/approvals.ts";
 import {
   accountsSection,
   authorNames,
@@ -809,9 +806,7 @@ async function runRound(
     const connectedProviders = integrations.map((integration) => integration.provider);
     const connectable = await listConnectOffers(spaceId, connectedProviders);
     const connectOffers = accountsOf
-      ? connectable.map((offer) =>
-          isPrivate ? offer : { ...offer, userId: accountsOf },
-        )
+      ? connectable.map((offer) => (isPrivate ? offer : { ...offer, userId: accountsOf }))
       : [];
     const documentId = latest.metadata.documentId;
     const basePrompt = runnerPrompt(

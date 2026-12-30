@@ -34,11 +34,11 @@ export function SpaceAppearance(props: Props) {
   }
 
   return (
-    <div class="grid grid-cols-1 @lg:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)] items-start gap-4">
+    <div class="grid @lg:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)] grid-cols-1 items-start gap-4">
       <div class="flex items-center gap-3.5">
         <div
           class="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-card"
-          classList={{ "ring-line ring-1 ring-inset": !props.logo }}
+          classList={{ "ring-1 ring-line ring-inset": !props.logo }}
           style={props.logo ? undefined : { "background-color": props.brandColor }}
         >
           <Show

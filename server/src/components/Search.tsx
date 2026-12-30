@@ -542,7 +542,10 @@ export function Search(props: Props) {
 
         <div class="mb-3 flex gap-3 max-md:mb-0 max-md:gap-2">
           <div class="flex flex-1 items-center gap-2 rounded-control border border-line bg-surface-sunken pr-1.5 pl-4 transition-colors focus-within:border-accent focus-within:ring-2 focus-within:ring-accent/20 max-md:pl-3">
-            <Icon class="h-5 w-5 shrink-0 text-ink-subtle max-md:h-4 max-md:w-4" name="search" />
+            <Icon
+              class="h-5 w-5 shrink-0 text-ink-subtle max-md:h-4 max-md:w-4"
+              name="search"
+            />
             <div class="relative min-w-0 flex-1">
               <SearchQueryInput
                 value={searchQuery()}

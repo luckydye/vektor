@@ -1,11 +1,11 @@
-import { isToolImage, type AgentTool, Workspace } from "@vektorapp/agent";
+import { type AgentTool, isToolImage, Workspace } from "@vektorapp/agent";
 import { fetchApiByUrl } from "#agent/toolkit/api.ts";
 import { assertObject, expectString } from "#agent/toolkit/arguments.ts";
 import type { ToolConfig } from "#agent/toolkit/config.ts";
 import { bash, bashCommands } from "#agent/tools/bash.ts";
 import type { ConnectOffer } from "#agent/tools/connectIntegration.ts";
-import { javascript, javascriptFunctions } from "#agent/tools/javascript.ts";
 import { callTool, listTools } from "#agent/tools/index.ts";
+import { javascript, javascriptFunctions } from "#agent/tools/javascript.ts";
 import { config } from "#config";
 import type { PdfReader } from "#files/pdf.ts";
 import { runNativeScript } from "#services/bun/scripts.ts";
@@ -210,7 +210,7 @@ export function createSandbox(
     tools,
     async run(name, args) {
       const tool = tools.find((candidate) => candidate.name === name);
-      if (!tool) throw new Error(`Unknown tool: ${name}`);
+      if (!tool || !("run" in tool)) throw new Error(`Unknown tool: ${name}`);
       return await tool.run(args, { workspace: await open(), endTurn: () => {} });
     },
   };
@@ -231,7 +231,9 @@ export async function handleMcpRequest(
   // Standard MCP handshake and liveness (used by external ACP/MCP clients such as agy, claude, opencode).
   if (request.method === "initialize") {
     const params =
-      request.params && typeof request.params === "object" && !Array.isArray(request.params)
+      request.params &&
+      typeof request.params === "object" &&
+      !Array.isArray(request.params)
         ? (request.params as Record<string, unknown>)
         : {};
     const requestedVersion =

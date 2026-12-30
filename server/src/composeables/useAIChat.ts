@@ -75,7 +75,10 @@ export function useAIChat(options: {
     options.setMessages(index.value as number, "content", (content) => content + text);
   }
 
-  function appendThinkingMessageChunk(text: string, thinkingState: { separate: boolean }) {
+  function appendThinkingMessageChunk(
+    text: string,
+    thinkingState: { separate: boolean },
+  ) {
     if (!text) return;
     const index = options
       .messages()
