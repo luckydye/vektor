@@ -955,5 +955,20 @@
   "Failed to create space": "Failed to create space",
   "Custom color": "Custom color",
   "Available": "Available",
-  "Failed to check the slug": "Failed to check the slug"
+  "Failed to check the slug": "Failed to check the slug",
+  "Profile image": "Profile image",
+  "Display name": "Display name",
+  "Change image": "Change image",
+  "Upload image": "Upload image",
+  "Uploading…": "Uploading…",
+  "Removing…": "Removing…",
+  "Display name cannot be empty": "Display name cannot be empty",
+  "Profile updated": "Profile updated",
+  "Failed to update profile": "Failed to update profile",
+  "Only PNG, JPEG, WebP, GIF, and AVIF images are supported": "Only PNG, JPEG, WebP, GIF, and AVIF images are supported",
+  "Image file must be smaller than 5 MB": "Image file must be smaller than 5 MB",
+  "Profile image updated": "Profile image updated",
+  "Failed to upload profile image": "Failed to upload profile image",
+  "Profile image removed": "Profile image removed",
+  "Failed to remove profile image": "Failed to remove profile image"
 }

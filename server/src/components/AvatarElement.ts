@@ -52,7 +52,29 @@ const agentIcon = `<svg viewBox="0 0 24 24" fill="currentColor" xmlns="http://ww
 
 const userCache = new Map<string, { expiresAt: number; user: AvatarUser | undefined }>();
 const userRequests = new Map<string, Promise<AvatarUser | undefined>>();
+const connectedAvatars = new Set<{ refreshUser(user: AvatarUser): void }>();
 const userCacheDuration = 5 * 60 * 1000;
+
+export function notifyAvatarUserUpdated(updated: {
+  id: string;
+  name?: string | null;
+  image?: string | null;
+}): void {
+  const previous = userCache.get(updated.id)?.user;
+  const merged: AvatarUser = {
+    ...previous,
+    id: updated.id,
+    ...(updated.name !== undefined ? { name: updated.name } : {}),
+    ...(updated.image !== undefined ? { image: updated.image } : {}),
+  };
+  userCache.set(updated.id, {
+    expiresAt: Date.now() + userCacheDuration,
+    user: merged,
+  });
+  for (const avatar of connectedAvatars) {
+    avatar.refreshUser(merged);
+  }
+}
 const avatarStyles = `
   :host {
     display: block;
@@ -183,7 +205,7 @@ function resolveAvatarUser(
   return {
     id: providedUser.id ?? fetchedUser.id,
     email: providedUser.email ?? fetchedUser.email,
-    image: providedUser.image || fetchedUser.image,
+    image: providedUser.image !== undefined ? providedUser.image : fetchedUser.image,
     name: providedUser.name ?? fetchedUser.name,
     appearance: providedUser.appearance ?? fetchedUser.appearance,
   };
@@ -268,12 +290,24 @@ const AvatarElement =
         }
 
         connectedCallback() {
+          connectedAvatars.add(this);
           this.render();
           void this.resolveUser();
         }
 
         disconnectedCallback() {
+          connectedAvatars.delete(this);
           this.loadVersion += 1;
+        }
+
+        refreshUser(updated: AvatarUser) {
+          const currentId = (
+            this.providedUser?.id || this.getAttribute("user-id")
+          )?.trim();
+          if (!currentId || currentId !== updated.id) return;
+          this.fetchedUser = updated;
+          this.noSuchUser = false;
+          this.render();
         }
 
         attributeChangedCallback(name: string) {
@@ -299,7 +333,13 @@ const AvatarElement =
         }
 
         private async resolveUser() {
-          if (!this.isConnected || this.providedUser?.image) return;
+          if (
+            !this.isConnected ||
+            this.providedUser?.image ||
+            (this.providedUser && "image" in this.providedUser)
+          ) {
+            return;
+          }
 
           const userId = (this.providedUser?.id || this.getAttribute("user-id"))?.trim();
           if (!userId || this.declaredKind === "credential") return;

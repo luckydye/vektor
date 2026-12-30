@@ -17,3 +17,7 @@ export function getSession() {
   }
   return sessionPromise;
 }
+
+export function clearSessionCache() {
+  sessionPromise = null;
+}

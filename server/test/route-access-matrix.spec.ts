@@ -53,8 +53,10 @@ const USER_SCOPED_ROUTES: Record<string, string> = {
   "/api/v1/transcribe/on-device": "describes the instance's speech model; no space data",
   "/api/v1/transcribe/on-device/[asset]": "the speech model's files; no space data",
   "/api/v1/users/me": "the caller's own profile",
+  "/api/v1/users/me/avatar": "the caller's own profile image",
   "/api/v1/users/me/invitations": "invitations addressed to the caller",
   "/api/v1/users/suggestions": "invite suggestions from the caller's own groups",
+  "/api/v1/users/[userId]/avatar": "a user's uploaded profile image",
 };
 
 interface Fixture {

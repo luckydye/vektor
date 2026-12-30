@@ -50,5 +50,6 @@ export function noAuth(everyoneIs: RequestIdentity, key?: string): CreateProvide
     },
     signInPath: () => null,
     refreshGroups: async () => {},
+    updateProfile: async () => null,
   });
 }

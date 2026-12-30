@@ -60,6 +60,21 @@ export function createUserDirectory(db: () => Database): UserDirectory {
       return rows.map(toAccount);
     },
 
+    async update(userId, patch) {
+      const changes: Partial<typeof user.$inferInsert> = {
+        updatedAt: new Date(),
+      };
+      if (patch.name !== undefined) changes.name = patch.name;
+      if (patch.image !== undefined) changes.image = patch.image;
+
+      const [row] = await db()
+        .update(user)
+        .set(changes)
+        .where(eq(user.id, userId))
+        .returning();
+      return row ? toAccount(row) : null;
+    },
+
     async idsByEmail(emails) {
       if (emails.length === 0) return [];
       const normalized = emails.map((email) => email.trim().toLowerCase());

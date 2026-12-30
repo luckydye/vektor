@@ -27,6 +27,7 @@ import { usePersonalAccessTokens } from "#composeables/usePersonalAccessTokens.t
 import { useSpace } from "#composeables/useSpace.ts";
 import { useTranslation } from "#composeables/useTranslation.ts";
 import { useUserProfile } from "#composeables/useUserProfile.ts";
+import { useUserProfileEditor } from "#composeables/useUserProfileEditor.ts";
 import { isNoAuthMode } from "#config";
 import {
   ASSISTANT_VOICE_PREFERENCE,
@@ -51,6 +52,7 @@ import { FilterSelect, type FilterSelectOption } from "./FilterSelect.tsx";
 import { Icon, type IconName } from "./Icon.tsx";
 import { MobileAppPreferences } from "./MobileAppPreferences.tsx";
 import { SwitchToggle } from "./SwitchToggle.tsx";
+import { UserProfileSettings } from "./UserProfileSettings.tsx";
 
 interface Props {
   section: PreferencesSection;
@@ -103,12 +105,17 @@ export function UserPreferencesPanel(props: Props) {
 
   const [themePreference, setThemePreference] = createSignal<ThemePreference>("system");
   const currentUser = useUserProfile();
+  const profileEditor = useUserProfileEditor();
   const {
     inventory: cosmeticInventory,
     loadout: cosmeticLoadout,
     appearance: cosmeticAppearance,
     equip: equipCosmetic,
   } = useCosmetics();
+  const editableUser = createMemo(() => {
+    const resolved = currentUser();
+    return resolved ? { ...resolved, appearance: cosmeticAppearance() } : undefined;
+  });
   const { cursorColorOverride, setCursorColor, clearCursorColor } =
     useCanvasCursorColor();
   const automaticCursorColor = createMemo(() => getAvatarColor(currentUser()?.id));
@@ -481,6 +488,19 @@ export function UserPreferencesPanel(props: Props) {
           general: () => (
             <>
               <div class="divide-y divide-line">
+                <Show when={!isNoAuthMode()}>
+                  <UserProfileSettings
+                    user={editableUser()}
+                    isSavingName={profileEditor.isSavingName()}
+                    isUploadingAvatar={profileEditor.isUploadingAvatar()}
+                    isRemovingAvatar={profileEditor.isRemovingAvatar()}
+                    error={profileEditor.error()}
+                    onSaveName={profileEditor.saveName}
+                    onUploadAvatar={profileEditor.uploadAvatar}
+                    onRemoveAvatar={profileEditor.removeAvatar}
+                    onClearError={profileEditor.clearError}
+                  />
+                </Show>
                 <fieldset class="flex items-center justify-between gap-4 py-4 first:pt-0 last:pb-0">
                   <legend class="sr-only">{t("Theme")}</legend>
                   <span class="font-medium text-ink text-ui">{t("Theme")}</span>

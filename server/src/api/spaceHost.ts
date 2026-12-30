@@ -20,6 +20,8 @@ const INSTANCE_ROUTES = new Set([
   "/api/v1/transcribe/on-device/[asset]",
   "/api/v1/url-metadata",
   "/api/v1/users/me",
+  "/api/v1/users/me/avatar",
+  "/api/v1/users/[userId]/avatar",
   "/api/v1/users/suggestions",
 ]);
 

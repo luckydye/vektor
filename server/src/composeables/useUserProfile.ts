@@ -1,5 +1,5 @@
 import { type Accessor, createSignal } from "solid-js";
-import { getSession } from "#composeables/auth-client.ts";
+import { clearSessionCache, getSession } from "#composeables/auth-client.ts";
 import { config, LOCAL_USER } from "#config";
 
 type UserProfile = {
@@ -28,6 +28,13 @@ async function loadUserSession(): Promise<void> {
     console.error("Failed to load user session:", error);
     setBrowserUser(undefined);
   }
+}
+
+export function patchUserProfile(
+  patch: Partial<Pick<UserProfile, "name" | "image">>,
+): void {
+  clearSessionCache();
+  setBrowserUser((current) => (current ? { ...current, ...patch } : current));
 }
 
 export function useUserProfile(): Accessor<UserProfile | undefined> {

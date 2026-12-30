@@ -96,8 +96,10 @@ import * as transcribeOnDevice from "./routes/transcribe/on-device.ts";
 import * as transcribeOnDeviceAsset from "./routes/transcribe/on-device-asset.ts";
 import * as transcribe from "./routes/transcribe.ts";
 import * as urlMetadata from "./routes/url-metadata.ts";
+import * as usersAvatar from "./routes/users/avatar.ts";
 import * as usersInvitations from "./routes/users/invitations.ts";
 import * as usersMe from "./routes/users/me.ts";
+import * as usersMeAvatar from "./routes/users/me-avatar.ts";
 import * as usersSuggestions from "./routes/users/suggestions.ts";
 import * as users from "./routes/users/users.ts";
 import * as wellKnownJwks from "./routes/well-known/jwks.ts";
@@ -344,6 +346,8 @@ export const apiRoutes: ApiRoute[] = [
   { pattern: "/api/v1/url-metadata", module: urlMetadata },
   { pattern: "/api/v1/users", module: users },
   { pattern: "/api/v1/users/me", module: usersMe },
+  { pattern: "/api/v1/users/me/avatar", module: usersMeAvatar },
   { pattern: "/api/v1/users/me/invitations", module: usersInvitations },
   { pattern: "/api/v1/users/suggestions", module: usersSuggestions },
+  { pattern: "/api/v1/users/[userId]/avatar", module: usersAvatar },
 ];

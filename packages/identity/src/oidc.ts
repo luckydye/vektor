@@ -31,6 +31,7 @@ import type {
   ProviderDeps,
   RequestIdentity,
 } from "./types.ts";
+import { createUserDirectory } from "./users.ts";
 
 const SESSION_COOKIE = "vektor.oidc_session";
 const FLOW_COOKIE = "vektor.oidc_flow";
@@ -533,6 +534,8 @@ function createOidcProvider(
     return refuse(404, "Auth endpoint not found");
   }
 
+  const users = createUserDirectory(db);
+
   return {
     prepare: async () => {},
     resolve,
@@ -540,5 +543,9 @@ function createOidcProvider(
     signInPath: (callbackURL) =>
       `${SIGN_IN_PATH}?callbackURL=${encodeURIComponent(callbackURL)}`,
     refreshGroups: async () => {},
+    async updateProfile(userId, patch) {
+      const updated = await users.update(userId, patch);
+      return updated ? { user: updated } : null;
+    },
   };
 }

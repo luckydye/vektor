@@ -13,9 +13,20 @@ export interface UserAccount {
   createdAt: Date;
 }
 
+export interface UserProfileUpdate {
+  name?: string;
+  image?: string | null;
+}
+
+export interface ProfileUpdateResult {
+  user: UserAccount;
+  setCookies?: string[];
+}
+
 export interface UserDirectory {
   get(userId: string): Promise<UserAccount | null>;
   getMany(userIds: readonly string[]): Promise<UserAccount[]>;
+  update(userId: string, patch: UserProfileUpdate): Promise<UserAccount | null>;
   idsByEmail(emails: readonly string[]): Promise<string[]>;
   /** Accounts carrying any of the groups, each with only the groups asked for. */
   inGroups(groupIds: readonly string[]): Promise<UserAccount[]>;
@@ -44,6 +55,12 @@ export interface IdentityProvider {
   signInPath(callbackURL: string): string | null;
   /** Brings the stored groups up to date with wherever they come from. */
   refreshGroups(userId: string): Promise<void>;
+  /** Updates a user's profile fields and returns any refreshed session cookies. */
+  updateProfile(
+    userId: string,
+    patch: UserProfileUpdate,
+    headers: Headers,
+  ): Promise<ProfileUpdateResult | null>;
 }
 
 export interface Identity extends IdentityProvider {

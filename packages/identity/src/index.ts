@@ -9,9 +9,11 @@ export type {
   CreateProvider,
   Database,
   Identity,
+  ProfileUpdateResult,
   RequestIdentity,
   UserAccount,
   UserDirectory,
+  UserProfileUpdate,
 } from "./types.ts";
 
 export function createIdentity(provider: CreateProvider, deps: ProviderDeps): Identity {

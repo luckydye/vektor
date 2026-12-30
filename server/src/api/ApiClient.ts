@@ -1262,6 +1262,22 @@ export class ApiClient {
     me: async () => {
       return await this.apiGet<CurrentUser>(this.baseUrl, "/api/v1/users/me");
     },
+    updateMe: async (body: { name?: string; image?: null }) => {
+      return await this.apiPatch<CurrentUser>(this.baseUrl, "/api/v1/users/me", body);
+    },
+    uploadAvatar: async (file: File) => {
+      const formData = new FormData();
+      formData.append("file", file);
+      return await this.apiFetch<CurrentUser>(this.baseUrl, "/api/v1/users/me/avatar", {
+        method: "PUT",
+        body: formData,
+      });
+    },
+    deleteAvatar: async () => {
+      return await this.apiFetch<CurrentUser>(this.baseUrl, "/api/v1/users/me/avatar", {
+        method: "DELETE",
+      });
+    },
     all: async (query?: { limit?: number; cursor?: string }) => {
       return await this.apiGet<{
         users: InstanceUser[];

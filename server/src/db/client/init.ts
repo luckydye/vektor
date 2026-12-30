@@ -4,6 +4,7 @@ import { getTableConfig } from "drizzle-orm/sqlite-core";
 import { cliLogin } from "#db/schema/cliLogin.ts";
 import { spaceGuest, spaceInvitation, spaceRole } from "#db/schema/spaceAccess.ts";
 import { spaceIndex } from "#db/schema/spaceIndex.ts";
+import { userAvatar } from "#db/schema/userAvatar.ts";
 import type { Database } from "./connection.ts";
 import { exec } from "./query.ts";
 import {
@@ -68,4 +69,5 @@ export async function prepareAuthDb(authDb: Database) {
   await prepareSpaceIndex(authDb);
   await prepareSpaceAccess(authDb);
   await exec(authDb, sql.raw(generateCreateTableSQL(cliLogin)));
+  await exec(authDb, sql.raw(generateCreateTableSQL(userAvatar)));
 }
