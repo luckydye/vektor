@@ -11,9 +11,7 @@ use crate::documents::store::{
     fetch_metas_with_properties, fetch_properties_by_document as read_properties,
     file_row_to_document, DocumentMetaRow,
 };
-use crate::files::store::{
-    filter_accessible_files, is_file_accessible, readable_chat_session_ids,
-};
+use crate::files::store::{filter_accessible_files, is_chat_reference, is_file_accessible};
 use crate::params;
 use crate::documents::properties::{DocumentProperties, DATE_FILTER_KEY, DOCUMENT_TYPE_FILTER_KEY};
 use crate::documents::revisions::get_revision_content;
@@ -562,9 +560,13 @@ async fn filter_files(s: &SpaceStore, search: &FilterSearch<'_>) -> Result<Vec<R
             FileRow::from_row,
         )
         .await?;
-    let readable_chats = readable_chat_session_ids(s, true).await?;
+    // Files uploaded to chat sessions belong to the conversation, not the space's content.
+    let rows = rows
+        .into_iter()
+        .filter(|f| !f.reference_id.as_deref().is_some_and(is_chat_reference))
+        .collect::<Vec<_>>();
     let mut results: Vec<RawResult> = Vec::new();
-    for f in filter_accessible_files(rows, search.readable, Some(&readable_chats), true) {
+    for f in filter_accessible_files(rows, search.readable, None, true) {
         let updated = f.updated_at.unwrap_or(0);
         if !in_date_windows(updated as f64 * 1000.0, search.date_windows) {
             continue;
@@ -849,6 +851,9 @@ pub(crate) async fn search_documents(
             .await?;
 
         for f in indexed_files {
+            if f.reference_id.as_deref().is_some_and(is_chat_reference) {
+                continue;
+            }
             let text: Vec<&str> = [f.original_name.as_deref(), f.extracted_text.as_deref()]
                 .into_iter()
                 .flatten()
@@ -880,11 +885,10 @@ pub(crate) async fn search_documents(
         all_raw.sort_by(|a, b| a.rank.partial_cmp(&b.rank).unwrap_or(std::cmp::Ordering::Equal));
     }
 
-    let readable_chats = readable_chat_session_ids(s, true).await?;
     let mut accessible: Vec<RawResult> = all_raw
         .into_iter()
         .filter(|r| match &r.file {
-            Some(file) => is_file_accessible(file, readable.as_ref(), Some(&readable_chats), true),
+            Some(file) => is_file_accessible(file, readable.as_ref(), None, true),
             None => readable.as_ref().map_or(true, |set| set.contains(&r.id)),
         })
         .collect();
