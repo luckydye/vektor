@@ -16,8 +16,11 @@ import {
 } from "./src/cli/document.ts";
 import {
   commandCreate,
+  commandDraft,
+  commandInit,
   commandInstall,
   commandPackage,
+  commandPull,
   commandUpload,
 } from "./src/cli/extension.ts";
 import { commandLogin, commandLogout } from "./src/cli/login.ts";
@@ -199,6 +202,9 @@ Commands:
               [--env <NAME[=value]>]... [--copy-file <path>]... [--env-workdir <dir>] [--environment-ttl <7d|0>]
   vektor workflow run <docId> [--input key=value ...] [--node <name>] [--json]
   vektor workflow logs <runId>
+  vektor extension init <id>              (a new sandboxed app in ./<id>)
+  vektor extension pull <id> [--draft]    (the source of an installed one, or of its draft)
+  vektor extension draft [directory]      (saves an app for review in the space)
   vektor extension create <id>
   vektor extension package [id]
   vektor extension upload [id]
@@ -423,6 +429,35 @@ async function main(): Promise<void> {
   if (command === "extension") {
     const [subcommand, extensionId] = rest;
 
+    if (subcommand === "init") {
+      if (!extensionId) throw new Error("extension init requires an <id>");
+      commandInit(extensionId);
+      return;
+    }
+
+    if (subcommand === "pull") {
+      if (!extensionId) throw new Error("extension pull requires an <id>");
+      if (rest[2] && rest[2] !== "--draft") {
+        throw new Error(`extension pull takes no ${rest[2]}`);
+      }
+      const { host, token, spaceId } = await resolveConfig();
+      if (!token) throw new Error("Access Token required — run: vektor login");
+      await commandPull(extensionId, rest[2] === "--draft", host, spaceId, token);
+      return;
+    }
+
+    if (subcommand === "draft") {
+      const { host, token, spaceId } = await resolveConfig();
+      if (!token) throw new Error("Access Token required — run: vektor login");
+      await commandDraft(
+        extensionId?.startsWith("--") ? undefined : extensionId,
+        host,
+        spaceId,
+        token,
+      );
+      return;
+    }
+
     if (subcommand === "create") {
       if (!extensionId) throw new Error("extension create requires an <id>");
       commandCreate(extensionId);
@@ -461,7 +496,7 @@ async function main(): Promise<void> {
     }
 
     throw new Error(
-      `Unknown extension subcommand: ${subcommand}\n\nTry: create, package, upload, install`,
+      `Unknown extension subcommand: ${subcommand}\n\nTry: init, pull, draft, create, package, upload, install`,
     );
   }
 

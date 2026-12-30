@@ -7,9 +7,12 @@ import {
   statSync,
   writeFileSync,
 } from "node:fs";
-import { basename, join } from "node:path";
+import { basename, dirname, join } from "node:path";
+import { extractManifest } from "#extensions/manifest.ts";
+import { MAX_PACKAGE_BYTES } from "#extensions/packageCache.ts";
+import { appScaffoldFiles } from "#extensions/scaffold.ts";
 import { kebabToTitle } from "#utils/utils.ts";
-import { createZipBuffer, type ZipEntry } from "#utils/zip.ts";
+import { createZipBuffer, type ZipEntry, unzipSync } from "#utils/zip.ts";
 
 const EXTENSIONS_DIR = "extensions";
 
@@ -106,6 +109,127 @@ export function commandCreate(extensionId: string): void {
   writeFileSync(join(extensionDir, "package.json"), createPackageJson(extensionId));
 
   console.log(`Created ${extensionDir}`);
+}
+
+/** The app folder `init` scaffolds: `./<id>` where the command runs, like the agent's. */
+function appDir(appId: string): string {
+  return join(process.cwd(), appId);
+}
+
+export function commandInit(appId: string): void {
+  validateExtensionId(appId);
+  const directory = appDir(appId);
+  if (existsSync(directory)) {
+    throw new Error(`'${appId}' already exists at ${directory}`);
+  }
+
+  const files = appScaffoldFiles(appId);
+  mkdirSync(join(directory, "app"), { recursive: true });
+  for (const [path, content] of Object.entries(files)) {
+    writeFileSync(join(directory, path), content);
+  }
+  for (const path of Object.keys(files)) {
+    console.log(`Created ${appId}/${path}`);
+  }
+}
+
+/** Fetches an installed extension's package — or its draft's — and unpacks it into `./<id>`. */
+export async function commandPull(
+  extensionId: string,
+  draft: boolean,
+  host: string,
+  spaceId: string,
+  token: string,
+): Promise<void> {
+  validateExtensionId(extensionId);
+  const directory = appDir(extensionId);
+  if (existsSync(directory)) {
+    throw new Error(`'${extensionId}' already exists at ${directory}`);
+  }
+
+  const query = draft ? "?draft=true" : "";
+  const url = `${host.replace(/\/$/, "")}/api/v1/spaces/${spaceId}/extensions/${extensionId}/package${query}`;
+  const response = await fetch(url, {
+    headers: { Authorization: `Bearer ${token}`, Accept: "application/zip" },
+  });
+  if (!response.ok) {
+    const body = await response.text().catch(() => "");
+    throw new Error(
+      `Pull failed: ${response.status} ${response.statusText}${body ? `\n${body}` : ""}`,
+    );
+  }
+
+  const files = Object.entries(
+    unzipSync(new Uint8Array(await response.arrayBuffer()), {
+      maxTotalBytes: MAX_PACKAGE_BYTES,
+    }),
+  )
+    .filter(([name]) => !name.endsWith("/"))
+    .map(([name, data]) => ({ name, data, path: join(directory, name) }));
+  for (const { name, path } of files) {
+    if (!path.startsWith(`${directory}/`)) {
+      throw new Error(`The package holds a file outside of itself: ${name}`);
+    }
+  }
+  for (const { path, data } of files) {
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(path, data);
+  }
+  for (const { name } of files) {
+    console.log(`${extensionId}/${name}`);
+  }
+}
+
+/** Zips an app folder and saves it as the space's draft for review. */
+export async function commandDraft(
+  directory: string | undefined,
+  host: string,
+  spaceId: string,
+  token: string,
+): Promise<void> {
+  const appDirectory = directory ?? process.cwd();
+  if (!existsSync(appDirectory)) {
+    throw new Error(`No app directory at ${appDirectory}`);
+  }
+
+  const zipEntries: ZipEntry[] = [];
+  const scanDir = (dir: string, prefix: string): void => {
+    for (const entry of readdirSync(dir)) {
+      if (entry.startsWith(".") || entry === "node_modules" || entry.endsWith(".zip")) {
+        continue;
+      }
+      const fullPath = join(dir, entry);
+      const entryName = prefix ? `${prefix}/${entry}` : entry;
+      if (statSync(fullPath).isDirectory()) scanDir(fullPath, entryName);
+      else zipEntries.push({ name: entryName, data: readFileSync(fullPath) });
+    }
+  };
+  scanDir(appDirectory, "");
+
+  const zip = createZipBuffer(zipEntries);
+  const { id } = extractManifest(zip);
+
+  const url = `${host.replace(/\/$/, "")}/api/v1/spaces/${spaceId}/extension-drafts`;
+  const form = new FormData();
+  form.set(
+    "file",
+    new Blob([new Uint8Array(zip)], { type: "application/zip" }),
+    `${id}.zip`,
+  );
+  const response = await fetch(url, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${token}`, Origin: new URL(url).origin },
+    body: form,
+  });
+  if (!response.ok) {
+    const body = await response.text().catch(() => "");
+    throw new Error(
+      `Draft failed: ${response.status} ${response.statusText}${body ? `\n${body}` : ""}`,
+    );
+  }
+
+  const result = (await response.json()) as Record<string, unknown>;
+  console.log(JSON.stringify(result, null, 2));
 }
 
 export async function commandPackage(extensionId: string | undefined): Promise<void> {
