@@ -33,6 +33,14 @@ const HTTP_METHODS = [
 const PUBLIC_ROUTES: Record<string, string> = {
   "/.well-known/vektor": "service discovery, no space data",
   "/.well-known/jwks.json": "public keys that verify job tokens; no space data",
+  "/.well-known/oauth-authorization-server":
+    "how MCP clients sign in on the website; no space data",
+  "/.well-known/oauth-authorization-server/api/auth":
+    "the same document at the issuer's path; no space data",
+  "/.well-known/oauth-protected-resource":
+    "how to authorize against the MCP endpoint; no space data",
+  "/.well-known/oauth-protected-resource/api/mcp":
+    "the same document at the resource's path; no space data",
   "/api/auth/[...all]": "better-auth: sign-in/sign-up must be reachable",
   "/api/v1/auth/cli": "CLI pairing: authenticated by the one-time code it mints",
   "/api/v1/auth/cli/token": "CLI pairing: authenticated by the one-time code",

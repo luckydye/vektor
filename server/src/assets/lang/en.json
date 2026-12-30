@@ -970,5 +970,14 @@
   "Profile image updated": "Profile image updated",
   "Failed to upload profile image": "Failed to upload profile image",
   "Profile image removed": "Profile image removed",
-  "Failed to remove profile image": "Failed to remove profile image"
+  "Failed to remove profile image": "Failed to remove profile image",
+  "Connect to Vektor?": "Connect to Vektor?",
+  "This app wants to use Vektor with your account:": "This app wants to use Vektor with your account:",
+  "See who you are": "See who you are",
+  "See your name and email": "See your name and email",
+  "See your email address": "See your email address",
+  "Stay connected without asking again": "Stay connected without asking again",
+  "Don't allow": "Don't allow",
+  "Allow": "Allow",
+  "Something went wrong": "Something went wrong"
 }

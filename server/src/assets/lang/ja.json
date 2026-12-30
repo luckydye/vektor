@@ -865,5 +865,14 @@
   "Failed to create space": "スペースを作成できませんでした",
   "Custom color": "カスタムカラー",
   "Available": "利用できます",
-  "Failed to check the slug": "スラッグを確認できませんでした"
+  "Failed to check the slug": "スラッグを確認できませんでした",
+  "Connect to Vektor?": "Vektorに接続しますか？",
+  "This app wants to use Vektor with your account:": "このアプリはあなたのアカウントでVektorを使用します：",
+  "See who you are": "あなたが誰かを確認する",
+  "See your name and email": "名前とメールアドレスを見る",
+  "See your email address": "メールアドレスを見る",
+  "Stay connected without asking again": "再度確認せずに接続を保つ",
+  "Don't allow": "許可しない",
+  "Allow": "許可",
+  "Something went wrong": "問題が発生しました"
 }

@@ -1,5 +1,6 @@
 import { type Component, Suspense } from "solid-js";
 import { generateHydrationScript, NoHydration, renderToStringAsync } from "solid-js/web";
+import { ConsentPage, type ConsentPageProps } from "./pages/ConsentPage.tsx";
 import { CreateSpacePage, type CreateSpacePageProps } from "./pages/CreateSpacePage.tsx";
 import {
   DesktopLoginPage,
@@ -23,6 +24,7 @@ export interface PageProps {
   login: LoginPageProps;
   issuerLogin: IssuerLoginPageProps;
   desktopLogin: DesktopLoginPageProps;
+  consent: ConsentPageProps;
   spaces: SpacesPageProps;
   createSpace: CreateSpacePageProps;
   space: SpacePageProps;
@@ -36,6 +38,7 @@ const PAGES: { [N in PageName]: Component<PageProps[N]> } = {
   login: LoginPage,
   issuerLogin: IssuerLoginPage,
   desktopLogin: DesktopLoginPage,
+  consent: ConsentPage,
   spaces: SpacesPage,
   createSpace: CreateSpacePage,
   space: SpacePage,

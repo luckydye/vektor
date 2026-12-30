@@ -104,6 +104,8 @@ import * as usersMeAvatar from "./routes/users/me-avatar.ts";
 import * as usersSuggestions from "./routes/users/suggestions.ts";
 import * as users from "./routes/users/users.ts";
 import * as wellKnownJwks from "./routes/well-known/jwks.ts";
+import * as wellKnownOauthAuthorizationServer from "./routes/well-known/oauth-authorization-server.ts";
+import * as wellKnownOauthProtectedResource from "./routes/well-known/oauth-protected-resource.ts";
 import * as wellKnownVektor from "./routes/well-known/vektor.ts";
 import type { ApiRoute } from "./server/types.ts";
 
@@ -112,6 +114,22 @@ export type { ApiRoute };
 export const apiRoutes: ApiRoute[] = [
   { pattern: "/.well-known/vektor", module: wellKnownVektor },
   { pattern: "/.well-known/jwks.json", module: wellKnownJwks },
+  {
+    pattern: "/.well-known/oauth-authorization-server",
+    module: wellKnownOauthAuthorizationServer,
+  },
+  {
+    pattern: "/.well-known/oauth-authorization-server/api/auth",
+    module: wellKnownOauthAuthorizationServer,
+  },
+  {
+    pattern: "/.well-known/oauth-protected-resource",
+    module: wellKnownOauthProtectedResource,
+  },
+  {
+    pattern: "/.well-known/oauth-protected-resource/api/mcp",
+    module: wellKnownOauthProtectedResource,
+  },
 
   { pattern: "/api/auth/[...all]", module: authAll },
 

@@ -105,6 +105,11 @@ the existing file, and an unreadable or corrupt file is ignored rather than fata
 }
 ```
 
+Clients that speak MCP over HTTP can skip the token: point them at
+`VEKTOR_SITE_URL/api/mcp?space=space_id` and they send the person to sign in on
+the website (see the API docs under "MCP"). The stdio server keeps using the
+access token from `vektor login`.
+
 ## Global Flags
 
 `--space <id>` is stripped before routing and injected into `VEKTOR_SPACE_ID`. Any new global flag should be handled the same way with `stripFlag()`.

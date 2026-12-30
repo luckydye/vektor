@@ -1,8 +1,7 @@
-import { oauthProvider } from "@better-auth/oauth-provider";
 import type { BetterAuthPlugin, GenericEndpointContext } from "better-auth";
 import { APIError, createAuthEndpoint } from "better-auth/api";
 import { verifyJwsAccessToken } from "better-auth/oauth2";
-import { jwt, signJWT } from "better-auth/plugins";
+import { signJWT } from "better-auth/plugins";
 import type { GenericOAuthConfig } from "better-auth/plugins/generic-oauth";
 import { and, eq, notInArray } from "drizzle-orm";
 import { oauthClient } from "./schema.ts";
@@ -264,15 +263,7 @@ const peerFederation = (federation: Federation) =>
   }) satisfies BetterAuthPlugin;
 
 export function federationPlugins(federation: Federation) {
-  return [
-    jwt({ disableSettingJwtHeader: true }),
-    oauthProvider({
-      loginPage: "/login",
-      consentPage: "/error",
-      scopes: SCOPES,
-      grantTypes: ["authorization_code"],
-      silenceWarnings: { oauthAuthServerConfig: true },
-    }),
-    peerFederation(federation),
-  ] as const;
+  // The OAuth provider and JWT plugins are shared with the MCP authorization
+  // server in `betterAuth.ts`; peers only need their own endpoints.
+  return [peerFederation(federation)] as const;
 }

@@ -865,5 +865,14 @@
   "Failed to create space": "No se pudo crear el espacio",
   "Custom color": "Color personalizado",
   "Available": "Disponible",
-  "Failed to check the slug": "No se pudo comprobar el slug"
+  "Failed to check the slug": "No se pudo comprobar el slug",
+  "Connect to Vektor?": "¿Conectar con Vektor?",
+  "This app wants to use Vektor with your account:": "Esta app quiere usar Vektor con tu cuenta:",
+  "See who you are": "Ver quién eres",
+  "See your name and email": "Ver tu nombre y tu correo",
+  "See your email address": "Ver tu dirección de correo",
+  "Stay connected without asking again": "Mantener la conexión sin volver a preguntar",
+  "Don't allow": "No permitir",
+  "Allow": "Permitir",
+  "Something went wrong": "Algo salió mal"
 }

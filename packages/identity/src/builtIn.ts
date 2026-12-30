@@ -1,5 +1,6 @@
 import { type Auth, createAuth } from "./betterAuth.ts";
 import { createIdpGroupSync, type IdpGroupSync } from "./groupSync.ts";
+import { resolveMcpBearer } from "./mcpToken.ts";
 import { federationOf, syncPeerClients } from "./peerFederation.ts";
 import type { BuiltInConfig, CreateProvider } from "./types.ts";
 import { createUserDirectory } from "./users.ts";
@@ -20,8 +21,15 @@ export function builtIn(config: BuiltInConfig): CreateProvider {
       prepare: () => syncPeerClients(db(), federationOf(config)),
       async resolve(headers) {
         const authenticated = await getAuth().api.getSession({ headers });
-        if (!authenticated) return { user: null, session: null };
-        return { user: authenticated.user, session: authenticated.session };
+        if (authenticated) {
+          return { user: authenticated.user, session: authenticated.session };
+        }
+        return (
+          (await resolveMcpBearer(config, db, headers)) ?? {
+            user: null,
+            session: null,
+          }
+        );
       },
       handle: (request) => getAuth().handler(request),
       signInPath: () => null,

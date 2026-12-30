@@ -14,6 +14,8 @@ const PAGE_CLIENTS: Record<PageName, (props: unknown) => Promise<unknown> | unde
     import("./pages/DesktopLoginPage.tsx").then((m) =>
       hydratePage(m.DesktopLoginPage, props),
     ),
+  consent: (props) =>
+    import("./pages/ConsentPage.tsx").then((m) => hydratePage(m.ConsentPage, props)),
   spaces: (props) =>
     import("./pages/SpacesPage.tsx").then((m) => hydratePage(m.SpacesPage, props)),
   createSpace: (props) =>

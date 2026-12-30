@@ -20,6 +20,11 @@ export const PAGE_META = {
     hydrate: true,
     module: "src/web/pages/CreateSpacePage.tsx",
   },
+  consent: {
+    variant: "landing",
+    hydrate: true,
+    module: "src/web/pages/ConsentPage.tsx",
+  },
   space: { variant: "app", hydrate: true, module: "src/web/pages/SpacePage.tsx" },
   notFound: { variant: "app", hydrate: false, module: undefined },
   share: { variant: "app", hydrate: false, module: "src/web/share/client.ts" },

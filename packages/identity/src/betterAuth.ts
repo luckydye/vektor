@@ -1,10 +1,16 @@
+import { oauthProvider } from "@better-auth/oauth-provider";
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
-import { genericOAuth } from "better-auth/plugins";
+import { genericOAuth, jwt } from "better-auth/plugins";
 import type { GenericOAuthConfig } from "better-auth/plugins/generic-oauth";
 import { desktopAuth } from "./desktopAuth.ts";
 import { NO_GROUPS, sanitizeOAuthGroups } from "./groups.ts";
-import { federationOf, federationPlugins, peerOAuthConfigs } from "./peerFederation.ts";
+import { mcpAudience } from "./mcpToken.ts";
+import {
+  federationOf,
+  peerOAuthConfigs,
+  peerFederation,
+} from "./peerFederation.ts";
 import * as schema from "./schema.ts";
 import type { BuiltInConfig, Database } from "./types.ts";
 
@@ -60,6 +66,7 @@ function getOAuthConfig(config: BuiltInConfig): GenericOAuthConfig[] {
 export function createAuth(config: BuiltInConfig, authDb: Database) {
   const googleConfig = getGoogleConfig(config);
   const federation = federationOf(config);
+  const siteUrl = config.SITE_URL || "http://localhost:8080";
 
   return betterAuth({
     baseURL: config.SITE_URL || "http://localhost:8080",
@@ -141,7 +148,19 @@ export function createAuth(config: BuiltInConfig, authDb: Database) {
         ],
       }),
       desktopAuth(),
-      ...(federation ? federationPlugins(federation) : []),
+      jwt({ disableSettingJwtHeader: true }),
+      oauthProvider({
+        loginPage: "/login",
+        consentPage: "/consent",
+        scopes: ["openid", "profile", "email", "offline_access"],
+        grantTypes: ["authorization_code", "refresh_token"],
+        // MCP clients (Claude, Codex, …) register themselves before the person
+        // signs in; the tokens still need a signed-in person and their consent.
+        allowUnauthenticatedClientRegistration: true,
+        validAudiences: [siteUrl, mcpAudience(config.SITE_URL)],
+        silenceWarnings: { oauthAuthServerConfig: true, openidConfig: true },
+      }),
+      ...(federation ? [peerFederation(federation)] : []),
     ],
   });
 }

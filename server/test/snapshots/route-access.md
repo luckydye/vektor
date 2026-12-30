@@ -1,13 +1,17 @@
 | Route | Method | anonymous | outsider | viewer | editor | owner | notes |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | `/.well-known/jwks.json` | GET | 200 | 200 | 200 | 200 | 200 | public — public keys that verify job tokens; no space data |
+| `/.well-known/oauth-authorization-server` | GET | 200 | 200 | 200 | 200 | 200 | public — how MCP clients sign in on the website; no space data |
+| `/.well-known/oauth-authorization-server/api/auth` | GET | 200 | 200 | 200 | 200 | 200 | public — the same document at the issuer's path; no space data |
+| `/.well-known/oauth-protected-resource` | GET | 200 | 200 | 200 | 200 | 200 | public — how to authorize against the MCP endpoint; no space data |
+| `/.well-known/oauth-protected-resource/api/mcp` | GET | 200 | 200 | 200 | 200 | 200 | public — the same document at the resource's path; no space data |
 | `/.well-known/vektor` | GET | 200 | 200 | 200 | 200 | 200 | public — service discovery, no space data |
 | `/.well-known/vektor` | OPTIONS | 204 | 204 | 204 | 204 | 204 | public — service discovery, no space data |
 | `/[spaceSlug]/git/[repo]/[...gitPath]` | GET | 404 | 404 | 404 | 404 | 404 | no fixture for spaceSlug, repo, gitPath |
 | `/[spaceSlug]/git/[repo]/[...gitPath]` | POST | 404 | 404 | 404 | 404 | 404 | no fixture for spaceSlug, repo, gitPath |
 | `/api/auth/[...all]` | GET | 404 | 404 | 404 | 404 | 404 | public — better-auth: sign-in/sign-up must be reachable |
 | `/api/auth/[...all]` | POST | 404 | 404 | 404 | 404 | 404 | public — better-auth: sign-in/sign-up must be reachable |
-| `/api/mcp` | POST | 400 | 400 | 400 | 400 | 400 |  |
+| `/api/mcp` | POST | 401 | 400 | 400 | 400 | 400 |  |
 | `/api/v1/access-tokens` | GET | 401 | 200 | 200 | 200 | 200 | caller-scoped — the caller's own tokens, in the spaces it belongs to |
 | `/api/v1/access-tokens` | POST | 401 | 400 | 400 | 400 | 400 | caller-scoped — the caller's own tokens, in the spaces it belongs to |
 | `/api/v1/access-tokens/[tokenId]` | DELETE | 401 | 400 | 400 | 400 | 400 | caller-scoped — reaches only a token the caller issued |

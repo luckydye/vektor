@@ -865,5 +865,14 @@
   "Failed to create space": "스페이스를 만들지 못했습니다",
   "Custom color": "사용자 지정 색상",
   "Available": "사용 가능",
-  "Failed to check the slug": "슬러그를 확인하지 못했습니다"
+  "Failed to check the slug": "슬러그를 확인하지 못했습니다",
+  "Connect to Vektor?": "Vektor에 연결할까요?",
+  "This app wants to use Vektor with your account:": "이 앱은 내 계정으로 Vektor를 사용하려 합니다:",
+  "See who you are": "내가 누구인지 확인",
+  "See your name and email": "이름과 이메일 보기",
+  "See your email address": "이메일 주소 보기",
+  "Stay connected without asking again": "다시 묻지 않고 연결 유지",
+  "Don't allow": "허용 안 함",
+  "Allow": "허용",
+  "Something went wrong": "문제가 발생했습니다"
 }

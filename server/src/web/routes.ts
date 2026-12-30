@@ -245,6 +245,25 @@ export function registerWebRoutes(app: Hono<ApiBindings>, web: WebRuntime): void
     );
   });
 
+  app.get("/consent", async (c) => {
+    const { url, lang, user, publicEnv } = requestInfo(c);
+    // The consent flow only reaches here signed in; sign in first and the
+    // authorization resumes on the way back.
+    if (!user) {
+      return c.redirect(`/login?next=${encodeURIComponent(url.pathname + url.search)}`);
+    }
+
+    return web.html(
+      "consent",
+      {
+        lang,
+        clientId: url.searchParams.get("client_id") ?? "",
+        scope: url.searchParams.get("scope") ?? "",
+      },
+      { lang, title: "Vektor", publicEnv },
+    );
+  });
+
   app.get("/desktop-login", async (c) => {
     const { url, lang, user, session, publicEnv } = requestInfo(c);
     const challenge = url.searchParams.get("challenge") ?? "";

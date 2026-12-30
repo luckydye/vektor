@@ -82,7 +82,8 @@ export function isApiPath(pathname: string): boolean {
     pathname === "/api" ||
     pathname.startsWith("/api/") ||
     pathname === "/.well-known/vektor" ||
-    pathname === "/.well-known/jwks.json"
+    pathname === "/.well-known/jwks.json" ||
+    pathname.startsWith("/.well-known/oauth-")
   );
 }
 

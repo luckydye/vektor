@@ -259,6 +259,7 @@ registered in `src/api/routes.ts`, exporting one function per HTTP method.
 
 | Method | Path | What it does |
 |---|---|---|
+| POST | `/mcp` | MCP JSON-RPC endpoint (documents, workflows, …; browser sign-in via OAuth) |
 | POST | `/chat/acp` | Agent Control Protocol JSON-RPC endpoint (bot channels, threads and private sessions) |
 | POST | `/chat/completions` | OpenAI/Anthropic/Ollama-compatible chat completions proxy |
 | GET/POST | `/auth/cli` | CLI login approval page / approve and mint a one-time code |
@@ -448,6 +449,35 @@ curl -sS -b "$COOKIE" \
   ]
 }
 ```
+
+## MCP
+
+`POST /mcp` serves Vektor's tools as an MCP server: one JSON-RPC 2.0 request per
+call, the same tool surface the CLI's `vektor mcp` speaks over stdio. It lives
+outside `/api/v1` because MCP clients expect a fixed, version-free endpoint.
+
+- **Auth**: the caller's own credentials — a session, an OAuth access token
+  obtained by signing in on the website, a personal or space access token, or a
+  job token already scoped to this space. Tools run with that access; nothing
+  is elevated.
+- **Space**: `X-Space-Id` header or a `?space=<spaceId>` query parameter. The
+  URL form is what MCP clients use, since most cannot set headers.
+- **Body**: a single JSON-RPC 2.0 request. Requests without an `id` are
+  notifications and get a bare `202`.
+- **Browser sign-in**: an unauthenticated request gets `401` with a
+  `WWW-Authenticate: Bearer resource_metadata="…/.well-known/oauth-protected-resource"`
+  header. An MCP client that supports OAuth discovery (Claude, Codex, …) then
+  fetches the discovery documents under `/.well-known/`, registers itself,
+  opens the website for the person to sign in and approve, and calls back with
+  an authorization code it exchanges for an access token. The token acts as
+  that person, with `app: mcp` attribution in audit entries and activity
+  feeds. Point clients at `VEKTOR_SITE_URL/api/mcp?space=<spaceId>`; the site
+  URL must be set for the flow to work.
+- **Discovery**: `/.well-known/oauth-protected-resource` (and its `/api/mcp`
+  path-suffixed form) plus `/.well-known/oauth-authorization-server` (and its
+  `/api/auth` path-suffixed form). Dynamic client registration is open — any
+  MCP client may register; connecting still needs a signed-in person and their
+  consent. The headless OIDC mode does not serve these documents.
 
 ## CLI login
 
