@@ -160,7 +160,7 @@ function vektorMcpServer(
   return {
     name: "vektor",
     command: process.execPath,
-    args: compiled ? ["mcp"] : [process.argv[1], "mcp"],
+    args: compiled ? ["mcp"] : [resolve(import.meta.dirname, "../../vektor.ts"), "mcp"],
     env: {
       VEKTOR_HOST: getLocalOrigin(),
       VEKTOR_SPACE_ID: spaceId,

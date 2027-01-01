@@ -19,6 +19,7 @@ import {
   requestApproval,
 } from "#chat/approvals.ts";
 import { invoke } from "#core/client.ts";
+import type { ChatDocumentChange } from "#core/types.ts";
 import { getExtensionPackage, listExtensions } from "#extensions/store.ts";
 import { type McpToolRef, mcpSurface, runMcpTool } from "#integrations/mcp/servers.ts";
 import { runJob } from "#jobs/run.ts";
@@ -35,6 +36,7 @@ import type {
 export type AgentEvent =
   | AgentTurnEvent
   | ScreenEvent
+  | DocumentChangeEvent
   | ApprovalRequest
   | ApprovalDecision;
 
@@ -43,6 +45,11 @@ export type ScreenEvent = {
   sessionId: string;
   runner: string;
   task: string;
+};
+
+export type DocumentChangeEvent = {
+  type: "document_change";
+  change: ChatDocumentChange;
 };
 
 export async function runAgentTurn(

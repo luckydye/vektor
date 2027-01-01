@@ -302,17 +302,19 @@ type TurnTrace = {
   items: Array<{ message: AIChatMessage; key: string }>;
 };
 
-/** Everything the bot thought and ran while answering one message, as one trace. */
+/** Contiguous thinking and tool work the bot did before replying, as one trace. */
 function groupTurnTraces(
   messages: readonly AIChatMessage[],
 ): Map<AIChatMessage, TurnTrace> {
   const traces = new Map<AIChatMessage, TurnTrace>();
   let trace: TurnTrace | null = null;
   for (const [index, message] of messages.entries()) {
-    if (message.role === "user") trace = null;
     const settledThought = message.role === "thinking" && message.seq !== undefined;
     const toolResult = message.role === "tool" && message.toolPhase !== "call";
-    if (!settledThought && !toolResult) continue;
+    if (!settledThought && !toolResult) {
+      if (message.role !== "tool" && message.role !== "screen") trace = null;
+      continue;
+    }
     const key = settledThought
       ? `thinking:${message.seq}`
       : getToolMessageKey(message, index);
@@ -977,20 +979,7 @@ export function AIChatMessages(props: Props) {
     return message.role !== "tool";
   }
 
-  /** The messages as shown: what the bot did in a turn sits below what it said. */
-  const rows = createMemo(() => {
-    const shown: AIChatMessage[] = [];
-    let traces: AIChatMessage[] = [];
-    for (const message of props.messages) {
-      if (message.role === "user") {
-        shown.push(...traces);
-        traces = [];
-      }
-      if (!isMessageShown(message)) continue;
-      (turnTraces().has(message) ? traces : shown).push(message);
-    }
-    return [...shown, ...traces];
-  });
+  const rows = createMemo(() => props.messages.filter(isMessageShown));
 
   const dayStarts = createMemo(() => {
     const starts = new Map<AIChatMessage, number>();
@@ -1045,11 +1034,17 @@ export function AIChatMessages(props: Props) {
       if (!anchor || changed.length === 0) return;
       const byId = new Map<string, ChatDocumentRef>();
       for (const document of changed) {
-        const earlier = known.get(document.id);
+        const earlier = byId.get(document.id);
+        const info = known.get(document.id);
+        const properties =
+          earlier?.properties || document.properties
+            ? { ...earlier?.properties, ...document.properties }
+            : undefined;
         byId.set(document.id, {
           id: document.id,
-          title: document.title ?? earlier?.title,
-          slug: document.slug ?? earlier?.slug,
+          title: document.title ?? earlier?.title ?? info?.title,
+          slug: document.slug ?? earlier?.slug ?? info?.slug,
+          ...(properties ? { properties } : {}),
         });
       }
       links.set(anchor, [...byId.values()]);
@@ -1284,38 +1279,95 @@ export function AIChatMessages(props: Props) {
     );
   }
 
+  function openDocumentLink(event: MouseEvent, document: ChatDocumentRef) {
+    const open = props.onOpenDocument; // solid-reactivity-ok: event handler, re-reads per click
+    if (
+      !open ||
+      event.metaKey ||
+      event.ctrlKey ||
+      event.shiftKey ||
+      event.altKey
+    ) {
+      return;
+    }
+    event.preventDefault();
+    open(document);
+  }
+
   function renderDocumentLinks(message: AIChatMessage) {
     const documents = turnDocuments().get(message);
     if (!documents || !props.documentHref) return null;
+    const hasPropertyChanges = documents.some(
+      (document) =>
+        document.properties && Object.keys(document.properties).length > 0,
+    );
+    if (!hasPropertyChanges) {
+      return (
+        <div class="mt-1 flex flex-wrap gap-1.5">
+          <For each={documents}>
+            {(document) => (
+              <a
+                href={props.documentHref?.(document)}
+                onClick={(event) => openDocumentLink(event, document)}
+                class="flex min-w-0 max-w-full items-center gap-2 rounded-control border border-line bg-surface-sunken px-2.5 py-1.5 text-ui-sm transition-colors hover:border-line-emphasis hover:bg-surface-hover"
+              >
+                <Icon class="h-3.5 w-3.5 shrink-0 text-ink-subtle" name="document" />
+                <span class="min-w-0 truncate font-medium text-accent-text">
+                  {document.title ?? "Document"}
+                </span>
+                <Icon
+                  class="h-3 w-3 shrink-0 text-ink-subtle"
+                  name="chevron-right-small"
+                />
+              </a>
+            )}
+          </For>
+        </div>
+      );
+    }
     return (
-      <div class="mt-1 flex flex-wrap gap-1.5">
+      <div class="mt-2.5 w-full max-w-full divide-y divide-line/70 overflow-hidden rounded-card border border-line bg-surface-sunken/60">
         <For each={documents}>
-          {(document) => (
-            <a
-              href={props.documentHref?.(document)}
-              onClick={(event) => {
-                const open = props.onOpenDocument; // solid-reactivity-ok: render helper, called from tracked JSX
-                if (
-                  !open ||
-                  event.metaKey ||
-                  event.ctrlKey ||
-                  event.shiftKey ||
-                  event.altKey
-                ) {
-                  return;
-                }
-                event.preventDefault();
-                open(document);
-              }}
-              class="flex min-w-0 max-w-full items-center gap-2 rounded-control border border-line bg-surface-sunken px-2.5 py-1.5 text-ui-sm transition-colors hover:border-line-emphasis hover:bg-surface-hover"
-            >
-              <Icon class="h-3.5 w-3.5 shrink-0 text-ink-subtle" name="document" />
-              <span class="min-w-0 truncate font-medium text-accent-text">
-                {document.title ?? "Document"}
-              </span>
-              <Icon class="h-3 w-3 shrink-0 text-ink-subtle" name="chevron-right-small" />
-            </a>
-          )}
+          {(document) => {
+            const entries = Object.entries(document.properties ?? {});
+            return (
+              <a
+                href={props.documentHref?.(document)}
+                onClick={(event) => openDocumentLink(event, document)}
+                class="flex min-w-0 flex-col gap-1 px-3 py-2 transition-colors hover:bg-surface-hover"
+              >
+                <div class="flex min-w-0 items-center gap-2 text-ui-sm">
+                  <Icon class="h-3.5 w-3.5 shrink-0 text-ink-subtle" name="document" />
+                  <span class="min-w-0 flex-1 truncate font-medium text-ink">
+                    {document.title ?? "Document"}
+                  </span>
+                  <Icon
+                    class="h-3 w-3 shrink-0 text-ink-subtle"
+                    name="chevron-right-small"
+                  />
+                </div>
+                <Show when={entries.length > 0}>
+                  <div class="flex flex-wrap gap-x-3 gap-y-0.5 pl-[1.375rem] text-ui-xs">
+                    <For each={entries}>
+                      {([key, value]) => (
+                        <span class="inline-flex min-w-0 max-w-full items-baseline gap-1">
+                          <span class="shrink-0 text-ink-subtle">{key}</span>
+                          <Show
+                            when={value !== null}
+                            fallback={
+                              <span class="text-ink-subtle line-through">removed</span>
+                            }
+                          >
+                            <span class="truncate text-ink-muted">{value}</span>
+                          </Show>
+                        </span>
+                      )}
+                    </For>
+                  </div>
+                </Show>
+              </a>
+            );
+          }}
         </For>
       </div>
     );
@@ -1481,8 +1533,8 @@ export function AIChatMessages(props: Props) {
         >
           {body}
         </div>
-        {renderThreadChip(message)}
         {renderDocumentLinks(message)}
+        <Show when={!turnTraces().has(message)}>{renderThreadChip(message)}</Show>
         <Show when={actions}>{renderToolbar(message)}</Show>
       </div>
     );

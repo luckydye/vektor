@@ -17,6 +17,7 @@ import { CANVAS_COMMENT_SESSION_TITLE } from "#canvas/comments.ts";
 import { canBeWoken, isSubagent } from "#chat/subagents.ts";
 import { invoke } from "#core/client.ts";
 import type {
+  ChatDocumentChange,
   NewChatMessage,
   StoredChatMessage,
   StoredChatSession,
@@ -373,6 +374,41 @@ export async function hydrateMessageImages(
   );
 }
 
+function documentChangesByToolCall(
+  events: AgentEvent[],
+): Map<string, ChatDocumentChange[]> {
+  const byCall = new Map<string, Map<string, ChatDocumentChange>>();
+  let currentCallId: string | null = null;
+  for (const event of events) {
+    if (event.type === "tool_call") {
+      currentCallId = event.toolCallId;
+    } else if (event.type === "tool_result") {
+      if (currentCallId === event.toolCallId) currentCallId = null;
+    } else if (event.type === "document_change" && currentCallId) {
+      let docs = byCall.get(currentCallId);
+      if (!docs) {
+        docs = new Map();
+        byCall.set(currentCallId, docs);
+      }
+      const { change } = event;
+      const earlier = docs.get(change.id);
+      const properties =
+        earlier?.properties || change.properties
+          ? { ...earlier?.properties, ...change.properties }
+          : undefined;
+      docs.set(change.id, {
+        id: change.id,
+        ...(change.title ?? earlier?.title
+          ? { title: change.title ?? earlier?.title }
+          : {}),
+        ...(change.slug ?? earlier?.slug ? { slug: change.slug ?? earlier?.slug } : {}),
+        ...(properties ? { properties } : {}),
+      });
+    }
+  }
+  return new Map([...byCall.entries()].map(([id, docs]) => [id, [...docs.values()]]));
+}
+
 export function rowsFromMessages(
   messages: ChatMessage[],
   events: AgentEvent[],
@@ -382,6 +418,7 @@ export function rowsFromMessages(
       event.type === "tool_result" && event.isError ? [event.toolCallId] : [],
     ),
   );
+  const documentsByCall = documentChangesByToolCall(events);
   const toolNames = new Map(
     messages.flatMap((message) =>
       (message.tool_calls ?? []).map((call) => [call.id, call.function.name] as const),
@@ -398,6 +435,7 @@ export function rowsFromMessages(
       imageAttachments,
     } = message;
     if (role === "system") return [];
+    const documents = tool_call_id ? documentsByCall.get(tool_call_id) : undefined;
     return [
       {
         role,
@@ -410,6 +448,7 @@ export function rowsFromMessages(
                 tool_call_id,
                 toolName: toolNames.get(tool_call_id),
                 ...(failed.has(tool_call_id) ? { isError: true } : {}),
+                ...(documents?.length ? { documents } : {}),
               }
             : {}),
           ...(thinking ? { thinking } : {}),

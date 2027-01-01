@@ -1,4 +1,5 @@
 import type { ConnectOffer } from "#agent/tools/connectIntegration.ts";
+import type { ChatDocumentChange } from "#core/types.ts";
 import type { PdfReader } from "#files/pdf.ts";
 import type { SafeFetch } from "#utils/ssrf.ts";
 
@@ -27,4 +28,6 @@ export type ToolConfig = ApiConfig & {
   localFiles?: boolean;
   allowedTools?: readonly string[];
   idAliases?: Record<string, string>;
+  knownDocuments?: Map<string, { title?: string; slug?: string }>;
+  onDocumentChange?: (change: ChatDocumentChange) => void;
 };
