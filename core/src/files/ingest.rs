@@ -4,7 +4,8 @@ use super::extract_text::{extract_file_text_from_buffer, text_source, TextSource
 use super::file_types::extension_of;
 use super::image_dimensions::{read_stored_image_dimensions, ImageDimensions};
 use super::store::{
-    delete_file_index_entry, is_chat_reference, upsert_file_index_entry, FileIndexWrite,
+    delete_file_index_entry, get_file_index_entry, is_chat_reference, upsert_file_index_entry,
+    FileIndexWrite,
 };
 use super::uploads::is_safe_upload_id_part;
 use crate::blob::{collect_stream, ByteRange, ByteStream};
@@ -78,35 +79,56 @@ pub(crate) async fn store_upload(
 
     let stored =
         s.blobs.put_hashed(&s.space_id, &safe_extension(&upload.original_name), body).await?;
+    let replacing = get_file_index_entry(s, &stored.key).await?.is_some();
 
-    let (dimensions, extracted_text) = inspect_stored_file(
+    let inspected = inspect_stored_file(
         s,
         &stored.key,
         stored.size,
         &upload.original_name,
         upload.mime_type.as_deref(),
     )
-    .await?;
+    .await;
+    let (dimensions, extracted_text) = match inspected {
+        Ok(inspected) => inspected,
+        Err(error) => {
+            if !replacing {
+                let _ = s.blobs.delete(&s.space_id, &stored.key).await;
+            }
+            return Err(error);
+        }
+    };
 
     let url = s.deps().upload_urls.url(&s.space_id, &stored.key);
     let reference_id = upload.reference_id.clone();
     let needs_text = extracted_text.is_none() && stored.size <= MAX_TEXT_EXTRACTION_SIZE;
-    let text_pending = upsert_file_index_entry(
-        s,
-        FileIndexWrite {
-            path: stored.key.clone(),
-            reference_id: upload.reference_id,
-            original_name: upload.original_name,
-            mime_type: upload.mime_type,
-            size: stored.size as i64,
-            width: dimensions.map(|d| i64::from(d.width)),
-            height: dimensions.map(|d| i64::from(d.height)),
-            url: url.clone(),
-            extracted_text,
-            needs_text,
-        },
-    )
-    .await?;
+    let entry = FileIndexWrite {
+        path: stored.key.clone(),
+        reference_id: upload.reference_id,
+        original_name: upload.original_name,
+        mime_type: upload.mime_type,
+        size: stored.size as i64,
+        width: dimensions.map(|d| i64::from(d.width)),
+        height: dimensions.map(|d| i64::from(d.height)),
+        url: url.clone(),
+        extracted_text,
+        needs_text,
+    };
+    let indexed = s
+        .tx(|tx| async move {
+            crate::quota::check_storage_upload(&tx, &entry.path, entry.size).await?;
+            upsert_file_index_entry(&tx, entry).await
+        })
+        .await;
+    let text_pending = match indexed {
+        Ok(text_pending) => text_pending,
+        Err(error) => {
+            if !replacing {
+                let _ = s.blobs.delete(&s.space_id, &stored.key).await;
+            }
+            return Err(error);
+        }
+    };
     if text_pending {
         s.wake_after_commit();
     } else if let Some(reference_id) = reference_id {

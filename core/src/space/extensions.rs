@@ -260,19 +260,25 @@ pub(crate) async fn create_extension(
     let manifest = validate_for_install(s, extension_id, package).await?;
     let source = options.source.unwrap_or(ExtensionSource::Upload);
 
-    s.db.execute(
-        "INSERT INTO extension (id, snapshot, enabled, source, source_ref, source_publisher, created_at, updated_at, created_by) VALUES (?, ?, 1, ?, ?, ?, ?, ?, ?)",
-        params![
-            extension_id,
-            package,
-            source.as_str(),
-            options.source_ref.clone(),
-            options.source_publisher.clone(),
-            now,
-            now,
-            s.actor().creator()?
-        ],
-    )
+    s.tx(|tx| async move {
+        crate::quota::check_extension_create(&tx).await?;
+        tx.db
+            .execute(
+                "INSERT INTO extension (id, snapshot, enabled, source, source_ref, source_publisher, created_at, updated_at, created_by) VALUES (?, ?, 1, ?, ?, ?, ?, ?, ?)",
+                params![
+                    extension_id,
+                    package,
+                    source.as_str(),
+                    options.source_ref.clone(),
+                    options.source_publisher.clone(),
+                    now,
+                    now,
+                    tx.actor().creator()?
+                ],
+            )
+            .await?;
+        Ok(())
+    })
     .await?;
 
     s.emit([SpaceChange::Extensions]);

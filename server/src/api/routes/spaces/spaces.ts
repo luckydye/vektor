@@ -16,7 +16,6 @@ import type { ApiRouteHandler } from "#api/server/types.ts";
 import { requireSpaceQuery } from "#api/tokenSpace.ts";
 import { invoke } from "#core/client.ts";
 import { isActiveSpace } from "#db/spaceIndex.ts";
-import { maxWeeklyAITokens } from "#integrations/aiConfig.ts";
 import {
   createSpace,
   getSpace,
@@ -88,12 +87,6 @@ export const POST: ApiRouteHandler = (context) =>
 
       const validated = validateSpacePreferences(preferences);
       if ("error" in validated) throw badRequestResponse(validated.error);
-      const requestedLimit = validated.preferences?.aiWeeklyTokenLimit;
-      const maxLimit = maxWeeklyAITokens();
-      if (requestedLimit && maxLimit !== null && Number(requestedLimit) > maxLimit) {
-        throw badRequestResponse(`aiWeeklyTokenLimit cannot exceed ${maxLimit}`);
-      }
-
       const { space: spacePreferences, user: userPreferences } = splitPreferencesByScope(
         validated.preferences ?? {},
       );

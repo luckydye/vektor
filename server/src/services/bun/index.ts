@@ -7,6 +7,7 @@ import { gitRoutes } from "#api/gitRoutes.ts";
 import { connectCore } from "#core/client.ts";
 import { setLocalExtensionProvider } from "#extensions/store.ts";
 import { localJobsExtension } from "#jobs/localJobs.ts";
+import { resolveSpaceLimits } from "#quota/resolver.ts";
 import { appLogger } from "#observability/logger.ts";
 import { setAuthorizationChangeHandler } from "#realtime/events.ts";
 import { deliverChanges } from "#services/coreChanges.ts";
@@ -103,6 +104,7 @@ export function createBunServices(): Services {
   connectCore({
     locateSpace: (spaceId) => services.spaceDatabase.locate(spaceId),
     onChanges: (event) => deliverChanges(services, event),
+    resolveSpaceLimits: (spaceId) => resolveSpaceLimits(services, spaceId),
   });
 
   return services;

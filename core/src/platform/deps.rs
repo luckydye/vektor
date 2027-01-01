@@ -3,7 +3,6 @@ use std::sync::Arc;
 
 use serde_json::Value;
 
-use crate::ai::config::max_weekly_ai_tokens_from;
 use crate::files::uploads::UploadUrls;
 #[cfg(not(target_arch = "wasm32"))]
 use crate::git::GitRepos;
@@ -87,7 +86,6 @@ pub struct SpaceDeps {
     pub git: Option<Arc<GitRepos>>,
     pub upload_urls: UploadUrls,
     pub series: SeriesLimits,
-    pub max_weekly_ai_tokens: Option<i64>,
     /// Document types whose content is stored as is; every other type holds HTML and is sanitized.
     pub raw_content_types: Vec<String>,
 }
@@ -103,7 +101,6 @@ impl Default for SpaceDeps {
             git: None,
             upload_urls: UploadUrls::default(),
             series: SeriesLimits::default(),
-            max_weekly_ai_tokens: None,
             raw_content_types: ["canvas", "workflow", "app"].map(str::to_owned).to_vec(),
         }
     }
@@ -120,7 +117,6 @@ impl SpaceDeps {
             series: SeriesLimits::from_settings(
                 config.series.iter().map(|(name, value)| (*name, value.as_str())),
             )?,
-            max_weekly_ai_tokens: max_weekly_ai_tokens_from(config.ai_weekly_max_tokens.as_deref())?,
             ..Self::default()
         })
     }

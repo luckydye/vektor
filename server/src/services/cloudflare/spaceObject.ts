@@ -140,6 +140,7 @@ export class SpaceObject extends DurableObject {
     slug: string,
     actor: string,
     preferences?: string,
+    limits?: string,
   ): Promise<string> {
     if (this.holdsSpace()) throw new Error(`Space ${this.spaceId} already exists`);
     const { platform } = this.core;
@@ -149,16 +150,17 @@ export class SpaceObject extends DurableObject {
       slug,
       actor,
       preferences,
+      limits,
     );
     this.keepRooms();
     return space;
   }
 
-  async openSpace(actor?: string) {
+  async openSpace(actor?: string, limits?: string) {
     if (!this.holdsSpace()) {
       throw new Error(`not found: Space database not found: ${this.spaceId}`);
     }
-    return this.core.platform.space(this.spaceId, actor);
+    return this.core.platform.space(this.spaceId, actor, limits);
   }
 
   async readSpace(): Promise<string | null> {
@@ -178,8 +180,9 @@ export class SpaceObject extends DurableObject {
     actor: string | undefined,
     method: string,
     args?: string,
+    limits?: string,
   ): Promise<string> {
-    return (await this.openSpace(actor)).invoke(method, args);
+    return (await this.openSpace(actor, limits)).invoke(method, args);
   }
 
   async archive(): Promise<void> {

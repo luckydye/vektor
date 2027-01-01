@@ -493,11 +493,24 @@ export interface SpaceSecret {
   lastUsedAt: Date | string | null;
 }
 
-export interface AIUsage {
-  weekStart: string;
+export interface QuotaLimit {
+  key: string;
+  title: string;
+  description: string;
+  scope: string;
+  unit: string;
+  period: string | null;
   used: number;
   limit: number | null;
+  override: number | null;
   maxLimit: number | null;
+  source: string;
+  editable: boolean;
+  periodStart: string | null;
+}
+
+export interface SpaceLimits {
+  quotas: QuotaLimit[];
 }
 
 export type OAuthIntegrationProvider = string;
@@ -2527,18 +2540,18 @@ export class ApiClient {
     },
   };
 
-  aiLimit = {
+  limits = {
     get: async (spaceId: string) => {
-      return await this.apiGet<AIUsage>(
+      return await this.apiGet<SpaceLimits>(
         this.baseUrl,
-        `/api/v1/spaces/${spaceId}/settings/ai-limit`,
+        `/api/v1/spaces/${spaceId}/settings/limits`,
       );
     },
-    put: async (spaceId: string, limit: number) => {
-      return await this.apiPut<AIUsage>(
+    put: async (spaceId: string, limits: Record<string, number | null>) => {
+      return await this.apiPut<SpaceLimits>(
         this.baseUrl,
-        `/api/v1/spaces/${spaceId}/settings/ai-limit`,
-        { limit },
+        `/api/v1/spaces/${spaceId}/settings/limits`,
+        { limits },
       );
     },
   };

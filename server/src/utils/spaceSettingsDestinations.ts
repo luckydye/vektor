@@ -20,6 +20,12 @@ const SPACE_SETTINGS_TABS = [
     description: "Extensions and secrets available to workflows in this space.",
   },
   {
+    id: "limits",
+    label: "Limits",
+    icon: "activity",
+    description: "Usage and limits for storage, documents and AI.",
+  },
+  {
     id: "ai",
     label: "AI",
     icon: "thinking",
@@ -106,12 +112,11 @@ const SPACE_SETTINGS_DESTINATIONS: readonly SpaceSettingsDestination[] = [
     ownerOnly: true,
   },
   {
-    id: "ai",
-    tab: "ai",
-    title: "AI Usage",
-    description: "Token usage and the weekly AI budget",
+    id: "limits",
+    tab: "limits",
+    title: "Usage & Limits",
+    description: "Usage and limits for storage, documents and AI",
     ownerOnly: true,
-    hostedOnly: true,
   },
   {
     id: "local-agent",

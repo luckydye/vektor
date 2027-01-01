@@ -237,10 +237,17 @@ impl CorePlatform {
     }
 
     #[napi]
-    pub async fn space(&self, space_id: String, actor: Option<String>) -> Result<CoreSpace> {
+    pub async fn space(
+        &self,
+        space_id: String,
+        actor: Option<String>,
+        limits: Option<String>,
+    ) -> Result<CoreSpace> {
         let handle = self.inner.space(&space_id).await.map_err(napi_err)?;
+        let handle = handle.with_actor(actor_from(actor)?);
+        let handle = calls::with_limits(&handle, limits.as_deref()).map_err(napi_err)?;
         Ok(CoreSpace::new(
-            handle.with_actor(actor_from(actor)?),
+            handle,
             self.reservations.clone(),
             self.transactions.clone(),
         ))
@@ -252,6 +259,7 @@ impl CorePlatform {
         space_id: String,
         location: String,
         actor: Option<String>,
+        limits: Option<String>,
     ) -> Result<CoreSpace> {
         let location = location_from(&location)?;
         let space = self
@@ -259,8 +267,10 @@ impl CorePlatform {
             .open_space_at(&space_id, &location)
             .await
             .map_err(napi_err)?;
+        let handle = space.with_actor(actor_from(actor)?);
+        let handle = calls::with_limits(&handle, limits.as_deref()).map_err(napi_err)?;
         Ok(CoreSpace::new(
-            space.with_actor(actor_from(actor)?),
+            handle,
             self.reservations.clone(),
             self.transactions.clone(),
         ))
@@ -309,6 +319,7 @@ impl CorePlatform {
         location: String,
         actor: String,
         preferences: Option<String>,
+        limits: Option<String>,
     ) -> Result<String> {
         let location = location_from(&location)?;
         let new = SpaceCreation {
@@ -317,6 +328,7 @@ impl CorePlatform {
             slug: &slug,
             actor: &actor,
             preferences: preferences.as_deref(),
+            limits: limits.as_deref(),
         };
         calls::create_space(&self.inner, &location, new).await.map_err(napi_err)
     }

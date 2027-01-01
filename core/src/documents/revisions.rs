@@ -417,19 +417,30 @@ pub(crate) async fn create_revision(
     let slug = get_document_slug(s, document_id).await?;
     let snapshot = snapshot_of(id.clone()).await?;
 
-    let inserted = insert_revision(
-        s,
-        &id,
-        document_id,
-        &slug,
-        &snapshot,
-        &checksum,
-        parent_rev,
-        message.as_deref(),
-        now,
-        &created_by,
-    )
-    .await;
+    let id_ref = &id;
+    let slug_ref = &slug;
+    let snapshot_ref = &snapshot;
+    let checksum_ref = &checksum;
+    let message_ref = message.as_deref();
+    let created_by_ref = &created_by;
+    let inserted = s
+        .tx(|tx| async move {
+            crate::quota::check_revision_create(&tx).await?;
+            insert_revision(
+                &tx,
+                id_ref,
+                document_id,
+                slug_ref,
+                snapshot_ref,
+                checksum_ref,
+                parent_rev,
+                message_ref,
+                now,
+                created_by_ref,
+            )
+            .await
+        })
+        .await;
     let (rev, created_parent_rev) = match inserted {
         Ok(created) => created,
         Err(error) => {

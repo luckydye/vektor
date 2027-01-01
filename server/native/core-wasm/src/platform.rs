@@ -129,10 +129,18 @@ impl CorePlatform {
         })
     }
 
-    pub async fn space(&self, space_id: String, actor: Option<String>) -> Js<CoreSpace> {
+    pub async fn space(
+        &self,
+        space_id: String,
+        actor: Option<String>,
+        limits: Option<String>,
+    ) -> Js<CoreSpace> {
         let space = self.inner.space(&space_id).await.map_err(js_err)?;
+        let space = space
+            .with_actor(calls::actor_from(actor.as_deref()).map_err(js_err)?);
+        let inner = calls::with_limits(&space, limits.as_deref()).map_err(js_err)?;
         Ok(CoreSpace {
-            inner: space.with_actor(calls::actor_from(actor.as_deref()).map_err(js_err)?),
+            inner,
             reservations: self.reservations.clone(),
             transactions: self.transactions.clone(),
         })
@@ -151,6 +159,7 @@ impl CorePlatform {
         slug: String,
         actor: String,
         preferences: Option<String>,
+        limits: Option<String>,
     ) -> Js<String> {
         let sql = self.sql.clone().ok_or_else(|| {
             js_err(Error::other("only a Durable Object can hold a space"))
@@ -161,6 +170,7 @@ impl CorePlatform {
             slug: &slug,
             actor: &actor,
             preferences: preferences.as_deref(),
+            limits: limits.as_deref(),
         };
         calls::create_space(&self.inner, &SpaceLocation::Durable(sql), new).await.map_err(js_err)
     }

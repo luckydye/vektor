@@ -26,6 +26,7 @@ import {
 } from "#db/spaceIndex.ts";
 import { blobs, transformCache } from "#files/blobs.ts";
 import { appLogger } from "#observability/logger.ts";
+import { forgetSpaceQuotas, resolveNewSpaceQuotas } from "#quota/resolver.ts";
 import type { AccessServices, Services } from "#services/services.ts";
 import { spaceSlugRejection } from "#utils/reservedNames.ts";
 import { canonicalSpaceSlug } from "#utils/slug.ts";
@@ -119,6 +120,12 @@ export async function createSpace(
 
     // Before the space exists, so that one whose creation broke off still has its owner.
     await putSpaceRole(services.authDb, id, { userId: createdBy }, Permission.OWNER);
+    const initialPreferences = { brandColor: DEFAULT_BRAND_COLOR, ...preferences };
+    const quotas = await resolveNewSpaceQuotas(services, {
+      spaceId: id,
+      createdBy,
+      preferences: initialPreferences,
+    });
     const space = JSON.parse(
       await core.createSpace(
         id,
@@ -126,9 +133,8 @@ export async function createSpace(
         slug,
         location,
         JSON.stringify({ userId: createdBy }),
-        JSON.stringify(
-          Object.entries({ brandColor: DEFAULT_BRAND_COLOR, ...preferences }),
-        ),
+        JSON.stringify(Object.entries(initialPreferences)),
+        JSON.stringify(quotas.limits),
       ),
     ) as {
       name: string;
@@ -160,6 +166,7 @@ export async function createSpace(
       allocation.id,
       id,
     );
+    forgetSpaceQuotas(id);
 
     return {
       id,
@@ -229,6 +236,7 @@ export async function indexSpacePreferences(
   await updateIndexedSpaceMetadata(services.authDb, spaceId, {
     preferences: space.preferences,
   });
+  forgetSpaceQuotas(spaceId);
 }
 
 /** Brings the auth database in line with a space whose own database may come from elsewhere. */
@@ -253,6 +261,7 @@ async function writeIndexedSpaceMetadata(
 ): Promise<void> {
   try {
     await updateIndexedSpaceMetadata(authDb, spaceId, values);
+    forgetSpaceQuotas(spaceId);
   } catch (indexError) {
     throw isSlugUniqueViolation(indexError)
       ? new SpaceSlugTakenError(values.slug)

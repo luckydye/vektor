@@ -340,11 +340,11 @@ export interface PendingFileText {
   mimeType: string | null;
 }
 
-export interface AiUsage {
-  weekStart: string;
+export interface QuotaUsage {
+  key: string;
   used: number;
   limit: number | null;
-  maxLimit: number | null;
+  periodStart: string | null;
 }
 
 export interface StoredSpace {

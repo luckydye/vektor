@@ -149,8 +149,8 @@
 | `/api/v1/spaces/[spaceId]/series/[name]/points` | GET | 401 | 403 | 404 | 404 | 404 |  |
 | `/api/v1/spaces/[spaceId]/series/[name]/points` | POST | 401 | 403 | 403 | 404 | 404 |  |
 | `/api/v1/spaces/[spaceId]/series/[name]/query` | POST | 401 | 403 | 404 | 404 | 404 |  |
-| `/api/v1/spaces/[spaceId]/settings/ai-limit` | GET | 401 | 403 | 403 | 403 | 200 |  |
-| `/api/v1/spaces/[spaceId]/settings/ai-limit` | PUT | 401 | 403 | 403 | 403 | 400 |  |
+| `/api/v1/spaces/[spaceId]/settings/limits` | GET | 401 | 403 | 403 | 403 | 200 |  |
+| `/api/v1/spaces/[spaceId]/settings/limits` | PUT | 401 | 403 | 403 | 403 | 400 |  |
 | `/api/v1/spaces/[spaceId]/shares` | GET | 401 | 403 | 403 | 403 | 200 |  |
 | `/api/v1/spaces/[spaceId]/shares` | POST | 401 | 403 | 403 | 400 | 400 |  |
 | `/api/v1/spaces/[spaceId]/shares/[linkId]` | DELETE | 401 | 403 | 403 | 404 | 404 | no fixture for linkId |

@@ -59,7 +59,7 @@ impl CoreSpace {
             .transactions
             .get(tx_id as u64)
             .ok_or_else(|| js_sys::Error::new("transaction is not open"))?;
-        calls::invoke_in_tx(&space, &method, args.as_deref()).await.map_err(js_err)
+        calls::invoke_in_tx(&space, &self.reservations, &method, args.as_deref()).await.map_err(js_err)
     }
 
     /// Stores a file under its content hash and indexes it.
@@ -70,10 +70,12 @@ impl CoreSpace {
         reference_id: Option<String>,
         mime_type: Option<String>,
         body: Function,
+        limits: Option<String>,
     ) -> Js<String> {
         let upload = NewUpload { original_name, reference_id, mime_type };
+        let space = calls::with_limits(&self.inner, limits.as_deref()).map_err(js_err)?;
         let stored =
-            self.inner.files().store_upload(upload, body_from(body)).await.map_err(js_err)?;
+            space.files().store_upload(upload, body_from(body)).await.map_err(js_err)?;
         calls::to_json(&stored).map_err(js_err)
     }
 

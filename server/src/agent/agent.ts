@@ -11,7 +11,8 @@ import type { AgentSpace } from "#agent/toolkit/config.ts";
 import type { ConnectOffer } from "#agent/tools/connectIntegration.ts";
 import type { ScreenContext } from "#agent/tools/readScreen.ts";
 import type { SubagentThreads } from "#agent/tools/subagents.ts";
-import { reserveAITokens } from "#ai/usage.ts";
+import { reserveQuota } from "#quota/client.ts";
+import { quotaKeys } from "#quota/registry.ts";
 import {
   type ApprovalDecision,
   type ApprovalRequest,
@@ -324,7 +325,7 @@ export function createAgentHost(
     },
 
     async reserveAITokens(spaceId, inputTokens) {
-      return reserveAITokens(spaceId, inputTokens);
+      return reserveQuota(spaceId, quotaKeys.aiWeeklyTokens, inputTokens);
     },
 
     async runIntegrationCommand({ command, spaceId, userId, jobToken, args }) {

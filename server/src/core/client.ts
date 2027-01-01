@@ -17,6 +17,8 @@ export interface CoreActor {
   attribution?: { app: string; onBehalfOf?: { userId?: string; name: string } };
 }
 
+export type SpaceQuotaLimits = Record<string, number | null>;
+
 let platformLoading: Promise<CorePlatformHandle> | undefined;
 
 function platformOptions(): string {
@@ -55,6 +57,7 @@ export interface CoreHost {
   /** Where a space's database is, as location JSON; null when it has none. */
   locateSpace(spaceId: string): Promise<string | null>;
   onChanges(event: CoreChangeEvent): void;
+  resolveSpaceLimits(spaceId: string): Promise<SpaceQuotaLimits | null>;
 }
 
 let connectedHost: CoreHost | undefined;
@@ -121,15 +124,34 @@ function encodeValue(value: unknown): unknown {
 
 type CoreSpaceTarget = string | { readonly spaceId: string };
 
+function targetId(target: CoreSpaceTarget): string {
+  return typeof target === "string" ? target : target.spaceId;
+}
+
+async function resolveLimits(spaceId: string): Promise<SpaceQuotaLimits | null> {
+  return coreHost().resolveSpaceLimits(spaceId);
+}
+
+async function openSpace(
+  spaceId: string,
+  actor: CoreActor | undefined,
+  limits: SpaceQuotaLimits | null,
+): Promise<CoreSpaceHandle> {
+  const platform = await corePlatform();
+  return platform.space(
+    spaceId,
+    actor ? JSON.stringify(actor) : undefined,
+    limits ? JSON.stringify(limits) : undefined,
+  );
+}
+
 export async function coreSpace(
   target: CoreSpaceTarget,
   actor?: CoreActor,
 ): Promise<CoreSpaceHandle> {
-  const platform = await corePlatform();
-  return platform.space(
-    typeof target === "string" ? target : target.spaceId,
-    actor ? JSON.stringify(actor) : undefined,
-  );
+  const spaceId = targetId(target);
+  const limits = await resolveLimits(spaceId);
+  return openSpace(spaceId, actor, limits);
 }
 
 type Args<M extends CoreMethodName> =
@@ -138,9 +160,12 @@ type Args<M extends CoreMethodName> =
 async function call<M extends CoreMethodName>(
   method: M,
   args: CoreArgs<M> | undefined,
+  limits: SpaceQuotaLimits | null,
   send: (method: string, args: string) => Promise<string>,
 ): Promise<CoreResult<M>> {
-  const raw = JSON.parse(await send(method, JSON.stringify(encodeValue(args ?? {}))));
+  const encodedArgs = encodeValue(args ?? {}) as Record<string, unknown>;
+  const payload = limits ? { ...encodedArgs, $quota: limits } : encodedArgs;
+  const raw = JSON.parse(await send(method, JSON.stringify(payload)));
   return coreMethods[method].decode(raw) as CoreResult<M>;
 }
 
@@ -151,8 +176,29 @@ export async function invoke<M extends CoreMethodName>(
   ...rest: Args<M> | [args: CoreArgs<M>, actor: CoreActor | undefined]
 ): Promise<CoreResult<M>> {
   const [args, actor] = rest as [CoreArgs<M>?, CoreActor?];
-  const space = await coreSpace(target, actor);
-  return call(method, args, (name, encoded) => space.invoke(name, encoded));
+  const spaceId = targetId(target);
+  const limits = await resolveLimits(spaceId);
+  const space = await openSpace(spaceId, actor, limits);
+  return call(method, args, limits, (name, encoded) => space.invoke(name, encoded));
+}
+
+export async function storeUpload(
+  target: CoreSpaceTarget,
+  originalName: string,
+  referenceId: string | null | undefined,
+  mimeType: string | null | undefined,
+  body: () => Promise<Buffer | null>,
+): Promise<string> {
+  const spaceId = targetId(target);
+  const limits = await resolveLimits(spaceId);
+  const space = await openSpace(spaceId, undefined, limits);
+  return space.storeUpload(
+    originalName,
+    referenceId,
+    mimeType,
+    body,
+    limits ? JSON.stringify(limits) : undefined,
+  );
 }
 
 export type CoreTxInvoke = <M extends CoreMethodName>(
@@ -166,14 +212,18 @@ export async function coreTx<T>(
   actor: CoreActor | undefined,
   run: (invoke: CoreTxInvoke) => Promise<T>,
 ): Promise<T> {
-  const space = await coreSpace(target, actor);
+  const spaceId = targetId(target);
+  const limits = await resolveLimits(spaceId);
+  const space = await openSpace(spaceId, actor, limits);
   let result: T | undefined;
   let failure: { error: unknown } | undefined;
   try {
     await space.tx(async (id: number) => {
       try {
         result = await run((method, ...[args]) =>
-          call(method, args, (name, encoded) => space.txInvoke(id, name, encoded)),
+          call(method, args, limits, (name, encoded) =>
+            space.txInvoke(id, name, encoded),
+          ),
         );
       } catch (error) {
         failure = { error };

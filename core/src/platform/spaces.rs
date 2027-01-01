@@ -1,5 +1,8 @@
+use std::sync::Arc;
+
 use crate::acl::actor::Actor;
 use crate::db::SpaceStore;
+use crate::quota::QuotaLimits;
 use crate::documents::types::slugify;
 use crate::space::spaces::{create_space_metadata, read_space, update_space_metadata, Space};
 use crate::{Error, Result};
@@ -71,6 +74,7 @@ pub struct NewSpace<'a> {
     pub name: &'a str,
     pub slug: &'a str,
     pub preferences: &'a [(String, String)],
+    pub limits: Option<Arc<QuotaLimits>>,
 }
 
 impl Platform {
@@ -79,6 +83,10 @@ impl Platform {
         let platform = self;
         let slug = resolve_space_slug(new.slug)?;
         let store = platform.create_space_store(new.id, location).await?.with_actor(actor);
+        let store = match new.limits {
+            Some(limits) => store.with_limits(limits),
+            None => store,
+        };
         let now = store.now_secs();
         let created =
             create_space_metadata(&store, new.id, new.name, &slug, new.preferences).await;

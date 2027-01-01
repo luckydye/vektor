@@ -4,6 +4,7 @@ export type CoreErrorKind =
   | "readonly"
   | "invalid"
   | "schema"
+  | "quota"
   | "other";
 
 export interface ParsedCoreError {
@@ -17,6 +18,7 @@ const PREFIXES: ReadonlyArray<readonly [string, CoreErrorKind]> = [
   ["readonly: ", "readonly"],
   ["invalid: ", "invalid"],
   ["schema: ", "schema"],
+  ["quota exceeded: ", "quota"],
 ];
 
 export function parseCoreError(error: unknown): ParsedCoreError {

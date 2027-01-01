@@ -1,11 +1,11 @@
 import { highestPermission, Permission } from "#acl/permissions.ts";
 import { isHexColor } from "#utils/color.ts";
 import { isSafeUploadedImageUrl } from "#utils/html.ts";
+import { quotaDefinition } from "#quota/registry.ts";
 import { parseAppRouteId, parseSidebarLayout } from "#utils/spaceLayout.ts";
 
 export const spacePreferenceKeys = {
   aiSystemPrompt: "aiSystemPrompt",
-  aiWeeklyTokenLimit: "aiWeeklyTokenLimit",
   brandColor: "brandColor",
   description: "description",
   homeApp: "homeApp",
@@ -61,15 +61,6 @@ const PREFERENCE_RULES = new Map<string, PreferenceRule>([
         : {
             error: `aiSystemPrompt must be at most ${MAX_AI_SYSTEM_PROMPT_LENGTH} characters`,
           },
-  ],
-  [
-    spacePreferenceKeys.aiWeeklyTokenLimit,
-    (value) => {
-      const limit = Number(value);
-      return Number.isSafeInteger(limit) && limit > 0
-        ? { value: String(limit) }
-        : { error: "aiWeeklyTokenLimit must be a positive integer" };
-    },
   ],
   [
     spacePreferenceKeys.brandColor,
@@ -133,6 +124,7 @@ const PREFERENCE_NAMESPACE_SEPARATOR = ":";
 
 export const spacePreferenceNamespaces = {
   ai: "ai",
+  quota: "quota",
   user: "user",
 } as const;
 
@@ -172,12 +164,12 @@ interface PreferenceNamespaceRules {
 
 const PREFERENCE_NAMESPACES = new Map<string, PreferenceNamespaceRules>([
   [spacePreferenceNamespaces.ai, { scope: "space", writeRole: Permission.OWNER }],
+  [spacePreferenceNamespaces.quota, { scope: "space", writeRole: Permission.OWNER }],
   [spacePreferenceNamespaces.user, { scope: "user", writeRole: Permission.VIEWER }],
 ]);
 
 const OWNER_ONLY_CORE_PREFERENCES = new Set<string>([
   spacePreferenceKeys.aiSystemPrompt,
-  spacePreferenceKeys.aiWeeklyTokenLimit,
   spacePreferenceKeys.homeApp,
   spacePreferenceKeys.localAgent,
   spacePreferenceKeys.repositoryCreationEnabled,
@@ -257,13 +249,31 @@ export function validateSpacePreferences(
     if (key === "ai:provider" || key === "ai:model" || key === "ai:baseUrl") {
       return { error: `${key} is configured by the instance operator` };
     }
-    if (!parsePreferenceKey(key)) {
+    const parsed = parsePreferenceKey(key);
+    if (!parsed) {
       return {
         error: `"${key}" is not a usable preference key: a name, or "namespace:name"`,
       };
     }
 
     if (typeof raw !== "string") return { error: `${key} must be a string` };
+
+    if (parsed.namespace === spacePreferenceNamespaces.quota) {
+      const definition = quotaDefinition(parsed.name);
+      if (!definition || definition.scope !== "space" || !definition.ownerSettable) {
+        return { error: `"${key}" is not a configurable quota` };
+      }
+      if (raw === "") {
+        validated[key] = "";
+        continue;
+      }
+      const limit = Number(raw);
+      if (!Number.isSafeInteger(limit) || limit < 1) {
+        return { error: `${key} must be a positive integer` };
+      }
+      validated[key] = String(limit);
+      continue;
+    }
 
     if (raw === "") {
       validated[key] = "";

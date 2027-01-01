@@ -2,6 +2,7 @@ import * as authSchema from "@vektorapp/identity/schema";
 import { sql } from "drizzle-orm";
 import { getTableConfig } from "drizzle-orm/sqlite-core";
 import { cliLogin } from "#db/schema/cliLogin.ts";
+import { quotaPolicy } from "#db/schema/quota.ts";
 import { spaceGuest, spaceInvitation, spaceRole } from "#db/schema/spaceAccess.ts";
 import { spaceIndex } from "#db/schema/spaceIndex.ts";
 import { userAvatar } from "#db/schema/userAvatar.ts";
@@ -49,6 +50,16 @@ async function prepareSpaceIndex(authDb: Database) {
   );
 }
 
+async function prepareQuotaPolicy(authDb: Database) {
+  await exec(authDb, sql.raw(generateCreateTableSQL(quotaPolicy)));
+  await exec(
+    authDb,
+    sql.raw(
+      "CREATE UNIQUE INDEX IF NOT EXISTS quota_policy_subject ON quota_policy (scope, subject_id, quota_key)",
+    ),
+  );
+}
+
 async function prepareSpaceAccess(authDb: Database) {
   await exec(authDb, sql.raw(generateCreateTableSQL(spaceInvitation)));
   for (const table of [spaceRole, spaceGuest]) {
@@ -68,6 +79,7 @@ export async function prepareAuthDb(authDb: Database) {
   await prepareIdentityTables(authDb);
   await prepareSpaceIndex(authDb);
   await prepareSpaceAccess(authDb);
+  await prepareQuotaPolicy(authDb);
   await exec(authDb, sql.raw(generateCreateTableSQL(cliLogin)));
   await exec(authDb, sql.raw(generateCreateTableSQL(userAvatar)));
 }

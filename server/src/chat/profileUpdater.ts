@@ -1,5 +1,6 @@
 import { callModel } from "@vektorapp/agent";
-import { reserveAITokens } from "#ai/usage.ts";
+import { reserveQuota } from "#quota/client.ts";
+import { quotaKeys } from "#quota/registry.ts";
 import { invoke } from "#core/client.ts";
 import { resolveUserAIProvider } from "#integrations/aiProvider.ts";
 import { providerFetch } from "#integrations/providerFetch.ts";
@@ -90,7 +91,8 @@ async function runProfileUpdate(
     sessionId: options.session.id,
     messages: [{ role: "user", content: prompt }],
     tools: [],
-    reserveTokens: (inputTokens) => reserveAITokens(options.spaceId, inputTokens),
+    reserveTokens: (inputTokens) =>
+      reserveQuota(options.spaceId, quotaKeys.aiWeeklyTokens, inputTokens),
   });
 
   const content = typeof message.content === "string" ? message.content.trim() : "";

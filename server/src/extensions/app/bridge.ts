@@ -10,7 +10,7 @@ const PREVIEW_REFUSAL =
 /** Public API client namespaces an app may call. */
 const API_NAMESPACES = new Set([
   "accessTokens",
-  "aiLimit",
+  "limits",
   "auditLogs",
   "categories",
   "category",
@@ -53,7 +53,7 @@ const API_NAMESPACES = new Set([
 const API_READ_METHODS = new Set([
   "accessTokens.get",
   "accessTokens.getById",
-  "aiLimit.get",
+  "limits.get",
   "auditLogs.get",
   "categories.get",
   "categories.getCached",

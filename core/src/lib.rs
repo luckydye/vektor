@@ -32,6 +32,7 @@ pub mod git {
 pub mod wasm;
 pub mod jobs;
 pub mod platform;
+pub mod quota;
 pub mod search;
 pub mod secrets;
 pub mod series;

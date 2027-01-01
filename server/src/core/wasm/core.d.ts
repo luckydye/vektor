@@ -34,7 +34,7 @@ export class CorePlatform {
     blobRedirectUrl(store: string, space_id: string, key: string): Promise<string | undefined>;
     blobStat(store: string, space_id: string, key: string): Promise<string | undefined>;
     createSpaceId(): string;
-    createSpace(id: string, name: string, slug: string, actor: string, preferences?: string | null): Promise<string>;
+    createSpace(id: string, name: string, slug: string, actor: string, preferences?: string | null, limits?: string | null): Promise<string>;
     /**
      * Embeds a query once for a search over several spaces.
      */
@@ -43,7 +43,7 @@ export class CorePlatform {
      * `settings` holds what the native core reads from its environment.
      */
     static open(sql: any | null | undefined, blobs: any, transforms: any, on_change: Function, embedding_model: string, embed: Function, settings: object): CorePlatform;
-    space(space_id: string, actor?: string | null): Promise<CoreSpace>;
+    space(space_id: string, actor?: string | null, limits?: string | null): Promise<CoreSpace>;
 }
 
 export class CoreSpace {
@@ -55,7 +55,7 @@ export class CoreSpace {
     /**
      * Stores a file under its content hash and indexes it.
      */
-    storeUpload(original_name: string, reference_id: string | null | undefined, mime_type: string | null | undefined, body: Function): Promise<string>;
+    storeUpload(original_name: string, reference_id: string | null | undefined, mime_type: string | null | undefined, body: Function, limits?: string | null): Promise<string>;
     txInvoke(tx_id: number, method: string, args?: string | null): Promise<string>;
     /**
      * Runs `callback` with the ID of an open transaction and waits for the promise it returns.
@@ -92,14 +92,14 @@ export interface InitOutput {
     readonly coreplatform_blobReadStream: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number) => number;
     readonly coreplatform_blobRedirectUrl: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => number;
     readonly coreplatform_blobStat: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => number;
-    readonly coreplatform_createSpace: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number) => number;
+    readonly coreplatform_createSpace: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number, k: number, l: number, m: number) => number;
     readonly coreplatform_createSpaceId: (a: number, b: number) => void;
     readonly coreplatform_embedQuery: (a: number, b: number, c: number) => number;
     readonly coreplatform_open: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number) => void;
-    readonly coreplatform_space: (a: number, b: number, c: number, d: number, e: number) => number;
+    readonly coreplatform_space: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => number;
     readonly corespace_invoke: (a: number, b: number, c: number, d: number, e: number) => number;
     readonly corespace_read: (a: number) => number;
-    readonly corespace_storeUpload: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number) => number;
+    readonly corespace_storeUpload: (a: number, b: number, c: number, d: number, e: number, f: number, g: number, h: number, i: number, j: number) => number;
     readonly corespace_tx: (a: number, b: number) => number;
     readonly corespace_txInvoke: (a: number, b: number, c: number, d: number, e: number, f: number) => number;
     readonly corespace_update: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => number;
@@ -107,9 +107,9 @@ export interface InitOutput {
     readonly isSafeUploadPath: (a: number, b: number) => number;
     readonly serializeDoc: (a: number, b: number, c: number, d: number, e: number, f: number) => void;
     readonly uploadKeyFromUrl: (a: number, b: number, c: number, d: number, e: number) => void;
-    readonly __wasm_bindgen_func_elem_2562: (a: number, b: number, c: number, d: number) => void;
-    readonly __wasm_bindgen_func_elem_3212: (a: number, b: number, c: number, d: number) => void;
-    readonly __wasm_bindgen_func_elem_5569: (a: number, b: number, c: number, d: number) => void;
+    readonly __wasm_bindgen_func_elem_2602: (a: number, b: number, c: number, d: number) => void;
+    readonly __wasm_bindgen_func_elem_3252: (a: number, b: number, c: number, d: number) => void;
+    readonly __wasm_bindgen_func_elem_5346: (a: number, b: number, c: number, d: number) => void;
     readonly __wbindgen_export: (a: number, b: number) => number;
     readonly __wbindgen_export2: (a: number, b: number, c: number, d: number) => number;
     readonly __wbindgen_export3: (a: number) => void;

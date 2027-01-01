@@ -5,7 +5,6 @@ use vektor_core::{Error, Result};
 
 mod access;
 mod acl;
-mod ai;
 mod audit;
 mod canvas;
 mod categories;
@@ -17,6 +16,7 @@ mod extensions;
 mod files;
 mod oauth;
 mod preferences;
+mod quota;
 mod revisions;
 mod runners;
 mod runs;
@@ -154,7 +154,7 @@ pub async fn dispatch(space: &SpaceHandle, method: &str, args: &Args) -> Result<
     if let Some(value) = audit::dispatch(space, method, args).await? {
         return Ok(value);
     }
-    if let Some(value) = ai::dispatch(space, method, args).await? {
+    if let Some(value) = quota::dispatch(space, method, args).await? {
         return Ok(value);
     }
     if let Some(value) = preferences::dispatch(space, method, args).await? {

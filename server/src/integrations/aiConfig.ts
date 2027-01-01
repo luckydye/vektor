@@ -64,13 +64,3 @@ export function getImageProvider(chat: AIProvider): ImageProvider | null {
   if (!accountId) throw new Error("VEKTOR_IMAGE_ACCOUNT_ID is required for Cloudflare.");
   return { provider, model, apiKey, accountId };
 }
-
-export function maxWeeklyAITokens(): number | null {
-  const raw = process.env.VEKTOR_AI_WEEKLY_MAX_TOKENS;
-  if (raw === undefined || raw === "") return null;
-  const value = Number(raw);
-  if (!Number.isSafeInteger(value) || value < 1) {
-    throw new Error("VEKTOR_AI_WEEKLY_MAX_TOKENS must be a positive integer.");
-  }
-  return value;
-}

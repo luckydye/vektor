@@ -8,7 +8,7 @@ import {
   withApiErrorHandling,
 } from "#api/http.ts";
 import type { ApiRouteHandler } from "#api/server/types.ts";
-import { coreSpace, invoke } from "#core/client.ts";
+import { invoke, storeUpload } from "#core/client.ts";
 import { parseCoreError } from "#core/errors.ts";
 import { withBodySource } from "#core/streams.ts";
 import { blobs } from "#files/blobs.ts";
@@ -147,9 +147,9 @@ export const POST: ApiRouteHandler = (context) =>
         referenceId,
       );
 
-      const space = await coreSpace(spaceId);
       const stored = await withBodySource(body, (source) =>
-        space.storeUpload(
+        storeUpload(
+          spaceId,
           originalName,
           referenceId,
           context.req.raw.headers.get("content-type"),

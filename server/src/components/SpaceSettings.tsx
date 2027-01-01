@@ -17,7 +17,7 @@ import { JobsSettings } from "./JobsSettings.tsx";
 import { SettingsLayout } from "./SettingsLayout.tsx";
 import { SettingsSection } from "./SettingsSection.tsx";
 import { SpaceAISystemPrompt } from "./SpaceAISystemPrompt.tsx";
-import { SpaceAIUsage } from "./SpaceAIUsage.tsx";
+import { SpaceLimits } from "./SpaceLimits.tsx";
 import { SpaceGeneralSettings } from "./SpaceGeneralSettings.tsx";
 import { SpaceLocalAgent } from "./SpaceLocalAgent.tsx";
 import { SpaceLogo } from "./SpaceLogo.tsx";
@@ -137,6 +137,18 @@ export function SpaceSettings() {
             </Show>
           </>
         ),
+        limits: () => (
+          <Show
+            when={isOwner()}
+            fallback={
+              <p class="text-ink-subtle text-ui">
+                Only space owners view and change limits.
+              </p>
+            }
+          >
+            <SpaceLimits />
+          </Show>
+        ),
         ai: () => (
           <Show
             when={isOwner()}
@@ -146,9 +158,6 @@ export function SpaceSettings() {
               </p>
             }
           >
-            <Show when={!isNoAuthMode()}>
-              <SpaceAIUsage />
-            </Show>
             <Show when={isNoAuthMode()}>
               <SpaceLocalAgent />
             </Show>

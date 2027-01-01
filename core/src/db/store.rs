@@ -7,6 +7,7 @@ use super::state::SpaceState;
 use crate::acl::actor::Actor;
 use crate::blob::BlobStore;
 use crate::platform::deps::SpaceDeps;
+use crate::quota::{QuotaKey, QuotaLimits};
 use crate::Result;
 
 pub trait ChangeSink: Send + Sync {
@@ -35,6 +36,7 @@ pub struct SpaceStore {
     sink: Arc<dyn ChangeSink>,
     state: Arc<SpaceState>,
     actor: Arc<Actor>,
+    limits: Option<Arc<QuotaLimits>>,
     pending: Option<Arc<Mutex<Pending>>>,
 }
 
@@ -58,7 +60,17 @@ impl SpaceStore {
             }));
         }
         let db = Db::pool(source.clone());
-        Ok(Self { space_id, db, blobs, source, sink, state, actor: Arc::default(), pending: None })
+        Ok(Self {
+            space_id,
+            db,
+            blobs,
+            source,
+            sink,
+            state,
+            actor: Arc::default(),
+            limits: None,
+            pending: None,
+        })
     }
 
     pub fn state(&self) -> &Arc<SpaceState> {
@@ -71,6 +83,14 @@ impl SpaceStore {
 
     pub fn with_actor(&self, actor: Actor) -> SpaceStore {
         SpaceStore { actor: Arc::new(actor), ..self.clone() }
+    }
+
+    pub fn with_limits(&self, limits: Arc<QuotaLimits>) -> SpaceStore {
+        SpaceStore { limits: Some(limits), ..self.clone() }
+    }
+
+    pub fn quota_limit(&self, key: QuotaKey) -> Option<i64> {
+        self.limits.as_ref().and_then(|limits| limits.limit(key))
     }
 
     pub fn deps(&self) -> &SpaceDeps {

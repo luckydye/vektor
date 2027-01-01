@@ -7,6 +7,7 @@ import { isNoAuthMode } from "#config";
 import { connectCore } from "#core/client.ts";
 import { appLogger } from "#observability/logger.ts";
 import { setAuthorizationChangeHandler } from "#realtime/events.ts";
+import { resolveSpaceLimits } from "#quota/resolver.ts";
 import { poolDocSerializer } from "#services/bun/serializationPool.ts";
 import { deliverChanges } from "#services/coreChanges.ts";
 import { identityProvider } from "#services/identityProvider.ts";
@@ -76,6 +77,7 @@ export function createCloudflareServices(fetchApi: FetchApi): Services {
   connectCore({
     locateSpace: (spaceId) => services.spaceDatabase.locate(spaceId),
     onChanges: (event) => deliverChanges(services, event),
+    resolveSpaceLimits: (spaceId) => resolveSpaceLimits(services, spaceId),
   });
   return services;
 }

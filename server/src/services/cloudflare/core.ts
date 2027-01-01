@@ -96,18 +96,31 @@ function ownSpace(space: WasmSpace) {
       referenceId: string | null | undefined,
       mimeType: string | null | undefined,
       source: BodySource,
-    ) => space.storeUpload(name, referenceId ?? undefined, mimeType ?? undefined, source),
+      limits?: string,
+    ) =>
+      space.storeUpload(
+        name,
+        referenceId ?? undefined,
+        mimeType ?? undefined,
+        source,
+        limits,
+      ),
   };
 }
 
 /** A space in another object; transactions and uploads only work inside the space's own. */
-function otherSpace(spaceId: string, actor: string | undefined) {
+function otherSpace(
+  spaceId: string,
+  actor: string | undefined,
+  limits: string | undefined,
+) {
   const object = env.SPACES.getByName(spaceId);
   return {
     read: () => object.readSpace(),
     update: (name: string, slug: string, preferences?: string) =>
       object.updateSpace(actor, name, slug, preferences),
-    invoke: (method: string, args?: string) => object.invokeCore(actor, method, args),
+    invoke: (method: string, args?: string) =>
+      object.invokeCore(actor, method, args, limits),
   };
 }
 
@@ -116,12 +129,12 @@ function jobCacheKey(scope: string, key: string): string {
 }
 
 const platform = {
-  async space(spaceId: string, actor?: string) {
+  async space(spaceId: string, actor?: string, limits?: string) {
     const running = currentCore();
-    if (running.spaceId !== spaceId) return otherSpace(spaceId, actor);
+    if (running.spaceId !== spaceId) return otherSpace(spaceId, actor, limits);
     if (!running.holdsSpace())
       throw new Error(`not found: Space database not found: ${spaceId}`);
-    return ownSpace(await running.platform.space(spaceId, actor));
+    return ownSpace(await running.platform.space(spaceId, actor, limits));
   },
 
   createSpaceId: () => currentCore().platform.createSpaceId(),
@@ -133,7 +146,8 @@ const platform = {
     _location: string,
     actor: string,
     preferences?: string,
-  ) => env.SPACES.getByName(spaceId).createSpace(name, slug, actor, preferences),
+    limits?: string,
+  ) => env.SPACES.getByName(spaceId).createSpace(name, slug, actor, preferences, limits),
 
   embedQuery: async (query: string) =>
     (await currentCore().platform.embedQuery(query)) ?? null,

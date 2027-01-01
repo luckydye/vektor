@@ -131,7 +131,6 @@ export function config() {
       AI_API_KEY: process.env.VEKTOR_AI_API_KEY,
       AI_BASE_URL: process.env.VEKTOR_AI_BASE_URL,
       AI_ACCOUNT_ID: process.env.VEKTOR_AI_ACCOUNT_ID,
-      AI_WEEKLY_MAX_TOKENS: process.env.VEKTOR_AI_WEEKLY_MAX_TOKENS,
 
       IMAGE_PROVIDER: process.env.VEKTOR_IMAGE_PROVIDER,
       IMAGE_MODEL: process.env.VEKTOR_IMAGE_MODEL,

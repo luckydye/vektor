@@ -5,7 +5,7 @@ use serde_json::{Map, Value};
 
 use crate::acl::actor::Actor;
 use crate::acl::{access_tokens as tokens, share_links as links, store as acl};
-use crate::ai::{chat_sessions as chats, usage};
+use crate::ai::chat_sessions as chats;
 use crate::blob::ByteStream;
 use crate::canvas::{migrate, snapshot, store as canvases};
 use crate::db::{Params, SpaceStore};
@@ -18,6 +18,7 @@ use crate::jobs::{
     agent_schedules as agents, run_store, runners as runner_store, workflow_artifacts,
     workflow_schedules as workflows,
 };
+use crate::quota::{self as quota_store, QuotaKey, QuotaLimits};
 use crate::search::{documents as search_documents, indexing};
 use crate::series::{catalog, events, maintenance, query as series_query, store as series_store};
 use crate::space::change_seq::{self, DocumentWriteOutcome, DocumentWriteResult, DocumentWriteValues};
@@ -53,6 +54,10 @@ impl SpaceHandle {
 
     pub fn with_actor(&self, actor: Actor) -> SpaceHandle {
         SpaceHandle { store: self.store.with_actor(actor) }
+    }
+
+    pub fn with_limits(&self, limits: std::sync::Arc<QuotaLimits>) -> SpaceHandle {
+        SpaceHandle { store: self.store.with_limits(limits) }
     }
 
     /// Runs `f` in one transaction; its changes are published once it commits.
@@ -348,11 +353,10 @@ facade! {
         count_channels_created_by(created_by: &str) -> i64 = chats::count_channels_created_by;
     }
 
-    ai: Ai {
-        usage() -> usage::AiUsage = usage::get_ai_usage;
-        set_weekly_token_limit(limit: i64) -> () = usage::set_ai_weekly_token_limit;
-        reserve_tokens(input_tokens: i64) -> usage::AiTokenReservation = usage::reserve_ai_tokens;
-        settle_tokens(reservation: usage::AiTokenReservation, actual_tokens: Option<i64>) -> () = usage::settle_ai_tokens;
+    quota: Quota {
+        usage(key: QuotaKey) -> quota_store::QuotaUsage = quota_store::usage;
+        reserve(key: QuotaKey, amount: i64) -> quota_store::QuotaReservation = quota_store::reserve;
+        settle(reservation: &quota_store::QuotaReservation, actual: Option<i64>) -> () = quota_store::settle;
     }
 
     secrets: Secrets {

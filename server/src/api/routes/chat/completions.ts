@@ -6,7 +6,8 @@ import {
 } from "@vektorapp/agent";
 import { authenticateJobTokenOrSpaceRole } from "#acl/guards.ts";
 import { Permission } from "#acl/permissions.ts";
-import { AIWeeklyLimitError, reserveAITokens } from "#ai/usage.ts";
+import { reserveQuota } from "#quota/client.ts";
+import { quotaKeys } from "#quota/registry.ts";
 import { errorResponse, parseJsonBody, withApiErrorHandling } from "#api/http.ts";
 import type { ApiRouteHandler } from "#api/server/types.ts";
 import { requireSpaceHeader } from "#api/tokenSpace.ts";
@@ -40,7 +41,9 @@ export const POST: ApiRouteHandler = (context) =>
       const bodyJson = await parseJsonBody(context.req.raw);
       const inputTokens = estimateProxyInput(bodyJson);
       // The response stream settles after the request's own context has ended.
-      const settle = AsyncLocalStorage.bind(await reserveAITokens(spaceId, inputTokens));
+      const settle = AsyncLocalStorage.bind(
+        await reserveQuota(spaceId, quotaKeys.aiWeeklyTokens, inputTokens),
+      );
 
       try {
         const response = await proxyChatCompletion({
@@ -100,7 +103,6 @@ export const POST: ApiRouteHandler = (context) =>
     {
       fallbackMessage: "Proxy request failed",
       onError: (error) => {
-        if (error instanceof AIWeeklyLimitError) return errorResponse(error.message, 429);
         appLogger.error("Chat completions proxy failed", {
           error,
         });

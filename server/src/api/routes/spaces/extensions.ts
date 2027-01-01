@@ -12,6 +12,7 @@ import {
 } from "#api/http.ts";
 import { authorizeExtensionInstall } from "#api/routes/spaces/extensionAuth.ts";
 import type { ApiRouteHandler } from "#api/server/types.ts";
+import { parseCoreError } from "#core/errors.ts";
 import { type ExtensionManifest, extractFile } from "#extensions/manifest.ts";
 import { MAX_PACKAGE_ARCHIVE_BYTES } from "#extensions/packageCache.ts";
 import { serializeExtension } from "#extensions/serialize.ts";
@@ -142,6 +143,7 @@ export const POST: ApiRouteHandler = (context) =>
           ? await updateExtension(spaceId, extensionId, buffer)
           : await createExtension(spaceId, extensionId, buffer, createdBy);
       } catch (err) {
+        if (parseCoreError(err).kind === "quota") throw err;
         appLogger.error("Failed to save extension", {
           extensionId,
           error: err instanceof Error && err.cause ? err.cause : err,

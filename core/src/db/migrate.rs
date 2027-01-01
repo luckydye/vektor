@@ -2,7 +2,7 @@ use super::conn::Db;
 use crate::{params, schema, Error, Result};
 use crate::time;
 
-pub const LATEST_SPACE_MIGRATION: i64 = 37;
+pub const LATEST_SPACE_MIGRATION: i64 = 38;
 
 pub const SPACE_MIGRATIONS: &[(i64, &str)] = &[
     (23, "baseline"),
@@ -20,6 +20,7 @@ pub const SPACE_MIGRATIONS: &[(i64, &str)] = &[
     (35, "extension versions and drafts"),
     (36, "file reference id"),
     (37, "subagents on runners"),
+    (38, "quota ledger"),
 ];
 
 struct Pending {
@@ -144,6 +145,17 @@ const AFTER_CHAT_SESSIONS: &[Pending] = &[
         name: "subagents on runners",
         columns: &[("chat_session", "runner TEXT")],
         statements: &[],
+    },
+    Pending {
+        id: 38,
+        name: "quota ledger",
+        columns: &[],
+        statements: &[
+            "CREATE TABLE IF NOT EXISTS usage_event (\"id\" INTEGER PRIMARY KEY AUTOINCREMENT, \"quota_key\" TEXT NOT NULL, \"amount\" INTEGER NOT NULL, \"period_start\" TEXT NOT NULL, \"source\" TEXT NOT NULL, \"reservation_id\" TEXT, \"created_at\" INTEGER NOT NULL)",
+            "CREATE TABLE IF NOT EXISTS quota_reservation (\"id\" TEXT PRIMARY KEY NOT NULL, \"quota_key\" TEXT NOT NULL, \"amount\" INTEGER NOT NULL, \"period_start\" TEXT NOT NULL, \"created_at\" INTEGER NOT NULL, \"expires_at\" INTEGER NOT NULL)",
+            "CREATE INDEX IF NOT EXISTS usage_event_quota_period_idx ON usage_event (quota_key, period_start)",
+            "CREATE INDEX IF NOT EXISTS quota_reservation_quota_period_idx ON quota_reservation (quota_key, period_start, expires_at)",
+        ],
     },
 ];
 
@@ -292,6 +304,20 @@ async fn migrate_file_reference_id(db: &Db) -> Result<()> {
     Ok(())
 }
 
+async fn migrate_quota_ledger(db: &Db) -> Result<()> {
+    if !table_exists(db, "ai_weekly_usage").await? {
+        return Ok(());
+    }
+    db.execute(
+        "INSERT INTO usage_event (quota_key, amount, period_start, source, reservation_id, created_at) \
+         SELECT 'space.ai.weekly_tokens', tokens, week_start, 'migration:ai_weekly_usage', NULL, ? FROM ai_weekly_usage WHERE tokens != 0",
+        params![time::now_ms()],
+    )
+    .await?;
+    db.execute("DROP TABLE ai_weekly_usage", params![]).await?;
+    Ok(())
+}
+
 async fn apply_pending(db: &Db, from: i64) -> Result<()> {
     let mut current = from;
     if current < 24 {
@@ -316,6 +342,9 @@ async fn apply_pending(db: &Db, from: i64) -> Result<()> {
         }
         for statement in migration.statements {
             db.execute(statement, params![]).await?;
+        }
+        if migration.id == 38 {
+            migrate_quota_ledger(db).await?;
         }
         stamp(db, migration.id, migration.name).await?;
     }

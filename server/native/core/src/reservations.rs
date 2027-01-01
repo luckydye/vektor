@@ -2,16 +2,16 @@ use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Mutex;
 
-use vektor_core::ai::usage::AiTokenReservation;
+use vektor_core::quota::QuotaReservation;
 
 #[derive(Default)]
 pub struct Reservations {
     next: AtomicU64,
-    by_space: Mutex<HashMap<String, HashMap<u64, AiTokenReservation>>>,
+    by_space: Mutex<HashMap<String, HashMap<u64, QuotaReservation>>>,
 }
 
 impl Reservations {
-    pub fn insert(&self, space_id: &str, reservation: AiTokenReservation) -> u64 {
+    pub fn insert(&self, space_id: &str, reservation: QuotaReservation) -> u64 {
         let id = self.next.fetch_add(1, Ordering::Relaxed) + 1;
         self.by_space
             .lock()
@@ -22,7 +22,7 @@ impl Reservations {
         id
     }
 
-    pub fn take(&self, space_id: &str, id: u64) -> Option<AiTokenReservation> {
+    pub fn take(&self, space_id: &str, id: u64) -> Option<QuotaReservation> {
         let mut by_space = self.by_space.lock().expect("reservations poisoned");
         let reservations = by_space.get_mut(space_id)?;
         let reservation = reservations.remove(&id);

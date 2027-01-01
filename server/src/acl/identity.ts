@@ -1,14 +1,11 @@
 import type { Identity } from "@vektorapp/identity";
-import {
-  adminGroups,
-  adminGroupsIn,
-  maxSpacesPerUser,
-  spaceCreationGroups,
-} from "#acl/instanceGroups.ts";
+import { adminGroups, adminGroupsIn, spaceCreationGroups } from "#acl/instanceGroups.ts";
 import { PUBLIC_GROUP } from "#acl/permissions.ts";
 import { getUserGroups } from "#acl/userGroups.ts";
 import { isNoAuthUser } from "#config";
 import { countSpacesCreatedBy } from "#db/spaceIndex.ts";
+import { quotaKeys } from "#quota/registry.ts";
+import { resolveUserQuota } from "#quota/resolver.ts";
 import type { AccessServices } from "#services/services.ts";
 import { requestScope } from "#utils/requestScope.ts";
 
@@ -101,8 +98,11 @@ export async function spaceCreationRejection(
     return "You are not allowed to create spaces";
   }
 
-  const limit = maxSpacesPerUser();
-  if (limit > 0 && (await countSpacesCreatedBy(services.authDb, userId)) >= limit) {
+  const { limit } = await resolveUserQuota(services.authDb, quotaKeys.userSpacesCount, {
+    userId,
+    groups: caller.groups,
+  });
+  if (limit !== null && (await countSpacesCreatedBy(services.authDb, userId)) >= limit) {
     return `You have reached the limit of ${limit} spaces; delete one to create another`;
   }
 

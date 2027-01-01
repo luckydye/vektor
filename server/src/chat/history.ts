@@ -12,7 +12,8 @@ import {
   sourceOfEventAuthor,
 } from "#acl/permissions.ts";
 import type { AgentEvent } from "#agent/agent.ts";
-import { reserveAITokens } from "#ai/usage.ts";
+import { reserveQuota } from "#quota/client.ts";
+import { quotaKeys } from "#quota/registry.ts";
 import { CANVAS_COMMENT_SESSION_TITLE } from "#canvas/comments.ts";
 import { canBeWoken, isSubagent } from "#chat/subagents.ts";
 import { invoke } from "#core/client.ts";
@@ -540,7 +541,8 @@ export async function compactMemory(
         },
       ],
       tools: [],
-      reserveTokens: (inputTokens) => reserveAITokens(spaceId, inputTokens),
+      reserveTokens: (inputTokens) =>
+        reserveQuota(spaceId, quotaKeys.aiWeeklyTokens, inputTokens),
     });
     const content = typeof message.content === "string" ? message.content.trim() : "";
     if (!content) throw new Error("The model returned an empty memory");

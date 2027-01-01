@@ -82,7 +82,7 @@ import * as series from "./routes/spaces/series.ts";
 import * as seriesIndex from "./routes/spaces/series-index.ts";
 import * as seriesPoints from "./routes/spaces/series-points.ts";
 import * as seriesQuery from "./routes/spaces/series-query.ts";
-import * as settingsAiLimit from "./routes/spaces/settings-ai-limit.ts";
+import * as settingsLimits from "./routes/spaces/settings-limits.ts";
 import * as shareLink from "./routes/spaces/share-link.ts";
 import * as shareLinks from "./routes/spaces/share-links.ts";
 import * as space from "./routes/spaces/space.ts";
@@ -323,8 +323,8 @@ export const apiRoutes: ApiRoute[] = [
   { pattern: "/api/v1/spaces/[spaceId]/series/[name]/query", module: seriesQuery },
 
   {
-    pattern: "/api/v1/spaces/[spaceId]/settings/ai-limit",
-    module: settingsAiLimit,
+    pattern: "/api/v1/spaces/[spaceId]/settings/limits",
+    module: settingsLimits,
   },
 
   { pattern: "/api/v1/spaces/[spaceId]/shares", module: shareLinks },

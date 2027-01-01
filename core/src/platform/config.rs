@@ -27,7 +27,6 @@ pub struct Config {
     pub auth_secret: Option<String>,
     /// Raw `VEKTOR_SERIES_*` settings by name.
     pub series: Vec<(&'static str, String)>,
-    pub ai_weekly_max_tokens: Option<String>,
 }
 
 pub const DEFAULT_MAX_OPEN_FILE_SPACE_DBS: usize = 128;
@@ -75,7 +74,6 @@ impl Config {
                 .into_iter()
                 .filter_map(|name| Some((name, env(name)?)))
                 .collect(),
-            ai_weekly_max_tokens: env("VEKTOR_AI_WEEKLY_MAX_TOKENS"),
         }
     }
 

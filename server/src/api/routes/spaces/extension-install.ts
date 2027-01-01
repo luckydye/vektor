@@ -9,6 +9,7 @@ import {
 import { registryErrorResponse } from "#api/routes/marketplace/errors.ts";
 import { authorizeExtensionInstall } from "#api/routes/spaces/extensionAuth.ts";
 import type { ApiRouteHandler } from "#api/server/types.ts";
+import { parseCoreError } from "#core/errors.ts";
 import { downloadRegistryPackage } from "#extensions/registry.ts";
 import { serializeExtension } from "#extensions/serialize.ts";
 import {
@@ -89,6 +90,7 @@ export const POST: ApiRouteHandler = (context) =>
         ? await updateExtension(spaceId, detail.id, buffer, source)
         : await createExtension(spaceId, detail.id, buffer, installedBy, source);
     } catch (error) {
+      if (parseCoreError(error).kind === "quota") throw error;
       const message = error instanceof Error ? error.message : "Invalid package";
       appLogger.warn("Store extension failed validation", {
         extensionId: detail.id,

@@ -196,9 +196,22 @@ pub const SPACE_SCHEMA: &[&str] = &[
   "updated_at" INTEGER NOT NULL,
   PRIMARY KEY ("user_id", "session_id")
 )"#,
-    r#"CREATE TABLE IF NOT EXISTS ai_weekly_usage (
-  "week_start" TEXT PRIMARY KEY NOT NULL,
-  "tokens" INTEGER NOT NULL DEFAULT 0
+    r#"CREATE TABLE IF NOT EXISTS usage_event (
+  "id" INTEGER PRIMARY KEY AUTOINCREMENT,
+  "quota_key" TEXT NOT NULL,
+  "amount" INTEGER NOT NULL,
+  "period_start" TEXT NOT NULL,
+  "source" TEXT NOT NULL,
+  "reservation_id" TEXT,
+  "created_at" INTEGER NOT NULL
+)"#,
+    r#"CREATE TABLE IF NOT EXISTS quota_reservation (
+  "id" TEXT PRIMARY KEY NOT NULL,
+  "quota_key" TEXT NOT NULL,
+  "amount" INTEGER NOT NULL,
+  "period_start" TEXT NOT NULL,
+  "created_at" INTEGER NOT NULL,
+  "expires_at" INTEGER NOT NULL
 )"#,
     r#"CREATE TABLE IF NOT EXISTS workflow_schedule (
   "id" TEXT PRIMARY KEY NOT NULL,
@@ -348,6 +361,8 @@ pub const SPACE_SCHEMA: &[&str] = &[
     "CREATE INDEX IF NOT EXISTS chat_session_parent_idx ON chat_session (parent_session_id)",
     "CREATE INDEX IF NOT EXISTS chat_session_managed_by_idx ON chat_session (managed_by)",
     "CREATE INDEX IF NOT EXISTS chat_read_state_session_idx ON chat_read_state (session_id)",
+    "CREATE INDEX IF NOT EXISTS usage_event_quota_period_idx ON usage_event (quota_key, period_start)",
+    "CREATE INDEX IF NOT EXISTS quota_reservation_quota_period_idx ON quota_reservation (quota_key, period_start, expires_at)",
 ];
 
 #[cfg(test)]

@@ -289,7 +289,7 @@ registered in `src/api/routes.ts`, exporting one function per HTTP method.
 | GET/DELETE | `/spaces/:spaceId/uploads/*path` | Serve (with transforms/range) / delete an uploaded file |
 | GET/POST | `/spaces/:spaceId/secrets` | List secret names / create a secret |
 | GET/PUT/DELETE/HEAD | `/spaces/:spaceId/secrets/:name` | Read / upsert / delete / check existence of a secret |
-| GET/PUT | `/spaces/:spaceId/settings/ai-limit` | Read weekly estimated token usage and set a space limit |
+| GET/PUT | `/spaces/:spaceId/settings/limits` | Read quota usage and limits / set space overrides |
 | GET | `/spaces/:spaceId/integrations` | List OAuth integration connection states |
 | GET/PATCH/DELETE | `/spaces/:spaceId/integrations/:provider` | Read / pick the agent model of / disconnect a single integration |
 | POST | `/spaces/:spaceId/integrations/:provider/connect` | Start OAuth authorization flow |
@@ -1621,7 +1621,7 @@ curl -sS -X DELETE -b "$COOKIE" "$VEKTOR/spaces/$SPACE/secrets/GITHUB_TOKEN"
 curl -sS -I -b "$COOKIE" "$VEKTOR/spaces/$SPACE/secrets/GITHUB_TOKEN"
 ```
 
-## Settings — AI usage
+## Settings — usage and limits
 
 The instance operator configures the provider for every space with
 `VEKTOR_AI_PROVIDER` (`anthropic`, `openai`, `openrouter`, `hetzner`, `cloudflare`,
@@ -1633,7 +1633,7 @@ is an Inference token from the Hetzner Console, and the model is a case-sensitiv
 `@cf/deepseek-ai/deepseek-v4.1-flash-1214` from any host; the key is a Cloudflare API token
 that may run Workers AI, and `VEKTOR_AI_ACCOUNT_ID` names the account. `opencode` is billed as
 pay-as-you-go, `opencode-go` to an OpenCode Go subscription. `VEKTOR_AI_WEEKLY_MAX_TOKENS` caps each
-space's weekly budget; it defaults to 1,000,000 estimated tokens.
+space's weekly budget; when unset, only an owner's limit applies.
 For a private Ollama host, set `VEKTOR_JOB_FETCH_ALLOW_PRIVATE=1` as well.
 The agent's `web_search` tool uses Exa's keyless, rate-limited endpoint at
 `mcp.exa.ai`.
@@ -1650,20 +1650,23 @@ Users who chat through their own ChatGPT account generate images with that accou
 instead. Without either, the agent has no `generate_image` tool. Images do not count
 towards the weekly token budget.
 
-### `GET /spaces/:spaceId/settings/ai-limit`
+### `GET /spaces/:spaceId/settings/limits`
 
 - **Auth**: session; `owner` on the space.
-- **Returns**: `200 { weekStart, used, limit, maxLimit }`. Weeks begin Monday at
-  00:00 UTC. Input and output usage are estimated from roughly four characters
-  per token. The default `limit` is the instance maximum.
+- **Returns**: `200 { quotas }`, one entry per space quota with its usage,
+  resolved `limit`, explicit `override`, `maxLimit`, and `source`. Weekly AI
+  usage resets Monday at 00:00 UTC and estimates input and output from roughly
+  four characters per token.
 
-### `PUT /spaces/:spaceId/settings/ai-limit`
+### `PUT /spaces/:spaceId/settings/limits`
 
 - **Auth**: session; `owner` on the space.
-- **Body**: `{ "limit": 100000 }`, a positive integer no greater than
-  `maxLimit`.
-- **Returns**: the same usage object as `GET`. Once the budget is exhausted,
-  the completion proxy returns `429` and the ACP agent reports an error in its stream.
+- **Body**: `{ "limits": { "space.ai.weekly_tokens": 100000 } }`; each value
+  is a positive integer no greater than the instance maximum, or `null` to
+  remove a space override.
+- **Returns**: the same quota list as `GET`. Once the weekly AI budget is
+  exhausted, AI requests answer `402` with the quota message and the ACP agent
+  reports an error in its stream.
 
 ## Integrations (OAuth)
 

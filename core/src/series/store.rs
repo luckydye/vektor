@@ -356,8 +356,17 @@ pub struct AppendResult {
     pub count: usize,
 }
 
+struct PlannedWrite {
+    window: i64,
+    key: String,
+    buffer: Vec<u8>,
+    bytes: i64,
+    points: i64,
+}
+
 struct Landed {
     window: i64,
+    key: String,
     bytes: i64,
     points: i64,
 }
@@ -399,42 +408,56 @@ pub(crate) async fn append_points(store: &SpaceStore, name: &str, input: &[Value
         }
     }
 
-    let writes = by_window.iter().map(|(window, window_points)| {
+    let max_column_values = limits.max_column_values;
+    let mut planned: Vec<PlannedWrite> = Vec::with_capacity(by_window.len());
+    for (window, window_points) in &by_window {
+        let segment = format!("s-{}-{}", pad(arrival), uuid::Uuid::new_v4());
+        let mut ordered: Vec<(usize, &SeriesPoint)> = window_points.iter().enumerate().collect();
+        ordered.sort_by(|a, b| a.1.ts.cmp(&b.1.ts).then(a.0.cmp(&b.0)));
+        let stored: Vec<StoredPoint> = ordered
+            .into_iter()
+            .enumerate()
+            .map(|(idx, (_, point))| StoredPoint {
+                ts: point.ts,
+                point_type: point.point_type.clone(),
+                fields: point.fields.clone(),
+                src: segment.clone(),
+                idx: idx as i64,
+            })
+            .collect();
+        let buffer = encode_object(
+            &ObjectMeta {
+                series: &row.id,
+                name: &row.name,
+                window: *window,
+                subsumes: None,
+                compacted_at: None,
+            },
+            &stored,
+            max_column_values,
+        )?;
+        let key = format!("{}{}{}", window_prefix(&row.id, *window), segment, OBJECT_SUFFIX);
+        let bytes = buffer.len() as i64;
+        planned.push(PlannedWrite {
+            window: *window,
+            key,
+            buffer,
+            bytes,
+            points: window_points.len() as i64,
+        });
+    }
+
+    let planned_bytes: i64 = planned.iter().map(|write| write.bytes).sum();
+    crate::quota::check_series_append(store, planned_bytes).await?;
+
+    let writes = planned.into_iter().map(|write| {
         let row = &row;
-        let max_column_values = limits.max_column_values;
         async move {
-            let segment = format!("s-{}-{}", pad(arrival), uuid::Uuid::new_v4());
-            let mut ordered: Vec<(usize, &SeriesPoint)> = window_points.iter().enumerate().collect();
-            ordered.sort_by(|a, b| a.1.ts.cmp(&b.1.ts).then(a.0.cmp(&b.0)));
-            let stored: Vec<StoredPoint> = ordered
-                .into_iter()
-                .enumerate()
-                .map(|(idx, (_, point))| StoredPoint {
-                    ts: point.ts,
-                    point_type: point.point_type.clone(),
-                    fields: point.fields.clone(),
-                    src: segment.clone(),
-                    idx: idx as i64,
-                })
-                .collect();
-            let buffer = encode_object(
-                &ObjectMeta {
-                    series: &row.id,
-                    name: &row.name,
-                    window: *window,
-                    subsumes: None,
-                    compacted_at: None,
-                },
-                &stored,
-                max_column_values,
-            )?;
-            let key = format!("{}{}{}", window_prefix(&row.id, *window), segment, OBJECT_SUFFIX);
-            let length = buffer.len() as i64;
             let result = with_deadline(
                 store.blobs.put_conditional(
                     &store.space_id,
-                    &key,
-                    Bytes::from(buffer),
+                    &write.key,
+                    Bytes::from(write.buffer),
                     PutCondition::IfNoneMatch,
                 ),
                 SERIES_WRITE_DEADLINE_MS,
@@ -442,13 +465,14 @@ pub(crate) async fn append_points(store: &SpaceStore, name: &str, input: &[Value
             )
             .await?;
             if let ConditionalPut::Conflict = result {
-                return Err(Error::other(format!("Series segment already exists: {}", key)));
+                return Err(Error::other(format!("Series segment already exists: {}", write.key)));
             }
-            forget_listing(store, &row.id, *window);
+            forget_listing(store, &row.id, write.window);
             Ok::<Landed, Error>(Landed {
-                window: *window,
-                bytes: length,
-                points: window_points.len() as i64,
+                window: write.window,
+                key: write.key,
+                bytes: write.bytes,
+                points: write.points,
             })
         }
     });
@@ -468,14 +492,27 @@ pub(crate) async fn append_points(store: &SpaceStore, name: &str, input: &[Value
     }
     if !landed.is_empty() {
         let windows: Vec<i64> = landed.iter().map(|e| e.window).collect();
-        record_append(
-            store,
-            &row.id,
-            &windows,
-            landed.iter().map(|e| e.points).sum(),
-            landed.iter().map(|e| e.bytes).sum(),
-        )
-        .await?;
+        let points: i64 = landed.iter().map(|e| e.points).sum();
+        let bytes: i64 = landed.iter().map(|e| e.bytes).sum();
+        let series_id = row.id.clone();
+        let recorded = store
+            .tx(|tx| async move {
+                crate::quota::check_series_append(&tx, bytes).await?;
+                record_append(&tx, &series_id, &windows, points, bytes).await
+            })
+            .await;
+        if let Err(error) = recorded {
+            for entry in &landed {
+                if let Err(cleanup) = store.blobs.delete(&store.space_id, &entry.key).await {
+                    eprintln!(
+                        "warn: failed to delete unrecorded series segment {}: {cleanup}",
+                        entry.key
+                    );
+                }
+                forget_listing(store, &row.id, entry.window);
+            }
+            return Err(error);
+        }
     }
     if let Some(error) = failure {
         return Err(error);

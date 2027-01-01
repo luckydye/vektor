@@ -44,6 +44,7 @@ use crate::documents::types::{
     allows_child_document_type, fallback_document_slug, is_reserved_document_slug,
     is_serialized_document_type, slugify, REPOSITORY_DOCUMENT_TYPE,
 };
+use crate::quota;
 use crate::{params, Error, Result};
 
 #[derive(Debug, Clone, Serialize)]
@@ -443,6 +444,7 @@ async fn create_stored_document(
     stored: StoredDocumentContent,
     options: CreateDocumentOptions,
 ) -> Result<DocumentWithProperties> {
+    quota::check_document_create(s).await?;
     let created_by = s.actor().creator()?.to_owned();
     let document_type: Option<String> = options.document_type.clone().filter(|t| !t.is_empty());
     let parent_id: Option<String> = options.parent_id.clone().filter(|p| !p.is_empty());

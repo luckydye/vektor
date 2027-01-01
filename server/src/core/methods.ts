@@ -10,7 +10,7 @@ import type {
   AclGrantee,
   AclRow,
   AgentSchedule,
-  AiUsage,
+  QuotaUsage,
   AuditDetails,
   AuditEvent,
   AuditLog,
@@ -312,11 +312,6 @@ export const coreMethods = {
     each(aclEntry),
   ),
   "acl.tokenIssuerId": method<{ principalId: string }, string | null>(),
-
-  "ai.reserveTokens": method<{ inputTokens: number }, { id: number }>(),
-  "ai.settleTokens": method<{ id: number; actualTokens?: number }, null>(),
-  "ai.setWeeklyTokenLimit": method<{ limit: number }, null>(),
-  "ai.usage": method<NoArgs, AiUsage>(),
 
   "audit.contributorIds": method<{ documentId: string }, string[]>(),
   "audit.create": method<
@@ -681,6 +676,10 @@ export const coreMethods = {
   "properties.triggerKeys": method<{ documentId: string }, string[]>(),
 
   "revisions.canvasBaseKey": method<{ documentId: string; rev: number }, string | null>(),
+  "quota.reserve": method<{ key: string; amount: number }, { id: number }>(),
+  "quota.settle": method<{ id: number; actual?: number }, null>(),
+  "quota.usage": method<{ key: string }, QuotaUsage>(),
+
   "revisions.create": method<
     { documentId: string; content: string; options?: CreateRevisionOptions },
     Revision

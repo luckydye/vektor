@@ -18,12 +18,12 @@ async fn a_user_and_the_space_keep_the_same_key_apart() {
 #[tokio::test]
 async fn users_only_write_their_own_namespace() {
     let space = TestSpace::new().await;
-    let given = [("user:density", "compact"), ("aiWeeklyTokenLimit", "999999")]
+    let given = [("user:density", "compact"), ("quota:space.ai.weekly_tokens", "999999")]
         .map(|(key, value)| (key.to_owned(), value.to_owned()));
     space.preferences().set_user("user_1", &given).await.unwrap();
     let stored = space.preferences().user("user_1").await.unwrap();
     assert_eq!(stored, object(json!({ "user:density": "compact" })));
-    assert_eq!(space.preferences().get("aiWeeklyTokenLimit", Some("user_1")).await.unwrap(), None);
+    assert_eq!(space.preferences().get("quota:space.ai.weekly_tokens", Some("user_1")).await.unwrap(), None);
     assert!(space.preferences().user("user_2").await.unwrap().is_empty());
 }
 

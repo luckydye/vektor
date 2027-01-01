@@ -119,13 +119,16 @@ export async function withApiErrorHandling(
     if (error instanceof Response) {
       return error;
     }
+    const coreError = parseCoreError(error);
+    if (coreError.kind === "quota") {
+      return errorResponse(coreError.message, 402);
+    }
     if (options.onError) {
       const mapped = await options.onError(error);
       if (mapped) {
         return mapped;
       }
     }
-    const coreError = parseCoreError(error);
     if (coreError.kind === "readonly") {
       return errorResponse(coreError.message, 403);
     }

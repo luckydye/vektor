@@ -24,6 +24,13 @@ pub enum Error {
     Invalid(String),
     #[error("schema: {0}")]
     Schema(String),
+    #[error("quota exceeded: {message}")]
+    QuotaExceeded {
+        key: String,
+        limit: i64,
+        used: i64,
+        message: String,
+    },
     #[error("{0}")]
     Other(String),
 }
