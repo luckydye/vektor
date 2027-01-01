@@ -253,7 +253,7 @@ export async function commandPackage(extensionId: string | undefined): Promise<v
   // A sandboxed app ships its source; everything else is built into dist/.
   const codeName = manifest.entries?.app ? "app" : "dist";
   const codeDir = join(extensionDir, codeName);
-  if (codeName === "dist") {
+  if (codeName === "dist" && existsSync(join(extensionDir, "package.json"))) {
     if (existsSync(codeDir)) rmSync(codeDir, { recursive: true });
     const buildResult = Bun.spawnSync(["bun", "run", "build"], {
       cwd: extensionDir,
@@ -294,7 +294,9 @@ export async function commandPackage(extensionId: string | undefined): Promise<v
     }
   }
 
-  await Bun.write(zipPath, createZipBuffer(zipEntries));
+  const zipBuffer = createZipBuffer(zipEntries);
+  extractManifest(zipBuffer);
+  await Bun.write(zipPath, zipBuffer);
   console.log(`Package created: ${zipPath}`);
 }
 
