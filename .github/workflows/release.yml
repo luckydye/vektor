@@ -143,6 +143,7 @@ jobs:
     needs: build-linux-x64
     runs-on: ubuntu-latest
     environment: Production
+    timeout-minutes: 10
     steps:
       - uses: actions/download-artifact@v4
         with:
@@ -150,15 +151,26 @@ jobs:
           path: artifacts
 
       - name: Upload release binary
-        uses: appleboy/scp-action@v1
-        with:
-          host: ${{ secrets.SSH_HOST }}
-          username: ${{ secrets.SSH_USER }}
-          key: ${{ secrets.SSH_PRIVATE_KEY }}
-          source: artifacts/vektor-linux-x64
-          target: /tmp
-          strip_components: 1
-          overwrite: true
+        env:
+          SSH_HOST: ${{ secrets.SSH_HOST }}
+          SSH_USER: ${{ secrets.SSH_USER }}
+          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+        run: |
+          set -eu
+          KEY="$RUNNER_TEMP/deploy_key"
+          trap 'rm -f "$KEY"' EXIT
+          umask 077
+          printf '%s\n' "$SSH_PRIVATE_KEY" > "$KEY"
+          scp \
+            -i "$KEY" \
+            -o StrictHostKeyChecking=no \
+            -o UserKnownHostsFile=/dev/null \
+            -o BatchMode=yes \
+            -o ConnectTimeout=30 \
+            -o ServerAliveInterval=15 \
+            -o ServerAliveCountMax=3 \
+            artifacts/vektor-linux-x64 \
+            "${SSH_USER}@${SSH_HOST}:/tmp/vektor-linux-x64"
 
       - name: Install and restart Vektor
         uses: appleboy/ssh-action@v1
