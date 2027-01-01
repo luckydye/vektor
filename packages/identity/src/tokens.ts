@@ -25,6 +25,9 @@ export async function verifyToken(
       verifyOptions: { issuer, audience, requiredClaims: ["sub", "exp"] },
     });
   } catch (error) {
+    // `decodeProtectedHeader` throws a plain TypeError for anything that is not a JWS/JWE,
+    // such as the opaque tokens jobs use for their own callbacks.
+    if (error instanceof TypeError) return null;
     const code = (error as { code?: unknown }).code;
     if (typeof code === "string" && REJECTED_TOKEN_CODES.has(code)) return null;
     throw error;

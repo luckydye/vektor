@@ -61,7 +61,10 @@ export function DatabaseDocumentView(props: Props) {
 
   onMount(() => {
     setMounted(true);
-    const slot = document.querySelector<HTMLElement>("#document-toolbar-slot");
+    const panel = panelRef?.closest(".docked-panel");
+    const slot =
+      panel?.querySelector<HTMLElement>("#document-toolbar-slot") ??
+      document.querySelector<HTMLElement>("#document-toolbar-slot");
     if (slot) setToolbarSlot(slot);
   });
   const [configuredViewIds, setConfiguredViewIds] = createSignal(

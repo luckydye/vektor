@@ -31,6 +31,8 @@ export function useAIChat(options: {
   setMessages: SetStoreFunction<AIChatMessage[]>;
   isGenerating: Accessor<boolean>;
   setIsGenerating: (value: boolean) => void;
+  /** Whether the server still has a turn running for this session. */
+  sessionRunning: Accessor<boolean>;
   refreshCurrentSession: () => Promise<void>;
   scrollToBottomIfFollowing: () => void;
   scrollThinkingToBottom: () => void;
@@ -354,6 +356,7 @@ export function useAIChat(options: {
       options.setIsGenerating(false);
     };
 
+    let refreshAfterStream = false;
     try {
       const onEvent = (event: AgentEvent | null) => {
         if (!event || options.currentSessionId() !== sessionId) return;
@@ -383,17 +386,27 @@ export function useAIChat(options: {
         !(error instanceof DOMException && error.name === "AbortError") &&
         options.currentSessionId() === sessionId
       ) {
-        const errorMessage =
-          error instanceof Error ? error.message : "AI generation failed";
-        pushMessage({
-          role: "assistant",
-          content: `Sorry, I encountered an error: ${errorMessage}`,
-          timestamp: Date.now(),
-        });
+        if (options.sessionRunning()) {
+          // A broken event stream is not a failed turn: the server still owns
+          // it, so keep the running turn and let the synced transcript catch up.
+          refreshAfterStream = true;
+        } else {
+          const errorMessage =
+            error instanceof Error ? error.message : "AI generation failed";
+          pushMessage({
+            role: "assistant",
+            content: `Sorry, I encountered an error: ${errorMessage}`,
+            timestamp: Date.now(),
+            isError: true,
+          });
+        }
       }
     } finally {
       finishTurnVisuals();
       settleGenerating();
+      if (refreshAfterStream) {
+        void options.refreshCurrentSession().catch(() => undefined);
+      }
     }
   }
 

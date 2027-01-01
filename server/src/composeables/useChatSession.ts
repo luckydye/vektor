@@ -559,6 +559,7 @@ export function useChatSession(options: {
     setMessages,
     isGenerating,
     setIsGenerating,
+    sessionRunning: options.running,
     refreshCurrentSession: load,
     scrollToBottomIfFollowing: () => messagesRef()?.scrollToBottomIfFollowing(),
     scrollThinkingToBottom: () => messagesRef()?.scrollThinkingToBottom(),

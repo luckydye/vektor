@@ -33,6 +33,7 @@ interface Props {
   swipeToOpen?: boolean;
   headerStart?: JSX.Element;
   actions?: JSX.Element;
+  onClose?: () => void;
   children?: JSX.Element;
 }
 
@@ -258,6 +259,7 @@ export function DockedPanel(props: Props) {
 
   function onClose() {
     close(props.id);
+    props.onClose?.();
   }
 
   onMount(() => {

@@ -45,6 +45,7 @@ interface Props {
   id?: string;
   defaultSide?: "left" | "right";
   defaultWidth?: number;
+  onClose?: () => void;
 }
 
 export function DocumentPanel(props: Props) {
@@ -80,6 +81,7 @@ export function DocumentPanel(props: Props) {
       title={title()}
       defaultSide={props.defaultSide ?? DOCUMENT_PANEL_DEFAULTS.side}
       defaultWidth={props.defaultWidth ?? DOCUMENT_PANEL_DEFAULTS.width}
+      onClose={props.onClose}
       headerStart={
         type() === "database" ? (
           <div id="document-toolbar-slot" class="flex min-w-0 items-center" />

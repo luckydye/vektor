@@ -63,6 +63,10 @@ function register(
 
   const persisted = readStored<DockedWindowState>(storageKey(id));
   if (persisted) {
+    if (!restoreOpen) {
+      writeWindows((map) => map.set(id, { ...persisted, open: false }));
+      return;
+    }
     queueMicrotask(() => {
       if (!windows().has(id)) return;
       const current = windows().get(id);
@@ -70,7 +74,7 @@ function register(
         map.set(id, {
           ...persisted,
           // Opening it before this ran counts, whatever was stored.
-          open: current?.open || (restoreOpen && persisted.open),
+          open: current?.open || persisted.open,
         }),
       );
     });

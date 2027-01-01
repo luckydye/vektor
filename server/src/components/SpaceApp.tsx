@@ -36,6 +36,7 @@ import { CommandPalatte } from "./CommandPalatte.tsx";
 import { DialogHost } from "./DialogHost.tsx";
 import { DockedWindowLayout } from "./DockedWindowLayout.tsx";
 import { DocumentOrganizationTour } from "./DocumentOrganizationTour.tsx";
+import { DocumentPanels } from "./DocumentPanels.tsx";
 import { ExtensionDraftPanels } from "./ExtensionDraftPanels.tsx";
 import { ExtensionPanels } from "./ExtensionPanels.tsx";
 import { MobileDock } from "./MobileDock.tsx";
@@ -335,6 +336,7 @@ export function SpaceApp(props: Props) {
         <MobileLocationRecorder />
         <ExtensionPanels documentId={documentContext[0]().documentId ?? null} />
         <ExtensionDraftPanels documentId={documentContext[0]().documentId ?? null} />
+        <DocumentPanels />
         <CommandPalatte />
       </Show>
     </>

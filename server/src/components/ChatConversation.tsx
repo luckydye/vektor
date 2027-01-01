@@ -121,7 +121,12 @@ export function ChatConversation(props: Props) {
     const last = chat().messages.at(-1);
     return last?.role === "tool" && last.toolPhase === "call" ? last : null;
   });
-  const generating = () => Boolean(chat().isGenerating() || props.typing);
+  const endedInError = () => {
+    const last = chat().messages.at(-1);
+    return last?.role === "assistant" && Boolean(last.isError);
+  };
+  const generating = () =>
+    !endedInError() && Boolean(chat().isGenerating() || props.typing);
   const status = createMemo(() => {
     if (!generating()) return undefined;
     const tool = runningTool();
