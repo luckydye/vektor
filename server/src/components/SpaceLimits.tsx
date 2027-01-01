@@ -63,6 +63,12 @@ function QuotaRow(props: {
     if (limit === null) return null;
     return Math.min(100, Math.round((quota().used / limit) * 100));
   });
+  const maxLimitHint = createMemo(() => {
+    const maxLimit = quota().maxLimit;
+    return maxLimit !== null
+      ? `Maximum: ${formatQuantity(maxLimit, quota().unit)}. `
+      : "";
+  });
   const changed = () => props.draft !== initialDraft(quota());
 
   return (
@@ -124,9 +130,7 @@ function QuotaRow(props: {
               </span>
             </label>
             <p class="mt-1.5 text-ink-subtle text-ui-xs">
-              {quota().maxLimit !== null
-                ? `Maximum: ${formatQuantity(quota().maxLimit, quota().unit)}. `
-                : ""}
+              {maxLimitHint()}
               Leave blank to remove the space override.
             </p>
           </Show>
