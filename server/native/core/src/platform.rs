@@ -22,7 +22,7 @@ use vektor_core::search::stats::search_stats;
 use crate::body::{body_from, BodySource, CoreBody};
 use crate::calls::{self, SpaceCreation};
 use crate::napi_err;
-use crate::reservations::{Reservations, Transactions};
+use crate::reservations::Transactions;
 use crate::space::CoreSpace;
 
 struct JsSink {
@@ -197,7 +197,6 @@ pub struct CorePlatform {
     sink: Arc<JsSink>,
     locator: Arc<JsLocator>,
     transform_cache: Arc<dyn BlobStore>,
-    reservations: Arc<Reservations>,
     transactions: Arc<Transactions>,
 }
 
@@ -225,7 +224,6 @@ impl CorePlatform {
             transform_cache,
             sink,
             locator,
-            reservations: Arc::new(Reservations::default()),
             transactions: Arc::new(Transactions::default()),
         })
     }
@@ -246,11 +244,7 @@ impl CorePlatform {
         let handle = self.inner.space(&space_id).await.map_err(napi_err)?;
         let handle = handle.with_actor(actor_from(actor)?);
         let handle = calls::with_limits(&handle, limits.as_deref()).map_err(napi_err)?;
-        Ok(CoreSpace::new(
-            handle,
-            self.reservations.clone(),
-            self.transactions.clone(),
-        ))
+        Ok(CoreSpace::new(handle, self.transactions.clone()))
     }
 
     #[napi]
@@ -269,11 +263,7 @@ impl CorePlatform {
             .map_err(napi_err)?;
         let handle = space.with_actor(actor_from(actor)?);
         let handle = calls::with_limits(&handle, limits.as_deref()).map_err(napi_err)?;
-        Ok(CoreSpace::new(
-            handle,
-            self.reservations.clone(),
-            self.transactions.clone(),
-        ))
+        Ok(CoreSpace::new(handle, self.transactions.clone()))
     }
 
     #[napi]

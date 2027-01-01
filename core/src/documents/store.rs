@@ -400,6 +400,7 @@ async fn create_unless_taken(
     unique: Option<(String, String)>,
     options: CreateDocumentOptions,
 ) -> Result<CreateDocumentOutcome> {
+    quota::check_document_create(s).await?;
     let id = create_id(IdType::Document);
     let document_type = options.document_type.as_deref().filter(|t| !t.is_empty());
     let stored = store_document_content(s, &id, document_type, content).await?;
@@ -444,7 +445,6 @@ async fn create_stored_document(
     stored: StoredDocumentContent,
     options: CreateDocumentOptions,
 ) -> Result<DocumentWithProperties> {
-    quota::check_document_create(s).await?;
     let created_by = s.actor().creator()?.to_owned();
     let document_type: Option<String> = options.document_type.clone().filter(|t| !t.is_empty());
     let parent_id: Option<String> = options.parent_id.clone().filter(|p| !p.is_empty());
@@ -474,6 +474,7 @@ async fn create_stored_document(
         let columns = content_columns(&stored);
         let readonly = options.readonly;
         s.tx(move |tx| async move {
+            quota::check_document_create(&tx).await?;
             let allocated = next_change_seq(&tx).await?;
             tx.db
                 .execute(

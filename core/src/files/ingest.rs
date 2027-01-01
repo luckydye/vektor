@@ -1,4 +1,8 @@
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
+
 use bytes::Bytes;
+use futures::StreamExt;
 
 use super::extract_text::{extract_file_text_from_buffer, text_source, TextSource};
 use super::file_types::extension_of;
@@ -67,6 +71,25 @@ pub(crate) async fn inspect_stored_file(
         .map_err(|error| Error::other(format!("text extraction task failed: {error}")))
 }
 
+fn cap_upload_stream(body: ByteStream, remaining: u64, exceeded: Arc<AtomicBool>) -> ByteStream {
+    let mut read = 0u64;
+    Box::pin(body.map(move |item| {
+        let chunk = item?;
+        read = read.saturating_add(chunk.len() as u64);
+        if read > remaining {
+            exceeded.store(true, Ordering::Relaxed);
+            return Err(std::io::Error::other("space storage quota exceeded"));
+        }
+        Ok(chunk)
+    }))
+}
+
+async fn delete_unreferenced_blob(s: &SpaceStore, key: &str) {
+    if matches!(get_file_index_entry(s, key).await, Ok(None)) {
+        let _ = s.blobs.delete(&s.space_id, key).await;
+    }
+}
+
 /// Stores a file under its content hash and indexes it; text the core cannot read is left to the consumer.
 pub(crate) async fn store_upload(
     s: &SpaceStore,
@@ -77,9 +100,30 @@ pub(crate) async fn store_upload(
         return Err(Error::invalid("Invalid referenceId"));
     }
 
-    let stored =
-        s.blobs.put_hashed(&s.space_id, &safe_extension(&upload.original_name), body).await?;
-    let replacing = get_file_index_entry(s, &stored.key).await?.is_some();
+    let budget = crate::quota::check_storage_upload_budget(s).await?;
+    let exceeded = Arc::new(AtomicBool::new(false));
+    let body = match budget {
+        Some((limit, used)) => {
+            cap_upload_stream(body, (limit - used) as u64, Arc::clone(&exceeded))
+        }
+        None => body,
+    };
+
+    let stored = match s
+        .blobs
+        .put_hashed(&s.space_id, &safe_extension(&upload.original_name), body)
+        .await
+    {
+        Ok(stored) => stored,
+        Err(error) => {
+            if let Some((limit, used)) = budget {
+                if exceeded.load(Ordering::Relaxed) {
+                    return Err(crate::quota::storage_exceeded(limit, used));
+                }
+            }
+            return Err(error);
+        }
+    };
 
     let inspected = inspect_stored_file(
         s,
@@ -92,9 +136,7 @@ pub(crate) async fn store_upload(
     let (dimensions, extracted_text) = match inspected {
         Ok(inspected) => inspected,
         Err(error) => {
-            if !replacing {
-                let _ = s.blobs.delete(&s.space_id, &stored.key).await;
-            }
+            delete_unreferenced_blob(s, &stored.key).await;
             return Err(error);
         }
     };
@@ -123,9 +165,7 @@ pub(crate) async fn store_upload(
     let text_pending = match indexed {
         Ok(text_pending) => text_pending,
         Err(error) => {
-            if !replacing {
-                let _ = s.blobs.delete(&s.space_id, &stored.key).await;
-            }
+            delete_unreferenced_blob(s, &stored.key).await;
             return Err(error);
         }
     };

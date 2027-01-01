@@ -239,6 +239,21 @@ pub(crate) async fn check_series_append(store: &SpaceStore, bytes: i64) -> Resul
     check_growth(store, QuotaKey::SpaceSeriesBytes, bytes).await
 }
 
+pub(crate) fn storage_exceeded(limit: i64, used: i64) -> Error {
+    exceeded(QuotaKey::SpaceStorageBytes, limit, used)
+}
+
+pub(crate) async fn check_storage_upload_budget(store: &SpaceStore) -> Result<Option<(i64, i64)>> {
+    let Some(limit) = store.quota_limit(QuotaKey::SpaceStorageBytes) else {
+        return Ok(None);
+    };
+    let used = derived_used(store, QuotaKey::SpaceStorageBytes).await?;
+    if used >= limit {
+        return Err(storage_exceeded(limit, used));
+    }
+    Ok(Some((limit, used)))
+}
+
 pub(crate) async fn check_storage_upload(store: &SpaceStore, path: &str, size: i64) -> Result<()> {
     let Some(limit) = store.quota_limit(QuotaKey::SpaceStorageBytes) else {
         return Ok(());
@@ -270,6 +285,9 @@ pub(crate) async fn reserve(
     let expires_at = now_ms + RESERVATION_TTL_MS;
     let reservation = store
         .tx(move |tx| async move {
+            tx.db
+                .execute("DELETE FROM quota_reservation WHERE expires_at <= ?", params![now_ms])
+                .await?;
             let limit = tx.quota_limit(QuotaKey::SpaceAiWeeklyTokens);
             let used = ledger_used(&tx, QuotaKey::SpaceAiWeeklyTokens, &period).await?;
             let reserved = match limit {
@@ -304,27 +322,29 @@ pub(crate) async fn reserve(
 /// Replaces a reservation with what was used (or with its estimate when `actual` is absent).
 pub(crate) async fn settle(
     store: &SpaceStore,
-    reservation: &QuotaReservation,
+    reservation_id: &str,
     actual: Option<i64>,
 ) -> Result<()> {
-    let actual = actual.unwrap_or(reservation.amount).max(0);
-    let id = reservation.id.clone();
-    let key = reservation.quota_key.clone();
-    let period = reservation.period_start.clone();
+    let id = reservation_id.to_owned();
     store
         .tx(move |tx| async move {
-            let deleted = tx
+            let deleted: Vec<(String, i64, String)> = tx
                 .db
-                .execute("DELETE FROM quota_reservation WHERE id = ?", params![&id])
+                .query_all(
+                    "DELETE FROM quota_reservation WHERE id = ? RETURNING quota_key, amount, period_start",
+                    params![&id],
+                    |row| Ok((row.string(0)?, row.i64(1)?, row.string(2)?)),
+                )
                 .await?;
-            if deleted == 0 {
+            let Some((key, reserved, period)) = deleted.into_iter().next() else {
                 return Err(Error::NotFound(format!("Quota reservation {id}")));
-            }
-            if actual != 0 {
+            };
+            let amount = actual.unwrap_or(reserved).max(0);
+            if amount != 0 {
                 tx.db
                     .execute(
                         "INSERT INTO usage_event (quota_key, amount, period_start, source, reservation_id, created_at) VALUES (?, ?, ?, 'settlement', ?, ?)",
-                        params![key.as_str(), actual, &period, &id, tx.now_ms()],
+                        params![&key, amount, &period, &id, tx.now_ms()],
                     )
                     .await?;
             }

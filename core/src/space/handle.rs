@@ -356,7 +356,7 @@ facade! {
     quota: Quota {
         usage(key: QuotaKey) -> quota_store::QuotaUsage = quota_store::usage;
         reserve(key: QuotaKey, amount: i64) -> quota_store::QuotaReservation = quota_store::reserve;
-        settle(reservation: &quota_store::QuotaReservation, actual: Option<i64>) -> () = quota_store::settle;
+        settle(reservation_id: &str, actual: Option<i64>) -> () = quota_store::settle;
     }
 
     secrets: Secrets {

@@ -676,8 +676,8 @@ export const coreMethods = {
   "properties.triggerKeys": method<{ documentId: string }, string[]>(),
 
   "revisions.canvasBaseKey": method<{ documentId: string; rev: number }, string | null>(),
-  "quota.reserve": method<{ key: string; amount: number }, { id: number }>(),
-  "quota.settle": method<{ id: number; actual?: number }, null>(),
+  "quota.reserve": method<{ key: string; amount: number }, { id: string }>(),
+  "quota.settle": method<{ id: string; actual?: number }, null>(),
   "quota.usage": method<{ key: string }, QuotaUsage>(),
 
   "revisions.create": method<

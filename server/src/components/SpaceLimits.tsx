@@ -125,7 +125,7 @@ function QuotaRow(props: {
             </label>
             <p class="mt-1.5 text-ink-subtle text-ui-xs">
               {quota().maxLimit !== null
-                ? `Instance maximum: ${formatQuantity(quota().maxLimit, quota().unit)}. `
+                ? `Maximum: ${formatQuantity(quota().maxLimit, quota().unit)}. `
                 : ""}
               Leave blank to remove the space override.
             </p>

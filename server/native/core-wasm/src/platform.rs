@@ -20,7 +20,7 @@ use vektor_core::{Error, Result};
 
 use crate::body::{body_from, CoreBody};
 use crate::calls::{self, SpaceCreation};
-use crate::reservations::{Reservations, Transactions};
+use crate::reservations::Transactions;
 use crate::space::CoreSpace;
 use crate::{js_err, Js};
 
@@ -81,7 +81,6 @@ impl SpaceLocator for OwnSpace {
 pub struct CorePlatform {
     inner: Platform,
     transform_cache: Arc<dyn BlobStore>,
-    reservations: Arc<Reservations>,
     transactions: Arc<Transactions>,
     sql: Option<DurableSql>,
 }
@@ -123,7 +122,6 @@ impl CorePlatform {
                 Arc::new(R2BlobStore(blobs)),
             ),
             transform_cache: Arc::new(R2BlobStore(transforms)),
-            reservations: Arc::default(),
             transactions: Arc::default(),
             sql,
         })
@@ -141,7 +139,6 @@ impl CorePlatform {
         let inner = calls::with_limits(&space, limits.as_deref()).map_err(js_err)?;
         Ok(CoreSpace {
             inner,
-            reservations: self.reservations.clone(),
             transactions: self.transactions.clone(),
         })
     }

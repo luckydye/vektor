@@ -2,7 +2,7 @@
 use std::sync::Arc;
 
 use serde::Serialize;
-use serde_json::{json, Value};
+use serde_json::Value;
 
 use vektor_core::acl::actor::Actor;
 use vektor_core::blob::{StoredFileListing, StoredFileStat};
@@ -10,12 +10,11 @@ use vektor_core::documents::serialization::CollaborationContentFormat;
 use vektor_core::platform::locator::SpaceLocation;
 use vektor_core::platform::spaces::NewSpace;
 use vektor_core::platform::state::Platform;
-use vektor_core::quota::{QuotaKey, QuotaLimits};
+use vektor_core::quota::QuotaLimits;
 use vektor_core::space::SpaceHandle;
 use vektor_core::{Error, Result};
 
 use crate::dispatch::{self, Args};
-use crate::reservations::Reservations;
 
 pub fn to_json(value: &impl Serialize) -> Result<String> {
     Ok(serde_json::to_string(value)?)
@@ -50,23 +49,11 @@ pub fn with_limits(space: &SpaceHandle, raw: Option<&str>) -> Result<SpaceHandle
     }
 }
 
-fn args_from(raw: Option<&str>) -> Result<(Args, Option<QuotaLimits>)> {
-    let value = match raw.filter(|raw| !raw.trim().is_empty()) {
-        Some(raw) => from_json("arguments", raw)?,
-        None => Value::Null,
-    };
-    let (value, limits) = match value {
-        Value::Object(mut map) => {
-            let quota = map.remove("$quota");
-            let limits = match quota.filter(|value| !value.is_null()) {
-                Some(value) => Some(QuotaLimits::from_json(&value.to_string())?),
-                None => None,
-            };
-            (Value::Object(map), limits)
-        }
-        other => (other, None),
-    };
-    Ok((Args::new(value)?, limits))
+fn args_from(raw: Option<&str>) -> Result<Args> {
+    match raw.filter(|raw| !raw.trim().is_empty()) {
+        Some(raw) => Args::new(from_json("arguments", raw)?),
+        None => Args::new(Value::Null),
+    }
 }
 
 pub fn content_format(format: &str) -> Result<CollaborationContentFormat> {
@@ -77,58 +64,17 @@ pub fn content_format(format: &str) -> Result<CollaborationContentFormat> {
     }
 }
 
-async fn call(
-    space: &SpaceHandle,
-    reservations: &Reservations,
-    method: &str,
-    args: &Args,
-) -> Result<Value> {
-    match method {
-        "quota.reserve" => {
-            let key = QuotaKey::parse(args.str("key")?)?;
-            let reservation = space.quota().reserve(key, args.i64("amount")?).await?;
-            Ok(json!({ "id": reservations.insert(space.id(), reservation) }))
-        }
-        "quota.settle" => {
-            let reservation = reservations
-                .take(space.id(), args.i64("id")? as u64)
-                .ok_or_else(|| Error::other("unknown quota reservation"))?;
-            space.quota().settle(&reservation, args.opt_i64("actual")).await?;
-            Ok(Value::Null)
-        }
-        _ => dispatch::dispatch(space, method, args).await,
-    }
-}
-
 /// Runs one method and returns its result as JSON.
-pub async fn invoke(
-    space: &SpaceHandle,
-    reservations: &Reservations,
-    method: &str,
-    args: Option<&str>,
-) -> Result<String> {
-    let (args, limits) = args_from(args)?;
-    let handle = match limits {
-        Some(limits) => space.with_limits(Arc::new(limits)),
-        None => space.clone(),
-    };
-    let value = call(&handle, reservations, method, &args).await?;
+pub async fn invoke(space: &SpaceHandle, method: &str, args: Option<&str>) -> Result<String> {
+    let args = args_from(args)?;
+    let value = dispatch::dispatch(space, method, &args).await?;
     to_json(&value)
 }
 
 /// Runs one method inside an open transaction.
-pub async fn invoke_in_tx(
-    space: &SpaceHandle,
-    reservations: &Reservations,
-    method: &str,
-    args: Option<&str>,
-) -> Result<String> {
-    let (args, limits) = args_from(args)?;
-    let handle = match limits {
-        Some(limits) => space.with_limits(Arc::new(limits)),
-        None => space.clone(),
-    };
-    let value = call(&handle, reservations, method, &args).await?;
+pub async fn invoke_in_tx(space: &SpaceHandle, method: &str, args: Option<&str>) -> Result<String> {
+    let args = args_from(args)?;
+    let value = dispatch::dispatch(space, method, &args).await?;
     to_json(&value)
 }
 

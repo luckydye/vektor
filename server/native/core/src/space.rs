@@ -9,7 +9,7 @@ use vektor_core::files::ingest::NewUpload;
 use vektor_core::space::SpaceHandle;
 
 use crate::body::{body_from, BodySource};
-use crate::reservations::{Reservations, Transactions};
+use crate::reservations::Transactions;
 
 use crate::calls;
 use crate::napi_err;
@@ -17,19 +17,13 @@ use crate::napi_err;
 #[napi]
 pub struct CoreSpace {
     inner: SpaceHandle,
-    reservations: Arc<Reservations>,
     transactions: Arc<Transactions>,
 }
 
 impl CoreSpace {
-    pub(crate) fn new(
-        inner: SpaceHandle,
-        reservations: Arc<Reservations>,
-        transactions: Arc<Transactions>,
-    ) -> Self {
+    pub(crate) fn new(inner: SpaceHandle, transactions: Arc<Transactions>) -> Self {
         Self {
             inner,
-            reservations,
             transactions,
         }
     }
@@ -91,7 +85,7 @@ impl CoreSpace {
             .transactions
             .get(tx_id as u64)
             .ok_or_else(|| Error::from_reason("transaction is not open"))?;
-        calls::invoke_in_tx(&handle, &self.reservations, &method, args.as_deref()).await.map_err(napi_err)
+        calls::invoke_in_tx(&handle, &method, args.as_deref()).await.map_err(napi_err)
     }
 
     /// Stores a file under its content hash and indexes it.
@@ -113,7 +107,7 @@ impl CoreSpace {
 
     #[napi]
     pub async fn invoke(&self, method: String, args: Option<String>) -> Result<String> {
-        calls::invoke(&self.inner, &self.reservations, &method, args.as_deref())
+        calls::invoke(&self.inner, &method, args.as_deref())
             .await
             .map_err(napi_err)
     }

@@ -10,13 +10,12 @@ use vektor_core::space::SpaceHandle;
 
 use crate::body::body_from;
 use crate::calls;
-use crate::reservations::{Reservations, Transactions};
+use crate::reservations::Transactions;
 use crate::{js_err, Js};
 
 #[wasm_bindgen]
 pub struct CoreSpace {
     pub(crate) inner: SpaceHandle,
-    pub(crate) reservations: Arc<Reservations>,
     pub(crate) transactions: Arc<Transactions>,
 }
 
@@ -59,7 +58,7 @@ impl CoreSpace {
             .transactions
             .get(tx_id as u64)
             .ok_or_else(|| js_sys::Error::new("transaction is not open"))?;
-        calls::invoke_in_tx(&space, &self.reservations, &method, args.as_deref()).await.map_err(js_err)
+        calls::invoke_in_tx(&space, &method, args.as_deref()).await.map_err(js_err)
     }
 
     /// Stores a file under its content hash and indexes it.
@@ -80,7 +79,7 @@ impl CoreSpace {
     }
 
     pub async fn invoke(&self, method: String, args: Option<String>) -> Js<String> {
-        calls::invoke(&self.inner, &self.reservations, &method, args.as_deref())
+        calls::invoke(&self.inner, &method, args.as_deref())
             .await
             .map_err(js_err)
     }

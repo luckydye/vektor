@@ -154,18 +154,31 @@ export async function coreSpace(
   return openSpace(spaceId, actor, limits);
 }
 
+const QUOTA_CHECKED_METHODS: ReadonlySet<CoreMethodName> = new Set([
+  "documents.create",
+  "documents.createUnique",
+  "extensions.applyDraft",
+  "extensions.create",
+  "quota.reserve",
+  "quota.usage",
+  "revisions.create",
+  "revisions.restore",
+  "runs.create",
+  "runs.drainLogs",
+  "runs.finalize",
+  "runs.log",
+  "series.ingest",
+]);
+
 type Args<M extends CoreMethodName> =
   Record<never, never> extends CoreArgs<M> ? [args?: CoreArgs<M>] : [args: CoreArgs<M>];
 
 async function call<M extends CoreMethodName>(
   method: M,
   args: CoreArgs<M> | undefined,
-  limits: SpaceQuotaLimits | null,
   send: (method: string, args: string) => Promise<string>,
 ): Promise<CoreResult<M>> {
-  const encodedArgs = encodeValue(args ?? {}) as Record<string, unknown>;
-  const payload = limits ? { ...encodedArgs, $quota: limits } : encodedArgs;
-  const raw = JSON.parse(await send(method, JSON.stringify(payload)));
+  const raw = JSON.parse(await send(method, JSON.stringify(encodeValue(args ?? {}))));
   return coreMethods[method].decode(raw) as CoreResult<M>;
 }
 
@@ -177,9 +190,9 @@ export async function invoke<M extends CoreMethodName>(
 ): Promise<CoreResult<M>> {
   const [args, actor] = rest as [CoreArgs<M>?, CoreActor?];
   const spaceId = targetId(target);
-  const limits = await resolveLimits(spaceId);
+  const limits = QUOTA_CHECKED_METHODS.has(method) ? await resolveLimits(spaceId) : null;
   const space = await openSpace(spaceId, actor, limits);
-  return call(method, args, limits, (name, encoded) => space.invoke(name, encoded));
+  return call(method, args, (name, encoded) => space.invoke(name, encoded));
 }
 
 export async function storeUpload(
@@ -192,13 +205,7 @@ export async function storeUpload(
   const spaceId = targetId(target);
   const limits = await resolveLimits(spaceId);
   const space = await openSpace(spaceId, undefined, limits);
-  return space.storeUpload(
-    originalName,
-    referenceId,
-    mimeType,
-    body,
-    limits ? JSON.stringify(limits) : undefined,
-  );
+  return space.storeUpload(originalName, referenceId, mimeType, body);
 }
 
 export type CoreTxInvoke = <M extends CoreMethodName>(
@@ -221,9 +228,7 @@ export async function coreTx<T>(
     await space.tx(async (id: number) => {
       try {
         result = await run((method, ...[args]) =>
-          call(method, args, limits, (name, encoded) =>
-            space.txInvoke(id, name, encoded),
-          ),
+          call(method, args, (name, encoded) => space.txInvoke(id, name, encoded)),
         );
       } catch (error) {
         failure = { error };

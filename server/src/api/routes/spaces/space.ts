@@ -13,6 +13,7 @@ import {
 } from "#api/http.ts";
 import type { ApiRouteHandler } from "#api/server/types.ts";
 import { invoke } from "#core/client.ts";
+import { quotaPreferenceCapError, resolveSpaceQuotas } from "#quota/resolver.ts";
 import {
   deleteSpace,
   getSpace,
@@ -113,6 +114,12 @@ export const PATCH: ApiRouteHandler = (context) =>
           ? Permission.OWNER
           : requiredPreferenceWriteRole(validated.preferences),
       );
+
+      if (Object.keys(spacePreferences).some((key) => key.startsWith("quota:"))) {
+        const { resolutions } = await resolveSpaceQuotas(context.var.services, spaceId);
+        const capError = quotaPreferenceCapError(resolutions, spacePreferences);
+        if (capError) throw badRequestResponse(capError);
+      }
 
       const space = await getSpace(context.var.services, spaceId);
       if (!space) {

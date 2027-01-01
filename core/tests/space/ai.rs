@@ -17,12 +17,12 @@ async fn a_reservation_is_replaced_by_what_was_used() {
 
     let reservation = space.quota().reserve(QuotaKey::SpaceAiWeeklyTokens, 1_000).await.unwrap();
     assert!(space.quota().usage(QuotaKey::SpaceAiWeeklyTokens).await.unwrap().used > 1_000, "the answer is reserved too");
-    space.quota().settle(&reservation, Some(1_200)).await.unwrap();
+    space.quota().settle(&reservation.id, Some(1_200)).await.unwrap();
     assert_eq!(space.quota().usage(QuotaKey::SpaceAiWeeklyTokens).await.unwrap().used, 1_200);
 
     let unknown = space.quota().reserve(QuotaKey::SpaceAiWeeklyTokens, 1_000).await.unwrap();
     let reserved = space.quota().usage(QuotaKey::SpaceAiWeeklyTokens).await.unwrap().used;
-    space.quota().settle(&unknown, None).await.unwrap();
+    space.quota().settle(&unknown.id, None).await.unwrap();
     assert_eq!(space.quota().usage(QuotaKey::SpaceAiWeeklyTokens).await.unwrap().used, reserved);
 }
 

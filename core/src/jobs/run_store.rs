@@ -547,6 +547,7 @@ pub(crate) async fn create_run(
         let run_id = run_id.clone();
         let run = run.clone();
         async move {
+            crate::quota::check_document_create(&tx).await?;
             assert_document_can_parent(&tx, document_id, Some(WORKFLOW_RUN_DOCUMENT_TYPE)).await?;
             let slug = format!("workflow-run-{}", run_id.strip_prefix("doc_").unwrap_or(&run_id));
             let secs = now / 1000;

@@ -16,6 +16,7 @@ import type { ApiRouteHandler } from "#api/server/types.ts";
 import { requireSpaceQuery } from "#api/tokenSpace.ts";
 import { invoke } from "#core/client.ts";
 import { isActiveSpace } from "#db/spaceIndex.ts";
+import { quotaPreferenceCapError, resolveNewSpaceQuotas } from "#quota/resolver.ts";
 import {
   createSpace,
   getSpace,
@@ -90,6 +91,16 @@ export const POST: ApiRouteHandler = (context) =>
       const { space: spacePreferences, user: userPreferences } = splitPreferencesByScope(
         validated.preferences ?? {},
       );
+
+      if (Object.keys(spacePreferences).some((key) => key.startsWith("quota:"))) {
+        const { resolutions } = await resolveNewSpaceQuotas(context.var.services, {
+          spaceId: "",
+          createdBy: user.id,
+          preferences: {},
+        });
+        const capError = quotaPreferenceCapError(resolutions, spacePreferences);
+        if (capError) throw badRequestResponse(capError);
+      }
 
       const space = await createSpace(
         context.var.services,

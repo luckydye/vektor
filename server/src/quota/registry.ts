@@ -155,13 +155,13 @@ export function quotaPreferenceKey(key: QuotaKey): string {
 }
 
 export function parseQuotaPreference(
-  key: QuotaKey,
+  _key: QuotaKey,
   raw: string | undefined,
 ): number | undefined {
   if (raw === undefined || raw === "") return undefined;
   const value = Number(raw);
   if (!Number.isSafeInteger(value) || value < 1) {
-    throw new Error(`${quotaPreferenceKey(key)} must be a positive integer`);
+    return undefined;
   }
   return value;
 }

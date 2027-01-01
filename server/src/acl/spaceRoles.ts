@@ -163,6 +163,7 @@ export async function putSpaceRole(
       .returning(),
   );
   requestScope.forgetPrefix("acl:");
+  requestScope.forget(`quota:space:${spaceId}`);
   return written ? toEntry(written) : null;
 }
 
@@ -208,6 +209,7 @@ export async function revokeSpaceRole(
       .returning(),
   );
   requestScope.forgetPrefix("acl:");
+  requestScope.forget(`quota:space:${spaceId}`);
   if (!removed) {
     return (await findSpaceRole(authDb, spaceId, columns))
       ? { outcome: "last-owner" }
