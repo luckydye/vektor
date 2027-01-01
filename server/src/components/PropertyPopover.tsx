@@ -43,6 +43,8 @@ export function PropertyPopover(props: Props) {
   let inputElement: HTMLInputElement | undefined;
   let searchElement: HTMLInputElement | undefined;
   let sheetElement: HTMLDivElement | undefined;
+  let popoverElement: HTMLElement | undefined;
+  const [pos, setPos] = createSignal<{ top: number; left: number }>({ top: 0, left: 0 });
   const [search, setSearch] = createSignal("");
   const [propertyName, setPropertyName] = createSignal("");
   const [selectedType, setSelectedType] = createSignal("");
@@ -110,10 +112,28 @@ export function PropertyPopover(props: Props) {
     }
   });
 
+  function updatePopoverPosition() {
+    if (!popoverElement || props.sheet) return;
+    const anchor = popoverElement.parentElement?.getBoundingClientRect();
+    if (!anchor) return;
+    const width = popoverElement.offsetWidth || 220;
+    const height = popoverElement.offsetHeight || 260;
+    const left = Math.max(8, Math.min(anchor.left - 4, window.innerWidth - width - 12));
+    const top = Math.max(8, Math.min(anchor.top - 4, window.innerHeight - height - 12));
+    setPos({ top, left });
+  }
+
+  createEffect(() => {
+    if (props.isOpen === true && !props.sheet) {
+      mode();
+      requestAnimationFrame(updatePopoverPosition);
+    }
+  });
+
   createEffect(() => {
     if (props.isOpen === true && !(props.sheet && mode() === "select")) {
       const target = mode() === "create" ? inputElement : searchElement;
-      const handle = setTimeout(() => target?.focus(), 25);
+      const handle = setTimeout(() => target?.focus({ preventScroll: true }), 25);
       onCleanup(() => clearTimeout(handle));
     }
   });
@@ -207,9 +227,14 @@ export function PropertyPopover(props: Props) {
         when={props.sheet}
         fallback={
           <a-blur
+            ref={(el: HTMLElement) => {
+              popoverElement = el;
+              updatePopoverPosition();
+            }}
             enabled
             on:exit={handleExit}
-            class="absolute -top-4xs -left-5xs z-50 flex min-w-[200px] flex-col gap-4xs rounded-lg border border-neutral-100 bg-neutral-10 p-5xs shadow-large"
+            style={{ top: `${pos().top}px`, left: `${pos().left}px` }}
+            class="popover-enter fixed z-50 flex min-w-[200px] flex-col gap-4xs rounded-lg border border-line bg-surface p-5xs shadow-large"
           >
             {content()}
           </a-blur>
