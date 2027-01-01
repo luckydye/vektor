@@ -124,8 +124,8 @@ async function connectServer(
 async function mcpServers({ spaceId, connected }: McpCaller) {
   const extensions = await listExtensions(spaceId);
   return extensions.flatMap((extension) =>
-    (extension.manifest.mcpServers ?? [])
-      .filter((server): server is ExtensionHttpMcpServer => "url" in server)
+    (extension.manifest.agent?.mcpServers ?? [])
+      .filter((server): server is ExtensionHttpMcpServer => server.transport === "http")
       .filter((server) => !server.integration || connected.includes(server.integration))
       .map((server) => ({ id: `${extension.id}/${server.id}`, server })),
   );

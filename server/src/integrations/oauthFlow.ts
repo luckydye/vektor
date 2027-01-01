@@ -59,7 +59,7 @@ export async function listConnectOffers(spaceId: string, connected: string[]) {
   return definitions
     .filter(
       (definition) =>
-        !definition.integration.redirectUri &&
+        !definition.integration.oauth.redirectUri &&
         !connected.includes(definition.integration.id) &&
         resolveOAuthProviderConfiguration(definition).configured,
     )

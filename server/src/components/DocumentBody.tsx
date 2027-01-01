@@ -42,12 +42,12 @@ const DatabaseView: Component<Props> = (props) => {
   const views = createMemo<DatabaseExtensionView[], undefined>(
     () =>
       props.extensions.flatMap((extension) =>
-        (extension.routes || [])
-          .filter((route) => route.placements?.includes("database"))
-          .map((route) => ({
+        (extension.views || [])
+          .filter((view) => view.surfaces?.includes("database"))
+          .map((view) => ({
             extensionId: extension.id,
             extensionName: extension.name,
-            route,
+            view,
           })),
       ),
     undefined,
@@ -55,11 +55,11 @@ const DatabaseView: Component<Props> = (props) => {
       equals: (a, b) =>
         a.length === b.length &&
         a.every(
-          (view, index) =>
-            view.extensionId === b[index]?.extensionId &&
-            view.extensionName === b[index]?.extensionName &&
-            view.route.path === b[index]?.route.path &&
-            view.route.title === b[index]?.route.title,
+          (item, index) =>
+            item.extensionId === b[index]?.extensionId &&
+            item.extensionName === b[index]?.extensionName &&
+            item.view.id === b[index]?.view.id &&
+            item.view.title === b[index]?.view.title,
         ),
     },
   );

@@ -178,8 +178,8 @@ async function extensionStdioMcpServers(spaceId: string): Promise<McpServer[]> {
   const extensions = await listExtensions(spaceId);
   const servers: McpServer[] = [];
   for (const extension of extensions) {
-    for (const server of extension.manifest.mcpServers ?? []) {
-      if (!("command" in server)) continue;
+    for (const server of extension.manifest.agent?.mcpServers ?? []) {
+      if (server.transport !== "stdio") continue;
       const stdio: ExtensionStdioMcpServer = server;
       const command = stdio.command.includes("/")
         ? stdio.command

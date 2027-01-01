@@ -5,7 +5,12 @@ import {
   createCanvasPlugins,
 } from "@vektorapp/canvas";
 import type * as Y from "yjs";
-import { api, type ExtensionInfo, type ExtensionRoute } from "#api/client.ts";
+import {
+  api,
+  type ExtensionInfo,
+  type ExtensionView,
+  type ExtensionViewSurface,
+} from "#api/client.ts";
 import {
   closeExtensionDocument,
   openExtensionDocument,
@@ -25,15 +30,12 @@ import {
 
 export type { ExtensionInfo, SuggestionItem, SuggestionProvider };
 
-export function hasExtensionRoutePlacement(
-  route: ExtensionRoute,
-  placement: NonNullable<ExtensionRoute["placements"]>[number],
+export function hasExtensionViewSurface(
+  view: ExtensionView,
+  surface: ExtensionViewSurface,
 ): boolean {
-  const placements = route.placements ?? ["standalone"];
-  return (
-    placements.includes(placement) ||
-    (placement === "standalone" && placements.includes("page"))
-  );
+  const surfaces = view.surfaces ?? ["page"];
+  return surfaces.includes(surface);
 }
 
 export interface MountedView {
@@ -459,9 +461,9 @@ export class Extensions {
 
     const instance = this;
     const panelWindowId = (path: string) => {
-      const route = loaded.info.routes?.find((r) => r.path === path);
-      if (!route || !hasExtensionRoutePlacement(route, "panel")) {
-        throw new Error(`Extension '${extensionId}' has no "panel" route '${path}'`);
+      const view = loaded.info.views?.find((v) => v.id === path);
+      if (!view || !hasExtensionViewSurface(view, "panel")) {
+        throw new Error(`Extension '${extensionId}' has no "panel" view '${path}'`);
       }
       return extensionPanelId(extensionId, path);
     };
@@ -606,12 +608,12 @@ export class Extensions {
 
   findExtensionForRoute(
     routePath: string,
-  ): { extension: ExtensionInfo; route: ExtensionRoute } | null {
+  ): { extension: ExtensionInfo; view: ExtensionView } | null {
     for (const loaded of this.loaded.values()) {
-      if (!loaded.info.routes) continue;
-      for (const route of loaded.info.routes) {
-        if (route.path === routePath && hasExtensionRoutePlacement(route, "standalone")) {
-          return { extension: loaded.info, route };
+      if (!loaded.info.views) continue;
+      for (const view of loaded.info.views) {
+        if (view.id === routePath && hasExtensionViewSurface(view, "page")) {
+          return { extension: loaded.info, view };
         }
       }
     }
@@ -759,35 +761,35 @@ export class Extensions {
     }
   }
 
-  getRoutesWithPlacement(
-    placement: NonNullable<ExtensionRoute["placements"]>[number],
-  ): Array<{ extensionId: string; route: ExtensionRoute }> {
-    const routes: Array<{ extensionId: string; route: ExtensionRoute }> = [];
+  getViewsWithSurface(
+    surface: ExtensionViewSurface,
+  ): Array<{ extensionId: string; view: ExtensionView }> {
+    const views: Array<{ extensionId: string; view: ExtensionView }> = [];
     for (const loaded of this.loaded.values()) {
-      if (!loaded.info.routes) continue;
-      for (const route of loaded.info.routes) {
-        if (hasExtensionRoutePlacement(route, placement)) {
-          routes.push({
+      if (!loaded.info.views) continue;
+      for (const view of loaded.info.views) {
+        if (hasExtensionViewSurface(view, surface)) {
+          views.push({
             extensionId: loaded.info.id,
-            route,
+            view,
           });
         }
       }
     }
-    return routes;
+    return views;
   }
 
   getUiComponents(): Array<{
     extensionId: string;
-    component: NonNullable<ExtensionInfo["uiComponents"]>[number];
+    component: NonNullable<NonNullable<ExtensionInfo["agent"]>["uiComponents"]>[number];
   }> {
     const components: Array<{
       extensionId: string;
-      component: NonNullable<ExtensionInfo["uiComponents"]>[number];
+      component: NonNullable<NonNullable<ExtensionInfo["agent"]>["uiComponents"]>[number];
     }> = [];
     for (const loaded of this.loaded.values()) {
-      if (!loaded.info.uiComponents) continue;
-      for (const component of loaded.info.uiComponents) {
+      if (!loaded.info.agent?.uiComponents) continue;
+      for (const component of loaded.info.agent.uiComponents) {
         components.push({
           extensionId: loaded.info.id,
           component,

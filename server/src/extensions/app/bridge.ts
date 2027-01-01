@@ -1,7 +1,11 @@
 import { api } from "#api/client.ts";
 import { confirmDialog } from "#composeables/useDialogs.ts";
 import { useToast } from "#composeables/useToast.ts";
-import { type AppPermission, appAllows } from "#extensions/app/permissions.ts";
+import {
+  type AppPermission,
+  appAllows,
+  type ExtensionPermission,
+} from "#extensions/permissions.ts";
 import { spacePath } from "#utils/spaceAddress.ts";
 
 const PREVIEW_REFUSAL =
@@ -142,7 +146,7 @@ const API_READ_METHODS = new Set([
 export interface AppBridgeOptions {
   spaceId: string;
   extensionId: string;
-  permissions: readonly AppPermission[];
+  permissions: readonly ExtensionPermission[];
   /** A previewed draft reads real data but changes nothing. */
   readOnly: boolean;
 }

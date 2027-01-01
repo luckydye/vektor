@@ -1,6 +1,6 @@
 import { createEffect, createMemo, createSignal, For, onMount, Show } from "solid-js";
 import { Portal } from "solid-js/web";
-import { api, type ExtensionRoute } from "#api/client.ts";
+import { api, type ExtensionView as ExtensionViewDef } from "#api/client.ts";
 import { ContextMenu, ContextMenuSeparator } from "#components/ContextMenu.tsx";
 import { ContextMenuItem } from "#components/ContextMenuItem.tsx";
 import { DatabaseView } from "#components/DatabaseView.tsx";
@@ -15,7 +15,7 @@ import { cn } from "#utils/cn.ts";
 export interface DatabaseExtensionView {
   extensionId: string;
   extensionName: string;
-  route: ExtensionRoute;
+  view: ExtensionViewDef;
 }
 
 interface Props {
@@ -45,12 +45,12 @@ function parseConfiguredViewIds(value: DocumentPropertyValue | undefined): strin
   }
 }
 
-function extensionViewId(view: DatabaseExtensionView): string {
-  return `${view.extensionId}:${view.route.path}`;
+function extensionViewId(item: DatabaseExtensionView): string {
+  return `${item.extensionId}:${item.view.id}`;
 }
 
-function extensionViewTitle(view: DatabaseExtensionView): string {
-  return view.route.title?.trim() || view.extensionName;
+function extensionViewTitle(item: DatabaseExtensionView): string {
+  return item.view.title?.trim() || item.extensionName;
 }
 
 export function DatabaseDocumentView(props: Props) {
@@ -331,10 +331,10 @@ export function DatabaseDocumentView(props: Props) {
             </Show>
           }
         >
-          {(view) => (
+          {(item) => (
             <ExtensionView
-              extensionId={view().extensionId}
-              routePath={view().route.path}
+              extensionId={item().extensionId}
+              routePath={item().view.id}
               spaceId={props.spaceId}
               documentId={props.databaseDocumentId}
               fill

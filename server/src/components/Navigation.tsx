@@ -339,13 +339,13 @@ export function Navigation(props: {
                             {(app) => (
                               <MenuLink
                                 icon="extension"
-                                iconSvg={app.route.menuItem?.icon}
+                                iconSvg={app.view.menuItem?.icon}
                                 text={app.title}
                                 href={spacePath(
                                   currentSpace()?.slug,
-                                  `/x/${app.route.path}`,
+                                  `/x/${app.view.id}`,
                                 )}
-                                isActive={activeRoute() === `x/${app.route.path}`}
+                                isActive={activeRoute() === `x/${app.view.id}`}
                               />
                             )}
                           </For>

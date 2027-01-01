@@ -4,7 +4,7 @@ import { api } from "#api/client.ts";
 import { MOBILE_QUERY } from "#composeables/useIsMobile.ts";
 import { callAppBridge, PreviewRefusal } from "#extensions/app/bridge.ts";
 import type { AppBundle } from "#extensions/app/bundle.ts";
-import { appAllows } from "#extensions/app/permissions.ts";
+import { appAllows } from "#extensions/permissions.ts";
 import { realtimeTopics } from "#realtime/protocol.ts";
 import kitSource from "./kit.js?raw";
 import runtimeSource from "./runtime.js?raw";
@@ -186,12 +186,12 @@ function watchTheme(onChange: () => void): () => void {
 }
 
 function findRoute(bundle: AppBundle, routePath: string): string {
-  const route = bundle.routes
-    .map((candidate) => candidate.path)
-    .filter((path) => routePath === path || routePath.startsWith(`${path}/`))
+  const route = bundle.views
+    .map((candidate) => candidate.id)
+    .filter((id) => routePath === id || routePath.startsWith(`${id}/`))
     .sort((a, b) => b.length - a.length)[0];
   if (route === undefined) {
-    throw new Error(`App '${bundle.id}' has no route for '${routePath}'`);
+    throw new Error(`App '${bundle.id}' has no view for '${routePath}'`);
   }
   return route;
 }

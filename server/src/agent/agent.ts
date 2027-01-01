@@ -401,31 +401,33 @@ export async function getIntegrationAgentSurface(
   spaceId: string,
   connectedProviders: string[],
 ): Promise<IntegrationAgentSurface> {
-  if (connectedProviders.length === 0) return { instructions: [], commands: [] };
-
   const extensions = await listExtensions(spaceId);
   const surface: IntegrationAgentSurface = { instructions: [], commands: [] };
-  const claimed = new Set<string>();
+  const connected = new Set(connectedProviders);
 
   for (const extension of extensions) {
-    for (const integration of extension.manifest.integrations ?? []) {
-      if (!connectedProviders.includes(integration.id) || claimed.has(integration.id)) {
-        continue;
+    const agent = extension.manifest.agent;
+    if (!agent) continue;
+
+    for (const instruction of agent.instructions ?? []) {
+      if (typeof instruction === "string") {
+        surface.instructions.push(instruction);
+      } else if (!instruction.integration || connected.has(instruction.integration)) {
+        surface.instructions.push(instruction.text);
       }
-      claimed.add(integration.id);
+    }
 
-      const agent = integration.agent;
-      if (agent?.instructions) surface.instructions.push(agent.instructions);
-
+    for (const command of agent.commands ?? []) {
+      if (command.integration && !connected.has(command.integration)) continue;
       const entry = extension.manifest.jobs?.find(
-        (job) => job.id === agent?.command?.jobId,
+        (job) => job.id === command.jobId,
       )?.entry;
-      if (agent?.command && entry) {
+      if (entry) {
         surface.commands.push({
           extensionId: extension.id,
-          providerId: integration.id,
-          name: agent.command.name,
-          jobId: agent.command.jobId,
+          providerId: command.integration ?? extension.id,
+          name: command.name,
+          jobId: command.jobId,
           entry,
         });
       }

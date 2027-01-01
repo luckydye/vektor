@@ -12,12 +12,12 @@ export function appScaffoldFiles(id: string): Record<string, string> {
         description: "",
         entries: { app: "app/main.js" },
         permissions: ["documents:read"],
-        routes: [
+        views: [
           {
-            path: id,
+            id,
             title: name,
             menuItem: { title: name },
-            placements: ["standalone", "home"],
+            surfaces: ["page", "home"],
           },
         ],
       },

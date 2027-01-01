@@ -81,7 +81,7 @@ export const PATCH: ApiRouteHandler = (context) =>
     }
 
     const definition = await getOAuthProviderDefinition(spaceId, providerParam);
-    if (!definition?.integration.ai) {
+    if (!definition?.aiProvider) {
       throw badRequestResponse(`${providerParam} does not provide AI models`);
     }
 

@@ -12,7 +12,19 @@ import type { PublicUserAppearance } from "#cosmetics/types.ts";
 import type { CategoryDocumentSort } from "#documents/categorySort.ts";
 import type { DocumentProperties } from "#documents/properties.ts";
 import type { AppBundle } from "#extensions/app/bundle.ts";
-import type { AppPermission } from "#extensions/app/permissions.ts";
+import type {
+  ExtensionAgent,
+  ExtensionAIProvider,
+  ExtensionIntegration,
+  ExtensionSecretDeclaration,
+  ExtensionSettingDeclaration,
+  ExtensionUiComponent,
+  ExtensionView,
+  ExtensionViewMenuItem,
+  ExtensionViewSurface,
+  JobDefinition,
+} from "#extensions/manifest.ts";
+import type { ExtensionPermission } from "#extensions/permissions.ts";
 import {
   type CanvasFlushedPayload,
   type CanvasReloadPayload,
@@ -250,50 +262,21 @@ interface SeriesInfo {
   createdBy: string;
 }
 
-export interface ExtensionRouteMenuItem {
-  title: string;
-  icon?: string;
-}
-
-export type DeprecatedPageExtensionPlacement = "page";
-
-export interface ExtensionRoute {
-  path: string;
-  title?: string;
-  description?: string;
-  menuItem?: ExtensionRouteMenuItem;
-  placements?: Array<
-    | "standalone"
-    | "inline"
-    | "document"
-    | "database"
-    | "workflow"
-    | "panel"
-    | "home"
-    | DeprecatedPageExtensionPlacement
-  >;
-}
-
-interface ExtensionJobField {
-  type: string;
-  required?: boolean;
-}
-
-interface ExtensionJobInfo {
-  id: string;
-  name: string;
-  inputs?: Record<string, ExtensionJobField>;
-  outputs?: Record<string, ExtensionJobField>;
-}
+export type {
+  ExtensionAgent,
+  ExtensionAIProvider,
+  ExtensionIntegration,
+  ExtensionPermission,
+  ExtensionSecretDeclaration,
+  ExtensionSettingDeclaration,
+  ExtensionUiComponent,
+  ExtensionView,
+  ExtensionViewMenuItem,
+  ExtensionViewSurface,
+  JobDefinition,
+};
 
 export type ExtensionSource = "upload" | "marketplace" | "system";
-
-export interface ExtensionUiComponent {
-  tag: string;
-  route: string;
-  description?: string;
-  props?: Record<string, string>;
-}
 
 export interface ExtensionInfo {
   id: string;
@@ -309,10 +292,14 @@ export interface ExtensionInfo {
     view?: string;
     app?: string;
   };
-  permissions?: AppPermission[];
-  routes?: ExtensionRoute[];
-  uiComponents?: ExtensionUiComponent[];
-  jobs?: ExtensionJobInfo[];
+  permissions?: ExtensionPermission[];
+  secrets?: ExtensionSecretDeclaration[];
+  settings?: ExtensionSettingDeclaration[];
+  views?: ExtensionView[];
+  jobs?: JobDefinition[];
+  integrations?: ExtensionIntegration[];
+  aiProviders?: ExtensionAIProvider[];
+  agent?: ExtensionAgent;
   createdAt: Date | string;
   updatedAt: Date | string;
   createdBy: string;

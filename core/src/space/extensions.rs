@@ -589,18 +589,15 @@ pub(crate) async fn find_extension_for_route(
 ) -> Result<Option<(Extension, Value)>> {
     let extensions = list_extensions(s, false).await?;
     for ext in extensions {
-        let found = manifest_array(&ext.manifest, "routes").into_iter().find(|route| {
-            let standalone = match route.get("placements").and_then(Value::as_array) {
+        let found = manifest_array(&ext.manifest, "views").into_iter().find(|view| {
+            let page = match view.get("surfaces").and_then(Value::as_array) {
                 None => true,
-                Some(placements) => placements
-                    .iter()
-                    .filter_map(Value::as_str)
-                    .any(|p| p == "standalone" || p == "page"),
+                Some(surfaces) => surfaces.iter().filter_map(Value::as_str).any(|s| s == "page"),
             };
-            route.get("path").and_then(Value::as_str) == Some(route_path) && standalone
+            view.get("id").and_then(Value::as_str) == Some(route_path) && page
         });
-        if let Some(route) = found.cloned() {
-            return Ok(Some((ext, route)));
+        if let Some(view) = found.cloned() {
+            return Ok(Some((ext, view)));
         }
     }
     Ok(None)

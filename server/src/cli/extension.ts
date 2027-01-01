@@ -51,7 +51,7 @@ function createManifest(id: string, name: string): string {
       version: "1.0.0",
       description: `${name} extension`,
       entries: { frontend: "dist/main.js", view: "dist/view.js" },
-      routes: [{ path: id, title: name, menuItem: { title: name } }],
+      views: [{ id, title: name, menuItem: { title: name } }],
     },
     null,
     2,
@@ -251,7 +251,7 @@ export async function commandPackage(extensionId: string | undefined): Promise<v
   console.log(`Version bumped to ${manifest.version}`);
 
   // A sandboxed app ships its source; everything else is built into dist/.
-  const codeName = manifest.entries.app ? "app" : "dist";
+  const codeName = manifest.entries?.app ? "app" : "dist";
   const codeDir = join(extensionDir, codeName);
   if (codeName === "dist") {
     if (existsSync(codeDir)) rmSync(codeDir, { recursive: true });

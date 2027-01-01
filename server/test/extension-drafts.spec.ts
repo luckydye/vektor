@@ -32,7 +32,7 @@ function appZip(
         version,
         entries: { app: "app/main.js" },
         permissions: ["documents:read"],
-        routes: [{ path: "board", title: "Board", placements: ["standalone", "home"] }],
+        views: [{ id: "board", title: "Board", surfaces: ["page", "home"] }],
         ...manifest,
       }),
       "app/main.js": source,

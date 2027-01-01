@@ -473,9 +473,9 @@ export function WorkflowView(props: Props) {
       }
       const ext = await api.extensions.getById(props.spaceId, sourceExtId);
       if (selectedRunSourceExtensionId() !== sourceExtId) return;
-      const firstRoute = ext.routes?.[0];
+      const firstView = ext.views?.[0];
       setSourceExtensionHref(
-        firstRoute ? spacePath(currentSpace()?.slug, `/x/${firstRoute.path}`) : null,
+        firstView ? spacePath(currentSpace()?.slug, `/x/${firstView.id}`) : null,
       );
     }),
   );
@@ -562,10 +562,10 @@ export function WorkflowView(props: Props) {
   const workflowView = createMemo(() => {
     for (const extension of props.extensions) {
       if (!extension.enabled) continue;
-      const route = (extension.routes ?? []).find((candidate) =>
-        candidate.placements?.includes("workflow"),
+      const view = (extension.views ?? []).find((candidate) =>
+        candidate.surfaces?.includes("workflow"),
       );
-      if (route) return { extensionId: extension.id, route };
+      if (view) return { extensionId: extension.id, view };
     }
     return null;
   });
@@ -807,7 +807,7 @@ export function WorkflowView(props: Props) {
                       {(view) => (
                         <ExtensionView
                           extensionId={view().extensionId}
-                          routePath={view().route.path}
+                          routePath={view().view.id}
                           spaceId={props.spaceId}
                           documentId={props.documentId}
                           data={workflowViewData()}

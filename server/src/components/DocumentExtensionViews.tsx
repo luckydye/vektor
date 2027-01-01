@@ -1,5 +1,5 @@
 import { For, Show } from "solid-js";
-import type { ExtensionRoute } from "#api/client.ts";
+import type { ExtensionView as ExtensionViewDef } from "#api/client.ts";
 import { ExtensionView } from "#components/ExtensionView.tsx";
 import { TableOfContents } from "#components/TableOfContents.tsx";
 
@@ -9,7 +9,7 @@ interface Props {
   onHideTableOfContents?: () => void;
   spaceId: string;
   tableOfContents?: boolean;
-  views: Array<{ extensionId: string; route: ExtensionRoute }>;
+  views: Array<{ extensionId: string; view: ExtensionViewDef }>;
 }
 
 export function DocumentExtensionViews(props: Props) {
@@ -41,10 +41,10 @@ export function DocumentExtensionViews(props: Props) {
             <TableOfContents onHide={() => props.onHideTableOfContents?.()} />
           </Show>
           <For each={props.views}>
-            {({ extensionId, route }) => (
+            {({ extensionId, view }) => (
               <ExtensionView
                 extensionId={extensionId}
-                routePath={route.path}
+                routePath={view.id}
                 spaceId={props.spaceId}
                 documentId={props.documentId}
               />

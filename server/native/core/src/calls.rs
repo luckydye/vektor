@@ -2,7 +2,7 @@
 use std::sync::Arc;
 
 use serde::Serialize;
-use serde_json::Value;
+use serde_json::{json, Value};
 
 use vektor_core::acl::actor::Actor;
 use vektor_core::blob::{StoredFileListing, StoredFileStat};

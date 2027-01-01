@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
-import type { AppPermission } from "#extensions/app/permissions.ts";
-import { type ExtensionRoute, extractManifest } from "#extensions/manifest.ts";
+import { type ExtensionView, extractManifest } from "#extensions/manifest.ts";
 import { unzipExtensionPackage } from "#extensions/packageCache.ts";
+import type { ExtensionPermission } from "#extensions/permissions.ts";
 
 /** Everything the sandboxed frame needs to run an app. */
 export interface AppBundle {
@@ -11,8 +11,8 @@ export interface AppBundle {
   /** SHA-256 of the package the bundle was read from. */
   digest: string;
   entry: string;
-  permissions: AppPermission[];
-  routes: ExtensionRoute[];
+  permissions: ExtensionPermission[];
+  views: ExtensionView[];
   /** JavaScript by its path in the package, which is also its import specifier. */
   modules: Record<string, string>;
   styles: string;
@@ -39,7 +39,7 @@ export function readAppBundle(packageBuffer: Buffer): AppBundle | null {
     digest: createHash("sha256").update(packageBuffer).digest("hex"),
     entry,
     permissions: manifest.permissions ?? [],
-    routes: manifest.routes ?? [],
+    views: manifest.views ?? [],
     modules,
     styles: styles.join("\n"),
   };

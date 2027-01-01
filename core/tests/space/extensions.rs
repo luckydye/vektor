@@ -8,13 +8,13 @@ use vektor_core::Error;
 
 use crate::{TestSpace, MINUTE, START};
 
-fn package(id: &str, routes: Value, jobs: Value) -> Vec<u8> {
+fn package(id: &str, views: Value, jobs: Value) -> Vec<u8> {
     let manifest = json!({
         "id": id,
         "name": id,
         "version": "1.0.0",
         "entries": {},
-        "routes": routes,
+        "views": views,
         "jobs": jobs,
     });
     let mut archive = zip::ZipWriter::new(Cursor::new(Vec::new()));
@@ -24,7 +24,7 @@ fn package(id: &str, routes: Value, jobs: Value) -> Vec<u8> {
 }
 
 fn home() -> Vec<u8> {
-    package("home", json!([{ "path": "home", "title": "Home" }]), json!([]))
+    package("home", json!([{ "id": "home", "title": "Home" }]), json!([]))
 }
 
 fn job_provider(id: &str) -> Vec<u8> {
@@ -129,11 +129,11 @@ async fn enabled_flags_stored_as_text_are_understood() {
 }
 
 fn home_titled(title: &str) -> Vec<u8> {
-    package("home", json!([{ "path": "home", "title": title }]), json!([]))
+    package("home", json!([{ "id": "home", "title": title }]), json!([]))
 }
 
 fn title(manifest: &Value) -> &str {
-    manifest["routes"][0]["title"].as_str().unwrap()
+    manifest["views"][0]["title"].as_str().unwrap()
 }
 
 #[tokio::test]

@@ -5,7 +5,7 @@ import { ViewSkeleton } from "#components/ViewSkeleton.tsx";
 import { useExtensions } from "#composeables/useExtensions.ts";
 import { usePageTitle } from "#composeables/usePageTitle.ts";
 import { useSpace } from "#composeables/useSpace.ts";
-import { hasExtensionRoutePlacement } from "#extensions/manager.ts";
+import { hasExtensionViewSurface } from "#extensions/manager.ts";
 
 export function ExtensionRouteView() {
   const { currentSpace } = useSpace();
@@ -18,19 +18,19 @@ export function ExtensionRouteView() {
     const path = routePath();
     if (!path) return null;
     for (const ext of extensions()) {
-      for (const route of ext.routes || []) {
+      for (const view of ext.views || []) {
         if (
-          hasExtensionRoutePlacement(route, "standalone") &&
-          (path === route.path || path.startsWith(`${route.path}/`))
+          hasExtensionViewSurface(view, "page") &&
+          (path === view.id || path.startsWith(`${view.id}/`))
         ) {
-          return { extension: ext, route };
+          return { extension: ext, view };
         }
       }
     }
     return null;
   });
 
-  usePageTitle(() => match()?.route.title ?? null);
+  usePageTitle(() => match()?.view.title ?? null);
 
   const target = createMemo(
     () => {

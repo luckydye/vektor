@@ -372,7 +372,7 @@ function renderNode(
           <div class="chat-ui-extension">
             <ExtensionView
               extensionId={registered.extensionId}
-              routePath={registered.component.route}
+              routePath={registered.component.view}
               spaceId={spaceId}
               documentId={null}
               data={node.props}
@@ -398,8 +398,8 @@ function safeExtensionComponents(): ReadonlyMap<string, RegisteredExtensionCompo
   try {
     const { extensions: list } = useExtensions();
     for (const ext of list()) {
-      if (!ext.enabled || !ext.uiComponents) continue;
-      for (const component of ext.uiComponents) {
+      if (!ext.enabled || !ext.agent?.uiComponents) continue;
+      for (const component of ext.agent.uiComponents) {
         if (!map.has(component.tag)) {
           map.set(component.tag, { extensionId: ext.id, component });
         }

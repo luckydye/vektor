@@ -226,7 +226,7 @@ async function formatExtensionUiComponents(spaceId: string): Promise<string> {
     const installed = await listExtensions(spaceId);
     const items: string[] = [];
     for (const ext of installed) {
-      for (const comp of ext.manifest.uiComponents ?? []) {
+      for (const comp of ext.manifest.agent?.uiComponents ?? []) {
         const propsSpec = comp.props
           ? " " +
             Object.entries(comp.props)

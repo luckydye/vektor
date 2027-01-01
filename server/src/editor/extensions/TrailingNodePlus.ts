@@ -165,19 +165,19 @@ function createContentItems(spaceId: string, documentId?: string): ContentItem[]
     },
   ];
 
-  for (const { extensionId, route } of extensions.getRoutesWithPlacement("inline")) {
-    const sanitizedIcon = route.menuItem?.icon
-      ? sanitizeSvgMarkup(route.menuItem.icon)
+  for (const { extensionId, view } of extensions.getViewsWithSurface("inline")) {
+    const sanitizedIcon = view.menuItem?.icon
+      ? sanitizeSvgMarkup(view.menuItem.icon)
       : "";
     items.push({
-      title: route.menuItem?.title || route.title || extensionId,
-      description: route.description || t("Extension view"),
+      title: view.menuItem?.title || view.title || extensionId,
+      description: view.description || t("Extension view"),
       icon: sanitizedIcon || iconMarkup("extension"),
       command: (editor) => {
         editor
           .chain()
           .focus()
-          .insertExtensionView({ extensionId, routePath: route.path })
+          .insertExtensionView({ extensionId, routePath: view.id })
           .run();
       },
     });

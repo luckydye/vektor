@@ -134,15 +134,18 @@ async function spaceWithTracker() {
     id: "tracker",
     name: "Tracker",
     version: "1.0.0",
-    entries: {},
-    mcpServers: [
-      {
-        id: "tracker",
-        label: "Tracker",
-        url: `http://127.0.0.1:${mcp.port}/mcp`,
-        headers: { Authorization: "Bearer ${TRACKER_TOKEN}" },
-      },
-    ],
+    secrets: [{ name: "TRACKER_TOKEN", required: true }],
+    agent: {
+      mcpServers: [
+        {
+          id: "tracker",
+          label: "Tracker",
+          transport: "http",
+          url: `http://127.0.0.1:${mcp.port}/mcp`,
+          headers: { Authorization: "Bearer ${TRACKER_TOKEN}" },
+        },
+      ],
+    },
   };
   const form = new FormData();
   const zip = createZipBuffer([

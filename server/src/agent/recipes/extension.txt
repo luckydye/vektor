@@ -39,12 +39,12 @@ Standalone or document-side view:
   "name": "My Extension",
   "version": "1.0.0",
   "entries": { "view": "dist/view.js" },
-  "routes": [
+  "views": [
     {
-      "path": "my-ext",
+      "id": "my-ext",
       "title": "My Extension",
       "menuItem": { "title": "My Extension" },
-      "placements": ["standalone", "inline", "document", "database", "workflow", "panel"]
+      "surfaces": ["page", "inline", "document", "database", "workflow", "panel"]
     }
   ]
 }
@@ -52,8 +52,8 @@ Standalone or document-side view:
 
 - `entries.frontend` and `entries.view` are independently optional. A view-only
   extension does not need a frontend entry.
-- Routes require `entries.view`, and a view entry requires at least one route.
-- `placements` defaults to `["standalone"]`. Add `"inline"` to make the view
+- Views require `entries.view`, and a view entry requires at least one view.
+- `surfaces` defaults to `["page"]`. Add `"inline"` to make the view
   available through the Add Content menu, or `"document"` to render beside
   standard documents on desktop. Add `"database"` to expose it as a database
   view tab; `ctx.documentId` is the current database while that view is mounted.

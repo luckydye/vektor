@@ -13,19 +13,21 @@ import { createZipBuffer } from "#utils/zip.ts";
 const gitlabIntegration: ExtensionIntegration = {
   id: "gitlab",
   label: "GitLab",
-  authorizationUrl: "{instance}/oauth/authorize",
-  tokenUrl: "{instance}/oauth/token",
-  userInfoUrl: "{instance}/api/v4/user",
-  scopes: ["api"],
   defaultInstanceUrl: "https://gitlab.com",
   apiBasePath: "/api/v4",
-  profile: { accountId: ["id"], username: ["username", "name"] },
+  oauth: {
+    authorizationUrl: "{instance}/oauth/authorize",
+    tokenUrl: "{instance}/oauth/token",
+    userInfoUrl: "{instance}/api/v4/user",
+    scopes: ["api"],
+    profile: { accountId: ["id"], username: ["username", "name"] },
+  },
 };
 
 function definition(
   integration: ExtensionIntegration = gitlabIntegration,
 ): OAuthProviderDefinition {
-  return { extensionId: "gitlab", integration };
+  return { extensionId: "gitlab", integration, aiProvider: null };
 }
 
 function packageWith(manifest: Record<string, unknown>): Buffer {
@@ -53,19 +55,40 @@ describe("integration manifests", () => {
   it.each([
     ["a non-slug id", { ...gitlabIntegration, id: "Git Lab" }],
     ["a missing label", { ...gitlabIntegration, label: "" }],
-    ["a missing token endpoint", { ...gitlabIntegration, tokenUrl: "" }],
-    ["no profile mapping", { ...gitlabIntegration, profile: { accountId: [] } }],
+    [
+      "a missing token endpoint",
+      { ...gitlabIntegration, oauth: { ...gitlabIntegration.oauth, tokenUrl: "" } },
+    ],
+    [
+      "no profile mapping",
+      {
+        ...gitlabIntegration,
+        oauth: { ...gitlabIntegration.oauth, profile: { accountId: [] } },
+      },
+    ],
     [
       "an authorization parameter that would disarm PKCE",
-      { ...gitlabIntegration, authorizationParams: { code_challenge: "x" } },
+      {
+        ...gitlabIntegration,
+        oauth: {
+          ...gitlabIntegration.oauth,
+          authorizationParams: { code_challenge: "x" },
+        },
+      },
     ],
     [
       "an authorization parameter that would replace the state",
-      { ...gitlabIntegration, authorizationParams: { State: "x" } },
+      {
+        ...gitlabIntegration,
+        oauth: { ...gitlabIntegration.oauth, authorizationParams: { State: "x" } },
+      },
     ],
     [
       "a non-string authorization parameter",
-      { ...gitlabIntegration, authorizationParams: { access_type: 1 } },
+      {
+        ...gitlabIntegration,
+        oauth: { ...gitlabIntegration.oauth, authorizationParams: { access_type: 1 } },
+      },
     ],
   ])("refuses %s", (_case, integration) => {
     expect(() =>
@@ -78,12 +101,10 @@ describe("integration manifests", () => {
       extractManifest(
         packageWith({
           ...baseManifest,
-          integrations: [
-            {
-              ...gitlabIntegration,
-              agent: { command: { name: "gitlab", jobId: "missing" } },
-            },
-          ],
+          integrations: [gitlabIntegration],
+          agent: {
+            commands: [{ name: "gitlab", jobId: "missing", integration: "gitlab" }],
+          },
         }),
       ),
     ).toThrow(/missing/);
@@ -94,15 +115,13 @@ describe("integration manifests", () => {
       packageWith({
         ...baseManifest,
         jobs: [{ id: "gitlab-command", name: "Command", entry: "dist/job.js" }],
-        integrations: [
-          {
-            ...gitlabIntegration,
-            agent: { command: { name: "gitlab", jobId: "gitlab-command" } },
-          },
-        ],
+        integrations: [gitlabIntegration],
+        agent: {
+          commands: [{ name: "gitlab", jobId: "gitlab-command", integration: "gitlab" }],
+        },
       }),
     );
-    expect(manifest.integrations?.[0]?.agent?.command?.name).toBe("gitlab");
+    expect(manifest.agent?.commands?.[0]?.name).toBe("gitlab");
   });
 });
 
@@ -182,7 +201,10 @@ describe("buildOAuthAuthorizationUrl", () => {
     const resolved = resolveOAuthProviderConfiguration(
       definition({
         ...gitlabIntegration,
-        authorizationParams: { access_type: "offline", prompt: "consent" },
+        oauth: {
+          ...gitlabIntegration.oauth,
+          authorizationParams: { access_type: "offline", prompt: "consent" },
+        },
       }),
     );
     expect(resolved.configured).toBe(true);

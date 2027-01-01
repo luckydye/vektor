@@ -51,12 +51,12 @@ my-app/
   "description": "What it is for, in one line",
   "entries": { "app": "app/main.js" },
   "permissions": ["documents:read", "documents:write"],
-  "routes": [
+  "views": [
     {
-      "path": "my-app",
+      "id": "my-app",
       "title": "My App",
       "menuItem": { "title": "My App" },
-      "placements": ["standalone", "home"]
+      "surfaces": ["page", "home"]
     }
   ]
 }
@@ -67,7 +67,7 @@ my-app/
   `jobs:run`, or `api` for the full API client as the person using it (it
   covers the rest). Calls have that person's permissions: an editor can change
   what they edit, a viewer can only read. The reviewer sees them.
-- `placements` (default `["standalone"]`): `standalone` is its own page, `home`
+- `surfaces` (default `["page"]`): `page` is its own page, `home`
   lets the space choose it as its home, `database` is a tab on a database and
   `document` sits beside a document (both get `context.documentId`), `inline`
   goes into documents, `workflow` shows a workflow run's result

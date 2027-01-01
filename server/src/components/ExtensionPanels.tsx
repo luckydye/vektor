@@ -28,10 +28,10 @@ export function ExtensionPanels(props: Props) {
         <>
           <For each={panels()}>
             {(panel) => {
-              const title = panel.route.title ?? panel.route.path;
+              const title = panel.view.title ?? panel.view.id;
               registerScopedAction(panel.id, {
                 title,
-                description: panel.route.description,
+                description: panel.view.description,
                 group: "document:view",
                 run: async () => toggle(panel.id),
               });
@@ -39,7 +39,7 @@ export function ExtensionPanels(props: Props) {
                 <DockedPanel id={panel.id} title={title} defaultSide="left">
                   <ExtensionView
                     extensionId={panel.extensionId}
-                    routePath={panel.route.path}
+                    routePath={panel.view.id}
                     spaceId={spaceId()}
                     documentId={props.documentId}
                     title={title}

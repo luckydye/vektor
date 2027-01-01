@@ -242,9 +242,9 @@ export function DocumentPageView(props: Props) {
       if (isDraft() || documentType() !== "document") return [];
 
       return extensions().flatMap((extension) =>
-        (extension.routes || [])
-          .filter((route) => route.placements?.includes("document"))
-          .map((route) => ({ extensionId: extension.id, route })),
+        (extension.views || [])
+          .filter((view) => view.surfaces?.includes("document"))
+          .map((view) => ({ extensionId: extension.id, view })),
       );
     },
     undefined,
@@ -252,9 +252,9 @@ export function DocumentPageView(props: Props) {
       equals: (a, b) =>
         a.length === b.length &&
         a.every(
-          (view, index) =>
-            view.extensionId === b[index]?.extensionId &&
-            view.route.path === b[index]?.route.path,
+          (item, index) =>
+            item.extensionId === b[index]?.extensionId &&
+            item.view.id === b[index]?.view.id,
         ),
     },
   );

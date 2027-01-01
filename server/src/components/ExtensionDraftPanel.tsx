@@ -12,8 +12,8 @@ import { useRoute } from "#composeables/useRoute.ts";
 import { useSpace } from "#composeables/useSpace.ts";
 import { useSpaceLayout } from "#composeables/useSpaceLayout.ts";
 import { useToast } from "#composeables/useToast.ts";
-import { APP_PERMISSIONS } from "#extensions/app/permissions.ts";
-import { hasExtensionRoutePlacement } from "#extensions/manager.ts";
+import { hasExtensionViewSurface } from "#extensions/manager.ts";
+import { EXTENSION_PERMISSIONS } from "#extensions/permissions.ts";
 import { appRouteId } from "#utils/spaceLayout.ts";
 import { AppPreviewFrame } from "./AppPreviewFrame.tsx";
 import { Button } from "./Button.tsx";
@@ -49,9 +49,9 @@ export function ExtensionDraftPanel(props: Props) {
   const installed = createMemo(
     () => extensions().find((extension) => extension.id === props.extensionId) ?? null,
   );
-  const route = createMemo(() => {
-    const routes = draft.bundle()?.routes ?? [];
-    return routes.find(({ path }) => path === chosenRoute()) ?? routes[0] ?? null;
+  const view = createMemo(() => {
+    const views = draft.bundle()?.views ?? [];
+    return views.find(({ id }) => id === chosenRoute()) ?? views[0] ?? null;
   });
   const publishLabel = () => (installed() ? "Update app" : "Add to space");
   /** The chat of the bot that made the draft, unless it is already open next to it. */
@@ -82,7 +82,7 @@ export function ExtensionDraftPanel(props: Props) {
           ? `Everyone in the space gets version ${bundle.version} instead of ${replaced}. You can go back in the settings.`
           : "Everyone in the space can use it from then on.",
         bundle.permissions.length > 0
-          ? `The app can:\n${bundle.permissions.map((permission) => `• ${APP_PERMISSIONS[permission]}`).join("\n")}`
+          ? `The app can:\n${bundle.permissions.map((permission) => `• ${EXTENSION_PERMISSIONS[permission]}`).join("\n")}`
           : "The app has no access to the space's documents.",
       ].join("\n\n"),
       {
@@ -97,11 +97,11 @@ export function ExtensionDraftPanel(props: Props) {
       toast.error(error instanceof Error ? error.message : "Failed to add the app");
       return;
     }
-    const placed = (placement: "home" | "standalone") =>
-      bundle.routes.find((candidate) => hasExtensionRoutePlacement(candidate, placement));
+    const placed = (surface: "home" | "page") =>
+      bundle.views.find((candidate) => hasExtensionViewSurface(candidate, surface));
     const home = placed("home");
-    const homeId = home && appRouteId(bundle.id, home.path);
-    const page = placed("standalone");
+    const homeId = home && appRouteId(bundle.id, home.id);
+    const page = placed("page");
     const offersHome =
       homeId &&
       layout.homeApp()?.id !== homeId &&
@@ -109,7 +109,7 @@ export function ExtensionDraftPanel(props: Props) {
     toast.show(`${bundle.name} is ready to use`, "success", 8000, {
       action: offersHome
         ? { label: "Use as home", run: () => setAsHome(homeId) }
-        : page && { label: "Open", run: () => navigate(`/x/${page.path}`) },
+        : page && { label: "Open", run: () => navigate(`/x/${page.id}`) },
     });
   }
 
@@ -137,16 +137,16 @@ export function ExtensionDraftPanel(props: Props) {
           <Show when={draft.bundle()}>
             {(bundle) => (
               <>
-                <Show when={bundle().routes.length > 1}>
+                <Show when={bundle().views.length > 1}>
                   <select
                     class="h-7 max-w-[10rem] rounded-control bg-transparent px-1.5 text-ink-muted text-ui-sm hover:bg-surface-hover"
                     aria-label="View of the app"
                     onChange={(event) => setChosenRoute(event.currentTarget.value)}
                   >
-                    <For each={bundle().routes}>
-                      {({ path, title }) => (
-                        <option value={path} selected={path === route()?.path}>
-                          {title ?? path}
+                    <For each={bundle().views}>
+                      {({ id, title }) => (
+                        <option value={id} selected={id === view()?.id}>
+                          {title ?? id}
                         </option>
                       )}
                     </For>
@@ -209,13 +209,13 @@ export function ExtensionDraftPanel(props: Props) {
           <div class="flex h-full flex-col">
             <Show when={currentSpace()?.id}>
               {(spaceId) => (
-                <Show when={route()}>
+                <Show when={view()}>
                   {(shown) => (
                     <AppPreviewFrame
                       spaceId={spaceId()}
                       bundle={bundle()}
                       title={props.name}
-                      routePath={shown().path}
+                      routePath={shown().id}
                       documentId={props.documentId}
                     />
                   )}

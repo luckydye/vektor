@@ -5,7 +5,11 @@ import type {
   OAuthIntegrationConnection,
   OAuthIntegrationCredential,
 } from "#core/types.ts";
-import type { ExtensionIntegration } from "#extensions/manifest.ts";
+import type {
+  ExtensionAIProvider,
+  ExtensionIntegration,
+  ExtensionOAuthConfig,
+} from "#extensions/manifest.ts";
 import { listExtensions } from "#extensions/store.ts";
 import { resolveProviderUrl } from "#integrations/providerFetch.ts";
 import { appLogger } from "#observability/logger.ts";
@@ -21,14 +25,14 @@ export interface OAuthProviderConfiguration {
   tokenUrl: string;
   userInfoUrl: string | null;
   redirectUri: string | null;
-  registration: ExtensionIntegration["registration"] | null;
+  registration: ExtensionOAuthConfig["registration"] | null;
   tokenParams: Record<string, string>;
   manageUrl: string | null;
-  ai: ExtensionIntegration["ai"] | null;
+  ai: ExtensionAIProvider | null;
   instanceUrl: string | null;
   apiBasePath: string | null;
   authorizationParams: Record<string, string>;
-  profile: ExtensionIntegration["profile"];
+  profile: ExtensionOAuthConfig["profile"];
 }
 
 interface OAuthTokenExchangeResult {
@@ -47,6 +51,7 @@ interface OAuthExternalUser {
 export interface OAuthProviderDefinition {
   extensionId: string;
   integration: ExtensionIntegration;
+  aiProvider: ExtensionAIProvider | null;
 }
 
 type OAuthProviderResolution =
@@ -94,7 +99,11 @@ export async function listOAuthProviderDefinitions(
         });
         continue;
       }
-      byId.set(integration.id, { extensionId: extension.id, integration });
+      const aiProvider =
+        extension.manifest.aiProviders?.find(
+          (provider) => provider.integration === integration.id,
+        ) ?? null;
+      byId.set(integration.id, { extensionId: extension.id, integration, aiProvider });
     }
   }
 
@@ -126,33 +135,29 @@ function resolveEndpoint(
 export function resolveOAuthProviderConfiguration(
   definition: OAuthProviderDefinition,
 ): OAuthProviderResolution {
-  const { integration } = definition;
+  const { integration, aiProvider } = definition;
+  const { oauth } = integration;
   const env = integrationOAuthEnv(integration.id);
   const instanceUrl =
     normalizeInstanceUrl(env.baseUrl) ||
     normalizeInstanceUrl(integration.defaultInstanceUrl) ||
     null;
 
-  const clientId = env.clientId || integration.clientId || "";
-  const clientSecret = integration.clientId ? null : env.clientSecret;
+  const clientId = env.clientId || oauth.clientId || "";
+  const clientSecret = oauth.clientId ? null : env.clientSecret;
   const missing: string[] = [];
   if (!clientId) missing.push(`${env.envPrefix}_CLIENT_ID`);
   if (clientSecret === "") missing.push(`${env.envPrefix}_CLIENT_SECRET`);
 
   const authorizationUrl = resolveEndpoint(
-    integration.authorizationUrl,
+    oauth.authorizationUrl,
     instanceUrl,
     missing,
     env.envPrefix,
   );
-  const tokenUrl = resolveEndpoint(
-    integration.tokenUrl,
-    instanceUrl,
-    missing,
-    env.envPrefix,
-  );
-  const userInfoUrl = integration.userInfoUrl
-    ? resolveEndpoint(integration.userInfoUrl, instanceUrl, missing, env.envPrefix)
+  const tokenUrl = resolveEndpoint(oauth.tokenUrl, instanceUrl, missing, env.envPrefix);
+  const userInfoUrl = oauth.userInfoUrl
+    ? resolveEndpoint(oauth.userInfoUrl, instanceUrl, missing, env.envPrefix)
     : null;
 
   if (missing.length > 0) {
@@ -166,19 +171,19 @@ export function resolveOAuthProviderConfiguration(
       label: integration.label,
       clientId,
       clientSecret,
-      scopes: env.scopes.length > 0 ? env.scopes : (integration.scopes ?? []),
+      scopes: env.scopes.length > 0 ? env.scopes : (oauth.scopes ?? []),
       authorizationUrl,
       tokenUrl,
       userInfoUrl,
-      redirectUri: integration.redirectUri ?? null,
-      registration: integration.registration ?? null,
-      tokenParams: integration.tokenParams ?? {},
+      redirectUri: oauth.redirectUri ?? null,
+      registration: oauth.registration ?? null,
+      tokenParams: oauth.tokenParams ?? {},
       manageUrl: integration.manageUrl ?? null,
-      ai: integration.ai ?? null,
+      ai: aiProvider,
       instanceUrl,
       apiBasePath: integration.apiBasePath ?? null,
-      authorizationParams: integration.authorizationParams ?? {},
-      profile: integration.profile,
+      authorizationParams: oauth.authorizationParams ?? {},
+      profile: oauth.profile,
     },
   };
 }
@@ -557,9 +562,9 @@ export function buildIntegrationView(
     externalAccountId: connection?.externalAccountId ?? null,
     externalUsername: connection?.externalUsername ?? null,
     instanceUrl,
-    pastesRedirect: !!definition.integration.redirectUri,
+    pastesRedirect: !!definition.integration.oauth.redirectUri,
     manageUrl: definition.integration.manageUrl ?? null,
-    aiModelsPath: definition.integration.ai?.modelsPath ?? null,
+    aiModelsPath: definition.aiProvider?.modelsPath ?? null,
     aiModel: connection?.aiModel ?? null,
     scopes: connection?.scope?.split(/\s+/).filter(Boolean) ?? [],
     accessTokenExpiresAt: connection?.accessTokenExpiresAt?.toISOString() ?? null,

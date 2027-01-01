@@ -3,19 +3,19 @@ import {
   api,
   type ExtensionInfo,
   type ExtensionManifestError,
-  type ExtensionRoute,
-  type ExtensionRouteMenuItem,
+  type ExtensionView,
+  type ExtensionViewMenuItem,
 } from "#api/client.ts";
 import {
   extensionPanelId,
   extensions,
-  hasExtensionRoutePlacement,
+  hasExtensionViewSurface,
 } from "#extensions/manager.ts";
 import { downloadBlob } from "#utils/download.ts";
 import { useMutation, useQuery, useQueryClient } from "./query.ts";
 import { useSpace } from "./useSpace.ts";
 
-export type { ExtensionInfo, ExtensionRoute, ExtensionRouteMenuItem };
+export type { ExtensionInfo, ExtensionView, ExtensionViewMenuItem };
 
 export function useExtensions() {
   const queryClient = useQueryClient();
@@ -166,12 +166,12 @@ export function useExtensionPanels() {
       list()
         .filter((extension) => extension.enabled)
         .flatMap((extension) =>
-          (extension.routes ?? [])
-            .filter((route) => hasExtensionRoutePlacement(route, "panel"))
-            .map((route) => ({
-              id: extensionPanelId(extension.id, route.path),
+          (extension.views ?? [])
+            .filter((view) => hasExtensionViewSurface(view, "panel"))
+            .map((view) => ({
+              id: extensionPanelId(extension.id, view.id),
               extensionId: extension.id,
-              route,
+              view,
             })),
         ),
     [],

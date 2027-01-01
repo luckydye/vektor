@@ -70,7 +70,7 @@ to.
       "size": 53889,
       "sha256": "…",
       "publishedAt": "…",
-      "manifest": { "routes": [], "jobs": [], "integrations": [] }
+      "manifest": { "views": [], "jobs": [], "integrations": [] }
     }
   ]
 }

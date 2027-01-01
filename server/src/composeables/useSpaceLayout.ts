@@ -1,6 +1,6 @@
 import { createMemo } from "solid-js";
 import { api } from "#api/client.ts";
-import { hasExtensionRoutePlacement } from "#extensions/manager.ts";
+import { hasExtensionViewSurface } from "#extensions/manager.ts";
 import {
   appRouteId,
   orderApps,
@@ -18,15 +18,15 @@ export function useSpaceLayout() {
   const { extensions, isLoaded, error } = useExtensions();
   const preference = (key: string) => currentSpace()?.preferences?.[key];
 
-  const routes = createMemo(() =>
+  const views = createMemo(() =>
     extensions()
       .filter((extension) => extension.enabled)
       .flatMap((extension) =>
-        (extension.routes ?? []).map((route) => ({
-          id: appRouteId(extension.id, route.path),
+        (extension.views ?? []).map((view) => ({
+          id: appRouteId(extension.id, view.id),
           extensionId: extension.id,
-          route,
-          title: route.menuItem?.title ?? route.title ?? extension.name,
+          view,
+          title: view.menuItem?.title ?? view.title ?? extension.name,
         })),
       ),
   );
@@ -36,7 +36,7 @@ export function useSpaceLayout() {
     return id ? { id, ...parseAppRouteId(id) } : null;
   });
   const homeCandidates = createMemo(() =>
-    routes().filter(({ route }) => hasExtensionRoutePlacement(route, "home")),
+    views().filter(({ view }) => hasExtensionViewSurface(view, "home")),
   );
   const sidebar = createMemo(() =>
     parseSidebarLayout(preference(spacePreferenceKeys.sidebar)),
@@ -44,8 +44,8 @@ export function useSpaceLayout() {
   const sidebarApps = createMemo(() =>
     orderApps(
       sidebar(),
-      routes().filter(
-        ({ route }) => route.menuItem && hasExtensionRoutePlacement(route, "standalone"),
+      views().filter(
+        ({ view }) => view.menuItem && hasExtensionViewSurface(view, "page"),
       ),
     ),
   );

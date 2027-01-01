@@ -63,12 +63,12 @@ test("an app is previewed read-only, applied, and becomes the home", async ({
               version: "1.0.0",
               entries: { app: "app/main.js" },
               permissions: ["documents:read", "documents:write"],
-              routes: [
+              views: [
                 {
-                  path: "team-board",
+                  id: "team-board",
                   title: "Team board",
                   menuItem: { title: "Team board" },
-                  placements: ["standalone", "home"],
+                  surfaces: ["page", "home"],
                 },
               ],
             }),
