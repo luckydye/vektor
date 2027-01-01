@@ -1267,7 +1267,7 @@ export function AIChatMessages(props: Props) {
     return (
       <button
         type="button"
-        class="mt-1 flex items-center gap-2 rounded-control border border-line bg-surface-sunken px-2.5 py-1.5 text-ui-sm transition-colors hover:border-line-emphasis hover:bg-surface-hover"
+        class="mt-2 flex items-center gap-2 rounded-control border border-line bg-surface-sunken px-2.5 py-1.5 text-ui-sm transition-colors hover:border-line-emphasis hover:bg-surface-hover"
         onClick={() => open(seq)}
       >
         <Icon class="h-3.5 w-3.5 text-ink-subtle" name="comment" />
@@ -1347,23 +1347,25 @@ export function AIChatMessages(props: Props) {
                   />
                 </div>
                 <Show when={entries.length > 0}>
-                  <div class="flex flex-wrap gap-x-3 gap-y-0.5 pl-[1.375rem] text-ui-xs">
+                  <dl class="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-0.5 pl-[1.375rem] text-ui-xs leading-relaxed">
                     <For each={entries}>
                       {([key, value]) => (
-                        <span class="inline-flex min-w-0 max-w-full items-baseline gap-1">
-                          <span class="shrink-0 text-ink-subtle">{key}</span>
-                          <Show
-                            when={value !== null}
-                            fallback={
-                              <span class="text-ink-subtle line-through">removed</span>
-                            }
-                          >
-                            <span class="truncate text-ink-muted">{value}</span>
-                          </Show>
-                        </span>
+                        <>
+                          <dt class="text-ink-subtle">{key}</dt>
+                          <dd class="min-w-0 truncate text-ink">
+                            <Show
+                              when={value !== null}
+                              fallback={
+                                <span class="text-ink-subtle line-through">removed</span>
+                              }
+                            >
+                              {value}
+                            </Show>
+                          </dd>
+                        </>
                       )}
                     </For>
-                  </div>
+                  </dl>
                 </Show>
               </a>
             );
