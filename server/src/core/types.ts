@@ -484,6 +484,13 @@ export interface ChatAttachment {
   isImage: boolean;
 }
 
+export interface ChatDocumentChange {
+  id: string;
+  title?: string;
+  slug?: string;
+  properties?: Record<string, string | null>;
+}
+
 interface ChatMessageMetadata {
   tool_calls?: Array<{
     id: string;
@@ -495,6 +502,7 @@ interface ChatMessageMetadata {
   images?: ChatImage[];
   imageAttachments?: ChatImageAttachment[];
   toolName?: string;
+  documents?: ChatDocumentChange[];
   attachments?: ChatAttachment[];
   isError?: boolean;
   stopped?: true;

@@ -87,6 +87,15 @@ a[href] {
   text-underline-offset: 0.15em;
 }
 
+.ProseMirror.mod-key-pressed a[href] {
+  cursor: pointer;
+}
+
+.ProseMirror.mod-key-pressed a[href]:hover {
+  color: var(--color-accent-hover);
+  text-decoration-thickness: 1.5px;
+}
+
 a[href*="/doc/"] {
   display: inline-flex;
   align-items: center;

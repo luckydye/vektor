@@ -1,8 +1,10 @@
 import type { AgentTool } from "@vektorapp/agent";
+import { spaceRequest } from "#agent/toolkit/api.ts";
 import { assertObject } from "#agent/toolkit/arguments.ts";
 import type { ToolConfig } from "#agent/toolkit/config.ts";
 import type { ToolInputSchema, VektorTool } from "#agent/toolkit/tool.ts";
 import { type ToolWorkspace, toolWorkspace } from "#agent/toolkit/workspace.ts";
+import type { ChatDocumentChange } from "#core/types.ts";
 import { archiveBot } from "./archiveBot.ts";
 import { commitFiles } from "./commitFiles.ts";
 import { connectIntegrationTool } from "./connectIntegration.ts";
@@ -135,6 +137,153 @@ function inSpace(config: ToolConfig, spaceId: unknown): ToolConfig {
   };
 }
 
+const DOCUMENT_CHANGING_TOOLS = new Set([
+  "write_document",
+  "edit_document",
+  "edit_canvas",
+  "update_document_properties",
+  "commit_files",
+]);
+
+const DOCUMENT_REFERENCE_TOOLS = new Set([
+  ...DOCUMENT_CHANGING_TOOLS,
+  "read_document",
+  "search_documents",
+  "read_canvas",
+]);
+
+function propertyText(value: unknown): string | undefined {
+  if (typeof value === "string") return value.trim() || undefined;
+  if (typeof value === "number" || typeof value === "boolean") return String(value);
+  if (Array.isArray(value)) {
+    const items = value
+      .map((item) => propertyText(item))
+      .filter((item): item is string => item !== undefined);
+    return items.length ? items.join(", ") : undefined;
+  }
+  if (value && typeof value === "object" && "value" in value) {
+    return propertyText((value as { value: unknown }).value);
+  }
+  return undefined;
+}
+
+function normalizePropertyPatch(raw: unknown): Record<string, string | null> | undefined {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return undefined;
+  const normalized: Record<string, string | null> = {};
+  let hasAny = false;
+  for (const [key, value] of Object.entries(raw)) {
+    if (key.startsWith("_")) continue;
+    if (value === null) {
+      normalized[key] = null;
+      hasAny = true;
+      continue;
+    }
+    const text = propertyText(value);
+    normalized[key] = text ?? null;
+    hasAny = true;
+  }
+  return hasAny ? normalized : undefined;
+}
+
+function collectKnownDocuments(
+  value: unknown,
+  found: Map<string, { title?: string; slug?: string }>,
+): void {
+  if (Array.isArray(value)) {
+    for (const item of value) collectKnownDocuments(item, found);
+    return;
+  }
+  if (!value || typeof value !== "object") return;
+  const record = value as Record<string, unknown>;
+  if (typeof record.id === "string") {
+    const properties = record.properties as Record<string, unknown> | undefined;
+    const title = propertyText(properties?.title) ?? propertyText(record.title);
+    const slug = typeof record.slug === "string" ? record.slug : undefined;
+    if (title || slug) {
+      const earlier = found.get(record.id);
+      found.set(record.id, {
+        title: title ?? earlier?.title,
+        slug: slug ?? earlier?.slug,
+      });
+    }
+  }
+  for (const child of Object.values(record)) collectKnownDocuments(child, found);
+}
+
+async function reportDocumentChange(
+  name: string,
+  args: Record<string, unknown>,
+  result: unknown,
+  config: ToolConfig,
+): Promise<void> {
+  if (DOCUMENT_REFERENCE_TOOLS.has(name) && config.knownDocuments) {
+    collectKnownDocuments(result, config.knownDocuments);
+  }
+  if (!DOCUMENT_CHANGING_TOOLS.has(name) || !config.onDocumentChange) return;
+
+  const mentioned = new Map<string, { title?: string; slug?: string }>();
+  collectKnownDocuments(result, mentioned);
+
+  const argId = typeof args.documentId === "string" ? args.documentId.trim() : "";
+  const resultRecord =
+    result && typeof result === "object" && !Array.isArray(result)
+      ? (result as Record<string, unknown>)
+      : null;
+  const resultId =
+    resultRecord && typeof resultRecord.id === "string" ? resultRecord.id : undefined;
+  const documentId = argId || resultId || mentioned.keys().next().value;
+  if (!documentId) return;
+
+  const properties =
+    name === "update_document_properties"
+      ? normalizePropertyPatch(args.properties)
+      : undefined;
+  const argTitle =
+    propertyText(args.title) ??
+    (args.properties &&
+    typeof args.properties === "object" &&
+    !Array.isArray(args.properties)
+      ? propertyText((args.properties as Record<string, unknown>).title)
+      : undefined);
+  const reported = mentioned.get(documentId);
+  const cached = config.knownDocuments?.get(documentId);
+  const resultSlug =
+    resultRecord && typeof resultRecord.slug === "string" ? resultRecord.slug : undefined;
+
+  let title = reported?.title ?? argTitle ?? cached?.title;
+  let slug = reported?.slug ?? resultSlug ?? cached?.slug;
+
+  if (!title) {
+    try {
+      const fetched = await spaceRequest<{
+        document?: { properties?: Record<string, unknown>; slug?: string | null };
+      }>(config, `/documents/${encodeURIComponent(documentId)}`);
+      const doc = fetched?.document;
+      if (doc) {
+        title = propertyText(doc.properties?.title);
+        slug = slug ?? (typeof doc.slug === "string" ? doc.slug : undefined);
+      }
+    } catch {
+      // Best-effort title lookup; never fail the tool call.
+    }
+  }
+
+  if (config.knownDocuments && (title || slug)) {
+    config.knownDocuments.set(documentId, {
+      title: title ?? cached?.title,
+      slug: slug ?? cached?.slug,
+    });
+  }
+
+  const change: ChatDocumentChange = {
+    id: documentId,
+    ...(title ? { title } : {}),
+    ...(slug ? { slug } : {}),
+    ...(properties ? { properties } : {}),
+  };
+  config.onDocumentChange(change);
+}
+
 export async function callTool(
   baseConfig: ToolConfig,
   name: string,
@@ -148,7 +297,9 @@ export async function callTool(
   if (!availableTools(config).includes(tool)) {
     throw new Error(`The ${name} tool is not available in this context`);
   }
-  return await tool.run(args, config, workspace);
+  const result = await tool.run(args, config, workspace);
+  await reportDocumentChange(name, args, result, config);
+  return result;
 }
 
 export function agentTools(config: ToolConfig): AgentTool[] {

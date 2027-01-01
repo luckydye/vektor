@@ -557,7 +557,7 @@ export function DocumentPageView(props: Props) {
   const documentToolbar = (transparent = false): JSX.Element => (
     <div
       class={cn(
-        "@container page-spacing sticky top-(--titlebar-height) isolate z-30 flex min-h-7 shrink-0 flex-row items-center justify-between gap-3 py-2",
+        "@container page-spacing sticky top-(--titlebar-height) isolate z-30 flex h-12 shrink-0 flex-row items-center justify-between gap-3 max-md:h-14",
         !transparent &&
           "border-line border-b bg-surface-elevated/92 backdrop-blur-sm md:border-b-0 md:bg-transparent md:backdrop-blur-none",
       )}

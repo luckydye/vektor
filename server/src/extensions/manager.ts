@@ -6,6 +6,10 @@ import {
 } from "@vektorapp/canvas";
 import type * as Y from "yjs";
 import { api, type ExtensionInfo, type ExtensionRoute } from "#api/client.ts";
+import {
+  closeExtensionDocument,
+  openExtensionDocument,
+} from "#components/DocumentPanel.tsx";
 import { useCanvasCursorColor } from "#composeables/useCanvasCursorColor.ts";
 import { useDockedWindows } from "#composeables/useDockedWindows.ts";
 import { extensionPresenceRoom, type PresenceMessage } from "#realtime/protocol.ts";
@@ -69,6 +73,8 @@ export type ExtensionContext = {
     open: (path: string) => void;
     close: (path: string) => void;
     toggle: (path: string) => void;
+    openDocument: (documentId: string) => void;
+    closeDocument: () => void;
   };
   suggestions: {
     register: (id: string, provider: SuggestionProvider) => void;
@@ -500,6 +506,8 @@ export class Extensions {
         open: (path) => useDockedWindows().open(panelWindowId(path)),
         close: (path) => useDockedWindows().close(panelWindowId(path)),
         toggle: (path) => useDockedWindows().toggle(panelWindowId(path)),
+        openDocument: (documentId) => openExtensionDocument(documentId),
+        closeDocument: () => closeExtensionDocument(),
       },
       suggestions: {
         register: (id: string, provider: SuggestionProvider) => {

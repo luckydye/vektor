@@ -110,6 +110,7 @@ export type AgentWorkerResponse =
 type ChatWorkspace = {
   session: AgentSession;
   configRef: { current: ToolConfig };
+  knownDocuments: Map<string, { title?: string; slug?: string }>;
   integrationSurface: IntegrationAgentSurface;
   /** Whose accounts its commands use; another person's turn needs a workspace of its own. */
   accounts: string;
@@ -188,6 +189,8 @@ export function createAgentRuntime(options: {
     const askApproval: AskApproval | null = request.canApprove
       ? (approval) => callHost({ method: "askApproval", args: [turnId, approval] })
       : null;
+    const knownDocuments =
+      existing?.knownDocuments ?? new Map<string, { title?: string; slug?: string }>();
     const config = {
       fetch,
       fetchApi,
@@ -200,6 +203,9 @@ export function createAgentRuntime(options: {
       spaces: request.spaces,
       allowedTools: request.allowedTools,
       idAliases: request.idAliases,
+      knownDocuments,
+      onDocumentChange: (change) =>
+        post({ type: "event", turnId, event: { type: "document_change", change } }),
     } satisfies ToolConfig;
     const integrationSurface = existing?.integrationSurface ?? request.integrationSurface;
     const provider =
@@ -259,7 +265,14 @@ export function createAgentRuntime(options: {
       id: request.chatId,
       snapshot: request.shellSnapshot,
     });
-    const chat = { session, configRef, integrationSurface, accounts, updatedAt: now };
+    const chat = {
+      session,
+      configRef,
+      knownDocuments,
+      integrationSurface,
+      accounts,
+      updatedAt: now,
+    };
     chats.set(key, chat);
     return { chat, settings };
   }

@@ -9,7 +9,7 @@ interface Props {
   children?: JSX.Element;
   ariaLabel?: string;
   placements?: string;
-  triggerVariant?: "secondary" | "outline";
+  triggerVariant?: "secondary" | "outline" | "ghost";
   triggerClass?: string;
   trigger?: JSX.Element;
   class?: string;
@@ -59,10 +59,13 @@ export function ContextMenu(props: Props) {
         when={props.trigger}
         fallback={
           <Button
-            variant={props.triggerVariant ?? "secondary"}
+            variant={props.triggerVariant ?? "ghost"}
             slot="trigger"
             ariaLabel={props.ariaLabel ?? t("Document actions")}
-            class={props.triggerClass ?? "px-4xs"}
+            class={
+              props.triggerClass ??
+              "h-8 w-8 justify-center rounded-control! px-0 text-ink-subtle! hover:text-ink!"
+            }
           >
             <Icon name="context-menu-more" />
           </Button>

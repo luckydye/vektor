@@ -664,6 +664,41 @@ export const Link = Mark.create({
     return [
       new Plugin({
         key: new PluginKey("linkClick"),
+        view(editorView) {
+          const sync = (pressed: boolean) => {
+            editorView.dom.classList.toggle(
+              "mod-key-pressed",
+              pressed && editorView.editable,
+            );
+          };
+          const onKeyDown = (event: KeyboardEvent) => {
+            if (event.key === "Meta" || event.key === "Control") sync(true);
+          };
+          const onKeyUp = (event: KeyboardEvent) => {
+            if (event.key === "Meta" || event.key === "Control") {
+              sync(event.metaKey || event.ctrlKey);
+            }
+          };
+          const onMouseMove = (event: MouseEvent) => {
+            sync(event.metaKey || event.ctrlKey);
+          };
+          const onBlur = () => sync(false);
+
+          window.addEventListener("keydown", onKeyDown);
+          window.addEventListener("keyup", onKeyUp);
+          window.addEventListener("blur", onBlur);
+          editorView.dom.addEventListener("mousemove", onMouseMove);
+
+          return {
+            destroy() {
+              sync(false);
+              window.removeEventListener("keydown", onKeyDown);
+              window.removeEventListener("keyup", onKeyUp);
+              window.removeEventListener("blur", onBlur);
+              editorView.dom.removeEventListener("mousemove", onMouseMove);
+            },
+          };
+        },
         props: {
           handleDOMEvents: {
             click(view, event) {

@@ -18,12 +18,7 @@ import {
   useCollaboration,
 } from "#composeables/useCollaboration.ts";
 import { useCosmetics } from "#composeables/useCosmetics.ts";
-import {
-  resetEditingState,
-  setEditing,
-  setHasChanges,
-  useEditor,
-} from "#composeables/useEditor.ts";
+import { useEditor } from "#composeables/useEditor.ts";
 import { useSpace } from "#composeables/useSpace.ts";
 import { useSync } from "#composeables/useSync.ts";
 import { useLocale, useTranslation } from "#composeables/useTranslation.ts";
@@ -61,6 +56,7 @@ interface Props {
   documentType?: string;
   readonly?: boolean;
   spaceId: string;
+  inPanel?: boolean;
 }
 
 type DocumentViewElement = HTMLElement & {
@@ -142,6 +138,31 @@ export function DocumentContent(props: Props) {
     }
   };
 
+  const collaboration = useCollaboration<DocumentPresenceState>({
+    spaceId: props.spaceId,
+    documentId,
+  });
+  if (!props.inPanel) provideCollaboration(collaboration);
+
+  const {
+    editing,
+    setEditing,
+    setHasChanges,
+    cancelCount,
+    resetEditingState,
+    shouldMountEditor,
+    canMountEditor,
+  } = useEditor({
+    spaceId: props.spaceId,
+    documentId,
+    documentType,
+    readonly: documentReadonly,
+    getEditorHtml: () => editor()?.getHTML() ?? null,
+    collaboration,
+    onSessionStarted: handleEditSessionStarted,
+    isolated: props.inPanel,
+  });
+
   resetEditingState();
 
   createEffect(
@@ -152,22 +173,6 @@ export function DocumentContent(props: Props) {
       maybeStartAutoEditMode();
     }),
   );
-
-  const collaboration = useCollaboration<DocumentPresenceState>({
-    spaceId: props.spaceId,
-    documentId,
-  });
-  provideCollaboration(collaboration);
-
-  const { editing, cancelCount, shouldMountEditor, canMountEditor } = useEditor({
-    spaceId: props.spaceId,
-    documentId,
-    documentType,
-    readonly: documentReadonly,
-    getEditorHtml: () => editor()?.getHTML() ?? null,
-    collaboration,
-    onSessionStarted: handleEditSessionStarted,
-  });
 
   function currentPresenceState(): DocumentPresenceState {
     const activeEditor = editor();
@@ -414,6 +419,7 @@ export function DocumentContent(props: Props) {
 
   function shouldAutoStartEditMode() {
     if (!canMountEditor()) return false;
+    if (props.inPanel) return true;
     if (!documentId()) return true;
     return documentData()?.publishedRev === null;
   }
@@ -442,8 +448,10 @@ export function DocumentContent(props: Props) {
   );
 
   onMount(() => {
-    extensions.setActiveCollaboration(collaboration.ydoc());
-    extensions.setActiveDocumentId(documentId() ?? null);
+    if (!props.inPanel) {
+      extensions.setActiveCollaboration(collaboration.ydoc());
+      extensions.setActiveDocumentId(documentId() ?? null);
+    }
 
     window.addEventListener("visibilitychange", handleVisibilityChange);
 
@@ -452,8 +460,10 @@ export function DocumentContent(props: Props) {
 
   onCleanup(() => {
     if (isServer) return;
-    extensions.setActiveCollaboration(null);
-    extensions.setActiveDocumentId(null);
+    if (!props.inPanel) {
+      extensions.setActiveCollaboration(null);
+      extensions.setActiveDocumentId(null);
+    }
     setCurrentEditor(undefined);
     collaboration.clearPresence();
     unregisterEditorActions();
@@ -467,13 +477,15 @@ export function DocumentContent(props: Props) {
       if (!doc) return;
       if (typeof doc.content === "string") setRenderedHtml(doc.content);
       maybeStartAutoEditMode();
-      const layout = Array.isArray(doc.properties?.layout)
-        ? doc.properties.layout[0]
-        : doc.properties?.layout;
-      const full = documentType() === "record" || layout === "full";
-      const container = document.querySelector<HTMLElement>("[data-layout]");
-      container?.classList.toggle("max-w-full", full);
-      container?.classList.toggle("max-w-(--document-width)", !full);
+      if (!props.inPanel) {
+        const layout = Array.isArray(doc.properties?.layout)
+          ? doc.properties.layout[0]
+          : doc.properties?.layout;
+        const full = documentType() === "record" || layout === "full";
+        const container = document.querySelector<HTMLElement>("[data-layout]");
+        container?.classList.toggle("max-w-full", full);
+        container?.classList.toggle("max-w-(--document-width)", !full);
+      }
     }),
   );
 
@@ -502,7 +514,7 @@ export function DocumentContent(props: Props) {
 
   return (
     <>
-      <main class="relative mb-30 px-3">
+      <main class="relative mb-30 min-w-0 px-3">
         <Show when={supportsRichTextDocument()}>
           <div classList={{ "h-full": editing() }}>
             <document-view
@@ -546,7 +558,7 @@ export function DocumentContent(props: Props) {
         }}
       </Show>
 
-      <Show when={editing() && canMountEditor()}>
+      <Show when={editing() && canMountEditor() && !props.inPanel}>
         <document-statusbar class="pointer-events-none fixed inset-x-0 bottom-0 z-10 mx-auto hidden max-w-[calc(var(--document-width))] overflow-hidden px-xs pb-5 md:right-[calc(var(--inset-right)+var(--content-gutter))] md:left-[calc(var(--inset-left)+var(--content-gutter))] md:block" />
       </Show>
 

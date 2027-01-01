@@ -674,6 +674,7 @@ export interface ChatDocumentRef {
   id: string;
   title?: string;
   slug?: string;
+  properties?: Record<string, string | null>;
 }
 
 export interface AIChatMessage {
@@ -780,6 +781,7 @@ export interface ChatMessageRow {
     tool_calls?: Array<{ id: string; function: { name: string; arguments: string } }>;
     tool_call_id?: string;
     toolName?: string;
+    documents?: ChatDocumentRef[];
     thinking?: string | null;
     attachments?: AIChatMessage["attachments"];
     isError?: boolean;

@@ -212,11 +212,11 @@ export function PropertyChip(props: Props) {
   });
 
   const chipClass = () => ({
-    "text-interactive flex max-w-full items-center gap-4xs py-7xs pl-5xs pr-4xs rounded-md border transition-colors": true,
+    "text-interactive flex h-7 max-w-full items-center gap-4xs pl-1.5 pr-2 rounded-md border transition-colors": true,
     "bg-accent-soft hover:bg-accent-softer border-accent-line":
       props.variant === "special",
     "bg-surface hover:bg-surface-hover border-line-strong": props.variant === "default",
-    "h-7 border-transparent hover:bg-surface-hover": props.variant === "quiet",
+    "border-transparent hover:bg-surface-hover": props.variant === "quiet",
     "min-w-0 flex-1": !!props.sheet,
     "cursor-pointer": !!props.property && !props.readonly,
     "cursor-default": !props.property || !!props.readonly,

@@ -545,7 +545,7 @@ export function DocumentProperties(props: Props) {
                 icon="add"
                 ariaLabel={t("New property")}
                 tooltipPos={props.layout === "toolbar" ? "bottom" : undefined}
-                class={`w-full justify-center border-transparent! bg-transparent! hover:bg-surface-hover! [&_svg]:text-ink-subtle hover:[&_svg]:text-ink ${props.layout === "toolbar" ? "w-7! px-0!" : ""}`}
+                class={`h-7! w-7! justify-center border-transparent! bg-transparent! px-0! hover:bg-surface-hover! [&_svg]:text-ink-subtle hover:[&_svg]:text-ink`}
                 onClick={() => setIsCreatePopoverOpen(!isCreatePopoverOpen())}
               />
             }

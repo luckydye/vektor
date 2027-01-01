@@ -146,11 +146,28 @@ function parseJsonObject(text: string): Record<string, unknown> | null {
 
 function propertyText(value: unknown): string | undefined {
   if (typeof value === "string") return value.trim() || undefined;
-  if (Array.isArray(value) && value.every((item) => typeof item === "string"))
-    return value.join(", ").trim() || undefined;
+  if (typeof value === "number" || typeof value === "boolean") return String(value);
+  if (Array.isArray(value)) {
+    const items = value
+      .map((item) => propertyText(item))
+      .filter((item): item is string => item !== undefined);
+    return items.length ? items.join(", ") : undefined;
+  }
   if (value && typeof value === "object" && "value" in value)
     return propertyText((value as { value: unknown }).value);
   return undefined;
+}
+
+function normalizePropertyPatch(raw: unknown): Record<string, string | null> | undefined {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return undefined;
+  const normalized: Record<string, string | null> = {};
+  let hasAny = false;
+  for (const [key, value] of Object.entries(raw)) {
+    if (key.startsWith("_")) continue;
+    normalized[key] = value === null ? null : (propertyText(value) ?? null);
+    hasAny = true;
+  }
+  return hasAny ? normalized : undefined;
 }
 
 function collectDocumentRefs(value: unknown, found: Map<string, ChatDocumentRef>): void {
@@ -229,6 +246,10 @@ function changedDocumentsIn(
       properties && typeof properties === "object" && !Array.isArray(properties)
         ? propertyText((properties as Record<string, unknown>).title)
         : undefined;
+    const propertyChanges =
+      name === "update_document_properties"
+        ? normalizePropertyPatch(properties)
+        : undefined;
     const reported = mentioned.get(documentId);
     const earlier = known.get(documentId);
     const reportedSlug =
@@ -238,6 +259,7 @@ function changedDocumentsIn(
         id: documentId,
         title: reported?.title ?? argumentTitle ?? earlier?.title,
         slug: reported?.slug ?? reportedSlug ?? earlier?.slug,
+        ...(propertyChanges ? { properties: propertyChanges } : {}),
       },
     ]);
   }
@@ -283,7 +305,9 @@ function rowsToMessages(rows: ChatMessageRow[]): AIChatMessage[] {
         proposal.previous = previousRole(row.content);
         return [];
       }
-      const documents = changed.get(row);
+      const documents = metadata.documents?.length
+        ? metadata.documents
+        : changed.get(row);
       const connect = metadata.isError
         ? null
         : connectRequestIn(metadata.toolName, row.content);

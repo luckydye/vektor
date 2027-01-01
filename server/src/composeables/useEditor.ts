@@ -51,13 +51,17 @@ type UseEditorOptions = {
   getEditorHtml: () => string | null;
   collaboration: Pick<CollaborationSession, "joinUntilReady" | "leave">;
   onSessionStarted?: () => void;
+  /** Keep editing state local to this editor instead of the page-wide singleton (e.g. docked panels). */
+  isolated?: boolean;
 };
 
 type EditorState = {
   editing: typeof editing;
+  setEditing: typeof setEditing;
   saveStatus: typeof saveStatus;
   saveError: typeof saveError;
   hasChanges: typeof hasChanges;
+  setHasChanges: typeof setHasChanges;
   cancelCount: typeof cancelCount;
   resetEditingState: typeof resetEditingState;
   shouldMountEditor: Accessor<boolean>;
@@ -78,14 +82,36 @@ export function useEditor(options?: UseEditorOptions): EditorState | DocumentEdi
   if (!options) {
     return {
       editing,
+      setEditing,
       saveStatus,
       saveError,
       hasChanges,
+      setHasChanges,
       cancelCount,
       resetEditingState,
       shouldMountEditor,
     };
   }
+
+  const [localEditing, setLocalEditing] = options.isolated
+    ? createSignal(false)
+    : [editing, setEditing];
+  const [localSaveStatus, setLocalSaveStatus] = options.isolated
+    ? createSignal<SaveStatus | "">("")
+    : [saveStatus, setSaveStatus];
+  const [localSaveError, setLocalSaveError] = options.isolated
+    ? createSignal<Error | null>(null)
+    : [saveError, setSaveError];
+  const [localHasChanges, setLocalHasChanges] = options.isolated
+    ? createSignal(false)
+    : [hasChanges, setHasChanges];
+  const [localCancelCount] = options.isolated ? createSignal(0) : [cancelCount];
+  const resetLocalEditingState = () => {
+    setLocalEditing(false);
+    setLocalSaveStatus("");
+    setLocalSaveError(null);
+    setLocalHasChanges(false);
+  };
 
   const {
     spaceId,
@@ -137,38 +163,40 @@ export function useEditor(options?: UseEditorOptions): EditorState | DocumentEdi
   }
 
   async function finishEditing(mode: SaveMode) {
-    if (saveStatus() === "saving") return;
+    if (localSaveStatus() === "saving") return;
     clearSaveStatusTimer();
-    setSaveStatus("saving");
-    setSaveError(null);
+    setLocalSaveStatus("saving");
+    setLocalSaveError(null);
 
     const content = getEditorHtml();
     if (!content) {
-      setSaveStatus("idle");
+      setLocalSaveStatus("idle");
       return;
     }
 
     try {
       if (mode === "template") await markAsTemplate();
       if (!(await saveDocument(content, { publish: true }))) {
-        setSaveStatus("error");
-        setSaveError(new Error(documentSaveError() ?? "Could not publish the document"));
+        setLocalSaveStatus("error");
+        setLocalSaveError(
+          new Error(documentSaveError() ?? "Could not publish the document"),
+        );
         return;
       }
     } catch (error) {
       const failure = error instanceof Error ? error : new Error(String(error));
-      setSaveStatus("error");
-      setSaveError(failure);
+      setLocalSaveStatus("error");
+      setLocalSaveError(failure);
       toast.error(failure.message);
       return;
     }
 
-    setEditing(false);
-    setHasChanges(false);
-    setSaveStatus("saved");
+    setLocalEditing(false);
+    setLocalHasChanges(false);
+    setLocalSaveStatus("saved");
     saveStatusTimer = setTimeout(() => {
-      if (saveStatus() === "saved") {
-        setSaveStatus("idle");
+      if (localSaveStatus() === "saved") {
+        setLocalSaveStatus("idle");
       }
     }, 2000);
 
@@ -177,6 +205,7 @@ export function useEditor(options?: UseEditorOptions): EditorState | DocumentEdi
   }
 
   function registerSaveActions() {
+    if (options?.isolated) return;
     Actions.register("document:save:publish", {
       title: "Publish Document",
       description: "Publish current document and exit edit mode",
@@ -187,12 +216,13 @@ export function useEditor(options?: UseEditorOptions): EditorState | DocumentEdi
   }
 
   function unregisterSaveActions() {
+    if (options?.isolated) return;
     Actions.unregister("document:save:publish");
     setSessionOpen(false);
   }
 
   createEffect(() => {
-    if (!sessionOpen() || !documentId() || isTemplate()) return;
+    if (options?.isolated || !sessionOpen() || !documentId() || isTemplate()) return;
 
     Actions.register("document:save:template", {
       title: "Publish as template",
@@ -211,8 +241,8 @@ export function useEditor(options?: UseEditorOptions): EditorState | DocumentEdi
     if (!canMountEditor()) return;
     sessionActive = true;
     sessionDocumentId = documentId();
-    setSaveStatus("");
-    setSaveError(null);
+    setLocalSaveStatus("");
+    setLocalSaveError(null);
     registerSaveActions();
     try {
       await collaboration.joinUntilReady();
@@ -220,14 +250,14 @@ export function useEditor(options?: UseEditorOptions): EditorState | DocumentEdi
       if (error instanceof CollaborationJoinAbandoned) return;
       if (session === editorSession) {
         const failure = error instanceof Error ? error : new Error(String(error));
-        setSaveStatus("error");
-        setSaveError(failure);
+        setLocalSaveStatus("error");
+        setLocalSaveError(failure);
         toast.error(`Could not start editing: ${failure.message}`);
-        setEditing(false);
+        setLocalEditing(false);
       }
       return;
     }
-    if (!editing() || session !== editorSession) return;
+    if (!localEditing() || session !== editorSession) return;
 
     setShouldMountEditor(true);
     onSessionStarted?.();
@@ -244,13 +274,13 @@ export function useEditor(options?: UseEditorOptions): EditorState | DocumentEdi
 
   createEffect(
     on([documentSaveStatus, documentSaveError], ([status, error]) => {
-      setSaveStatus(status);
-      setSaveError(error ? new Error(error) : null);
+      setLocalSaveStatus(status);
+      setLocalSaveError(error ? new Error(error) : null);
     }),
   );
 
   createEffect(
-    on(editing, (isEditing) => {
+    on(localEditing, (isEditing) => {
       if (isEditing) {
         void startEditorSession();
         return;
@@ -266,7 +296,7 @@ export function useEditor(options?: UseEditorOptions): EditorState | DocumentEdi
       if (sessionActive && sessionDocumentId === currentDocumentId) return;
 
       stopEditorSession();
-      if (editing()) {
+      if (localEditing()) {
         void startEditorSession();
       }
     }),
@@ -279,12 +309,14 @@ export function useEditor(options?: UseEditorOptions): EditorState | DocumentEdi
   });
 
   return {
-    editing,
-    saveStatus,
-    saveError,
-    hasChanges,
-    cancelCount,
-    resetEditingState,
+    editing: localEditing,
+    setEditing: setLocalEditing,
+    saveStatus: localSaveStatus,
+    saveError: localSaveError,
+    hasChanges: localHasChanges,
+    setHasChanges: setLocalHasChanges,
+    cancelCount: localCancelCount,
+    resetEditingState: resetLocalEditingState,
     shouldMountEditor,
     canMountEditor,
     finishEditing,

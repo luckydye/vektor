@@ -610,8 +610,8 @@ export function DocumentActions(props: Props) {
         />
         <ContextMenu
           ariaLabel={t("Document actions")}
-          triggerVariant="outline"
-          triggerClass="h-9 w-9 justify-center rounded-control! px-0 text-ink-muted!"
+          triggerVariant="ghost"
+          triggerClass="h-8 w-8 justify-center rounded-control! px-0 text-ink-subtle! hover:text-ink!"
         >
           <Show when={showTableOfContents()}>
             <ContextMenuItem onClick={toggleTableOfContentsFromMenu}>

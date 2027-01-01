@@ -2,8 +2,8 @@ import { type AcpStream, acpHttpClient, acpUpdateReader } from "@vektorapp/agent
 import type { Accessor } from "solid-js";
 import type { SetStoreFunction } from "solid-js/store";
 import { produce } from "solid-js/store";
-import type { AgentEvent, ScreenEvent } from "#agent/agent.ts";
-import { type AIChatMessage, api } from "#api/client.ts";
+import type { AgentEvent, DocumentChangeEvent, ScreenEvent } from "#agent/agent.ts";
+import { type AIChatMessage, api, type ChatDocumentRef } from "#api/client.ts";
 import type { ApprovalDecision, ApprovalRequest } from "#chat/approvals.ts";
 import { connectRequestIn } from "#utils/connectRequest.ts";
 import { startedTaskIn } from "#utils/subagentTask.ts";
@@ -104,6 +104,7 @@ export function useAIChat(options: {
 
   function appendToolEventMessage(
     event: Extract<AgentEvent, { type: "tool_call" | "tool_result" }>,
+    documents?: ChatDocumentRef[],
   ) {
     const connect =
       event.type === "tool_result" && !event.isError
@@ -117,6 +118,7 @@ export function useAIChat(options: {
       role: connect ? "connect" : task ? "task" : "tool",
       ...(connect ? { connect } : {}),
       ...(task ? { task } : {}),
+      ...(documents?.length ? { documents } : {}),
       content: event.type === "tool_call" ? event.toolArguments : event.content,
       timestamp: Date.now(),
       toolName: event.toolName,
@@ -174,6 +176,7 @@ export function useAIChat(options: {
     event: AgentEvent,
     assistantMessageIndex: MessageIndex,
     thinkingState: { separate: boolean },
+    pendingDocuments: ChatDocumentRef[],
   ) {
     if (event.type === "text") {
       clearTransientStatusMessages();
@@ -199,6 +202,9 @@ export function useAIChat(options: {
           runner: event.runner,
         },
       });
+    } else if (event.type === "document_change") {
+      pendingDocuments.push(event.change);
+      return;
     } else if (event.type === "approval_request") {
       const { id, action, details, expiresAt } = event;
       assistantMessageIndex.value = null;
@@ -221,8 +227,13 @@ export function useAIChat(options: {
       thinkingState.separate = true;
       if (event.type === "tool_call") {
         clearTransientStatusMessages();
+        pendingDocuments.length = 0;
+        appendToolEventMessage(event);
+      } else {
+        const documents = pendingDocuments.length ? [...pendingDocuments] : undefined;
+        pendingDocuments.length = 0;
+        appendToolEventMessage(event, documents);
       }
-      appendToolEventMessage(event);
     }
     options.scrollToBottomIfFollowing();
   }
@@ -328,6 +339,7 @@ export function useAIChat(options: {
     abortController = controller;
     const assistantMessageIndex: MessageIndex = { value: null };
     const thinkingState = { separate: false };
+    const pendingDocuments: ChatDocumentRef[] = [];
 
     const finishTurnVisuals = () => {
       if (options.currentSessionId() !== sessionId) return;
@@ -345,13 +357,16 @@ export function useAIChat(options: {
     try {
       const onEvent = (event: AgentEvent | null) => {
         if (!event || options.currentSessionId() !== sessionId) return;
-        applyStreamEvent(event, assistantMessageIndex, thinkingState);
+        applyStreamEvent(event, assistantMessageIndex, thinkingState, pendingDocuments);
       };
       const readUpdate = acpUpdateReader();
       await (await stream).read({
         onUpdate: (update) => onEvent(readUpdate(update)),
         onNotification: (method, params) => {
           if (method === "vektor/screen") onEvent(params as ScreenEvent);
+          if (method === "vektor/document_change") {
+            onEvent(params as DocumentChangeEvent);
+          }
           if (method === "vektor/approval") {
             onEvent(params as ApprovalRequest | ApprovalDecision);
           }
