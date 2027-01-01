@@ -1,7 +1,7 @@
 import { highestPermission, Permission } from "#acl/permissions.ts";
+import { quotaDefinition } from "#quota/registry.ts";
 import { isHexColor } from "#utils/color.ts";
 import { isSafeUploadedImageUrl } from "#utils/html.ts";
-import { quotaDefinition } from "#quota/registry.ts";
 import { parseAppRouteId, parseSidebarLayout } from "#utils/spaceLayout.ts";
 
 export const spacePreferenceKeys = {

@@ -1,10 +1,10 @@
 import { callModel } from "@vektorapp/agent";
-import { reserveQuota } from "#quota/client.ts";
-import { quotaKeys } from "#quota/registry.ts";
 import { invoke } from "#core/client.ts";
 import { resolveUserAIProvider } from "#integrations/aiProvider.ts";
 import { providerFetch } from "#integrations/providerFetch.ts";
 import { appLogger } from "#observability/logger.ts";
+import { reserveQuota } from "#quota/client.ts";
+import { quotaKeys } from "#quota/registry.ts";
 import type { ModelAccess } from "#services/services.ts";
 
 const IDLE_DELAY_MS = 10 * 60 * 1000;

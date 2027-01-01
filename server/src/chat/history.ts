@@ -12,8 +12,6 @@ import {
   sourceOfEventAuthor,
 } from "#acl/permissions.ts";
 import type { AgentEvent } from "#agent/agent.ts";
-import { reserveQuota } from "#quota/client.ts";
-import { quotaKeys } from "#quota/registry.ts";
 import { CANVAS_COMMENT_SESSION_TITLE } from "#canvas/comments.ts";
 import { canBeWoken, isSubagent } from "#chat/subagents.ts";
 import { invoke } from "#core/client.ts";
@@ -27,6 +25,8 @@ import { listExtensions } from "#extensions/store.ts";
 import { blobs } from "#files/blobs.ts";
 import { resolveUserAIProvider } from "#integrations/aiProvider.ts";
 import { providerFetch } from "#integrations/providerFetch.ts";
+import { reserveQuota } from "#quota/client.ts";
+import { quotaKeys } from "#quota/registry.ts";
 import type { RunnerTarget } from "#runners/contract.ts";
 import { agentRunners, runnerTarget } from "#runners/runners.ts";
 import { targetFacts } from "#runners/targets.ts";

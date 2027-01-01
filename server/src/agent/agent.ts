@@ -11,8 +11,6 @@ import type { AgentSpace } from "#agent/toolkit/config.ts";
 import type { ConnectOffer } from "#agent/tools/connectIntegration.ts";
 import type { ScreenContext } from "#agent/tools/readScreen.ts";
 import type { SubagentThreads } from "#agent/tools/subagents.ts";
-import { reserveQuota } from "#quota/client.ts";
-import { quotaKeys } from "#quota/registry.ts";
 import {
   type ApprovalDecision,
   type ApprovalRequest,
@@ -24,6 +22,8 @@ import type { ChatDocumentChange } from "#core/types.ts";
 import { getExtensionPackage, listExtensions } from "#extensions/store.ts";
 import { type McpToolRef, mcpSurface, runMcpTool } from "#integrations/mcp/servers.ts";
 import { runJob } from "#jobs/run.ts";
+import { reserveQuota } from "#quota/client.ts";
+import { quotaKeys } from "#quota/registry.ts";
 import type { AgentProcess, Services } from "#services/services.ts";
 import { spacePreferenceKeys } from "#utils/spacePreferences.ts";
 import type {

@@ -12,13 +12,13 @@ import type { ApiRouteHandler } from "#api/server/types.ts";
 import { coreTx, invoke } from "#core/client.ts";
 import type { QuotaUsage } from "#core/types.ts";
 import {
-  quotaPreferenceKey,
   type QuotaDefinition,
   type QuotaKey,
+  quotaPreferenceKey,
 } from "#quota/registry.ts";
 import { forgetSpaceQuotas, resolveSpaceQuotas } from "#quota/resolver.ts";
-import { indexSpacePreferences } from "#spaces/spaces.ts";
 import type { Services } from "#services/services.ts";
+import { indexSpacePreferences } from "#spaces/spaces.ts";
 
 interface QuotaLimitView {
   key: string;

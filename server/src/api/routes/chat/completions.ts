@@ -6,14 +6,14 @@ import {
 } from "@vektorapp/agent";
 import { authenticateJobTokenOrSpaceRole } from "#acl/guards.ts";
 import { Permission } from "#acl/permissions.ts";
-import { reserveQuota } from "#quota/client.ts";
-import { quotaKeys } from "#quota/registry.ts";
 import { errorResponse, parseJsonBody, withApiErrorHandling } from "#api/http.ts";
 import type { ApiRouteHandler } from "#api/server/types.ts";
 import { requireSpaceHeader } from "#api/tokenSpace.ts";
 import { getAIProvider } from "#integrations/aiConfig.ts";
 import { providerFetch } from "#integrations/providerFetch.ts";
 import { appLogger } from "#observability/logger.ts";
+import { reserveQuota } from "#quota/client.ts";
+import { quotaKeys } from "#quota/registry.ts";
 import { SsrfError } from "#utils/ssrf.ts";
 
 /**

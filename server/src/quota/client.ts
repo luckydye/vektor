@@ -1,6 +1,6 @@
 import type { SettleTokens } from "@vektorapp/agent";
 import { invoke } from "#core/client.ts";
-import { type QuotaKey } from "./registry.ts";
+import type { QuotaKey } from "./registry.ts";
 
 export async function reserveQuota(
   spaceId: string,
