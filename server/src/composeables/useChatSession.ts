@@ -158,9 +158,7 @@ function propertyText(value: unknown): string | undefined {
   return undefined;
 }
 
-function normalizePropertyPatch(
-  raw: unknown,
-): Record<string, string | null> | undefined {
+function normalizePropertyPatch(raw: unknown): Record<string, string | null> | undefined {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return undefined;
   const normalized: Record<string, string | null> = {};
   let hasAny = false;

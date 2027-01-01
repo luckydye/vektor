@@ -398,10 +398,10 @@ function documentChangesByToolCall(
           : undefined;
       docs.set(change.id, {
         id: change.id,
-        ...(change.title ?? earlier?.title
+        ...((change.title ?? earlier?.title)
           ? { title: change.title ?? earlier?.title }
           : {}),
-        ...(change.slug ?? earlier?.slug ? { slug: change.slug ?? earlier?.slug } : {}),
+        ...((change.slug ?? earlier?.slug) ? { slug: change.slug ?? earlier?.slug } : {}),
         ...(properties ? { properties } : {}),
       });
     }

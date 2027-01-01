@@ -36,6 +36,13 @@ export function TitleEditor(props: Props) {
     Boolean(props.initialEditMode && props.canEdit),
   );
   let inputEl: HTMLInputElement | undefined;
+  let textareaEl: HTMLTextAreaElement | undefined;
+
+  function syncTextareaHeight() {
+    if (!textareaEl) return;
+    textareaEl.style.height = "auto";
+    textareaEl.style.height = `${textareaEl.scrollHeight}px`;
+  }
 
   createEffect(
     on(
@@ -47,7 +54,12 @@ export function TitleEditor(props: Props) {
 
   createEffect(() => {
     if (!isEditing()) return;
-    inputEl?.focus({ preventScroll: true });
+    if (variant() === "breadcrumb") {
+      inputEl?.focus({ preventScroll: true });
+    } else {
+      syncTextareaHeight();
+      textareaEl?.focus({ preventScroll: true });
+    }
   });
 
   function startEditing() {
@@ -94,11 +106,11 @@ export function TitleEditor(props: Props) {
   const displayClasses = () =>
     variant() === "breadcrumb"
       ? "group flex h-7 items-center rounded-md px-2 pt-px font-normal text-ink transition-[background-color,box-shadow]"
-      : "group flex items-center gap-2 rounded-control px-1 font-semibold text-title text-ink transition-colors";
+      : "group relative block w-full rounded-control px-1 font-semibold text-title text-ink transition-colors";
   const inputClasses = () =>
     variant() === "breadcrumb"
       ? "h-7 [field-sizing:content] rounded-md bg-surface px-2 font-normal text-ink outline-none ring-1 ring-accent ring-inset transition-[background-color,box-shadow] placeholder:text-ink-subtle"
-      : "flex-1 rounded-control bg-surface-sunken px-1 font-semibold text-title text-ink outline-none transition-[background-color,box-shadow] placeholder:text-ink-subtle focus:ring-2 focus:ring-accent/30";
+      : "block w-full resize-none overflow-hidden rounded-control bg-surface-sunken px-1 py-0 font-semibold text-title text-ink outline-none transition-[background-color,box-shadow] placeholder:text-ink-subtle focus:ring-2 focus:ring-accent/30";
 
   return (
     <div
@@ -110,7 +122,10 @@ export function TitleEditor(props: Props) {
       <Show
         when={isEditing()}
         fallback={
-          <div data-document-id={props.documentId} class="pointer-events-auto">
+          <div
+            data-document-id={props.documentId}
+            class={cn("pointer-events-auto", variant() === "display" && "min-w-0 flex-1")}
+          >
             <Dynamic
               component={titleTag()}
               class={displayClasses()}
@@ -128,29 +143,60 @@ export function TitleEditor(props: Props) {
               <Show when={props.canEdit && variant() !== "breadcrumb"}>
                 <Icon
                   name="edit-entry"
-                  class="h-4 w-4 shrink-0 text-ink-subtle opacity-0 transition-opacity duration-150 group-hover:opacity-100"
+                  class="ml-2 inline-block h-4 w-4 align-middle text-ink-subtle opacity-0 transition-opacity duration-150 group-hover:opacity-100"
                 />
               </Show>
             </Dynamic>
           </div>
         }
       >
-        <input
-          ref={inputEl}
-          type="text"
-          placeholder="Untitled Document"
-          class={cn("pointer-events-auto", inputClasses())}
-          value={localTitle()}
-          onInput={(event) => setLocalTitle(event.currentTarget.value)}
-          onBlur={updateTitle}
-          onKeyDown={(event) => {
-            if (event.key === "Enter") void updateTitle();
-            else if (event.key === "Escape") {
-              event.preventDefault();
-              cancelEditing();
-            }
-          }}
-        />
+        <Show
+          when={variant() === "breadcrumb"}
+          fallback={
+            <textarea
+              ref={textareaEl}
+              rows={1}
+              placeholder="Untitled Document"
+              class={cn("pointer-events-auto", inputClasses())}
+              value={localTitle()}
+              onInput={(event) => {
+                const cleaned = event.currentTarget.value.replace(/\r?\n/g, " ");
+                if (cleaned !== event.currentTarget.value) {
+                  event.currentTarget.value = cleaned;
+                }
+                setLocalTitle(cleaned);
+                syncTextareaHeight();
+              }}
+              onBlur={updateTitle}
+              onKeyDown={(event) => {
+                if (event.key === "Enter") {
+                  event.preventDefault();
+                  void updateTitle();
+                } else if (event.key === "Escape") {
+                  event.preventDefault();
+                  cancelEditing();
+                }
+              }}
+            />
+          }
+        >
+          <input
+            ref={inputEl}
+            type="text"
+            placeholder="Untitled Document"
+            class={cn("pointer-events-auto", inputClasses())}
+            value={localTitle()}
+            onInput={(event) => setLocalTitle(event.currentTarget.value)}
+            onBlur={updateTitle}
+            onKeyDown={(event) => {
+              if (event.key === "Enter") void updateTitle();
+              else if (event.key === "Escape") {
+                event.preventDefault();
+                cancelEditing();
+              }
+            }}
+          />
+        </Show>
       </Show>
     </div>
   );

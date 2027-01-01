@@ -1281,13 +1281,7 @@ export function AIChatMessages(props: Props) {
 
   function openDocumentLink(event: MouseEvent, document: ChatDocumentRef) {
     const open = props.onOpenDocument; // solid-reactivity-ok: event handler, re-reads per click
-    if (
-      !open ||
-      event.metaKey ||
-      event.ctrlKey ||
-      event.shiftKey ||
-      event.altKey
-    ) {
+    if (!open || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
       return;
     }
     event.preventDefault();
@@ -1298,8 +1292,7 @@ export function AIChatMessages(props: Props) {
     const documents = turnDocuments().get(message);
     if (!documents || !props.documentHref) return null;
     const hasPropertyChanges = documents.some(
-      (document) =>
-        document.properties && Object.keys(document.properties).length > 0,
+      (document) => document.properties && Object.keys(document.properties).length > 0,
     );
     if (!hasPropertyChanges) {
       return (

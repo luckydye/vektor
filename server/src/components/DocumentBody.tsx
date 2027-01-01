@@ -34,6 +34,7 @@ const RichTextDocumentView: Component<Props> = (props) => (
     initialHtml={props.content}
     documentType={props.documentType}
     readonly={props.readonly}
+    inPanel={props.fill}
   />
 );
 

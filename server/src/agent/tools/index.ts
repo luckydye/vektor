@@ -167,9 +167,7 @@ function propertyText(value: unknown): string | undefined {
   return undefined;
 }
 
-function normalizePropertyPatch(
-  raw: unknown,
-): Record<string, string | null> | undefined {
+function normalizePropertyPatch(raw: unknown): Record<string, string | null> | undefined {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return undefined;
   const normalized: Record<string, string | null> = {};
   let hasAny = false;
@@ -250,9 +248,7 @@ async function reportDocumentChange(
   const reported = mentioned.get(documentId);
   const cached = config.knownDocuments?.get(documentId);
   const resultSlug =
-    resultRecord && typeof resultRecord.slug === "string"
-      ? resultRecord.slug
-      : undefined;
+    resultRecord && typeof resultRecord.slug === "string" ? resultRecord.slug : undefined;
 
   let title = reported?.title ?? argTitle ?? cached?.title;
   let slug = reported?.slug ?? resultSlug ?? cached?.slug;
