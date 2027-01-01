@@ -34,8 +34,7 @@ export function parseDraggedDocument(
     return null;
   }
 
-  const parsed =
-    typeof address === "string" ? parseVektorDocumentAddress(address) : null;
+  const parsed = typeof address === "string" ? parseVektorDocumentAddress(address) : null;
   if (!parsed?.documentId) return null;
   if (parsed.origin !== window.location.origin) return null;
   if (expectedSpaceId && parsed.spaceId !== expectedSpaceId) return null;
@@ -60,9 +59,7 @@ export function openDocumentPanel(documentId: string, side: PanelSide): void {
 }
 
 export function closeDocumentPanel(documentId: string): void {
-  setPanels((current) =>
-    current.filter((entry) => entry.documentId !== documentId),
-  );
+  setPanels((current) => current.filter((entry) => entry.documentId !== documentId));
 }
 
 export function useDocumentPanels() {

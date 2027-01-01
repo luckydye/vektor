@@ -1,11 +1,4 @@
-import {
-  createEffect,
-  createSignal,
-  For,
-  onCleanup,
-  onMount,
-  Show,
-} from "solid-js";
+import { createEffect, createSignal, For, onCleanup, onMount, Show } from "solid-js";
 import { useDocumentDrag } from "#composeables/useDocumentDrag.ts";
 import {
   type PanelSide,
@@ -137,9 +130,7 @@ export function DocumentPanels() {
                         style={{
                           ...verticalStyle(),
                           ...previewOffset(),
-                          width: isHovered()
-                            ? "min(380px, 38vw)"
-                            : "40px",
+                          width: isHovered() ? "min(380px, 38vw)" : "40px",
                         }}
                       >
                         <Show when={isHovered()}>
@@ -149,9 +140,7 @@ export function DocumentPanels() {
                               name={documentTypeIcon(dragged().type)}
                             />
                             <span>
-                              {side === "left"
-                                ? t("Open on left")
-                                : t("Open on right")}
+                              {side === "left" ? t("Open on left") : t("Open on right")}
                             </span>
                           </div>
                         </Show>
