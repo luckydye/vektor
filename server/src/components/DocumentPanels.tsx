@@ -42,10 +42,7 @@ export function DocumentPanels() {
   const canDock = () =>
     hasRoom() &&
     viewport().width >=
-      insets().sidebar +
-        MIN_CONTENT_PANE_WIDTH +
-        MIN_DOCKED_PANEL_WIDTH +
-        DOCK_MARGIN;
+      insets().sidebar + MIN_CONTENT_PANE_WIDTH + MIN_DOCKED_PANEL_WIDTH + DOCK_MARGIN;
 
   createEffect(() => {
     if (!draggedDocument() || !canDock()) {

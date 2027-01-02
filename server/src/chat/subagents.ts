@@ -165,8 +165,7 @@ export function subagentReport(
   outcome: SubagentOutcome,
 ): NewChatMessage {
   const answer = rows.findLast(
-    (row) =>
-      row.role === "assistant" && row.content.trim() && !row.metadata?.stopped,
+    (row) => row.role === "assistant" && row.content.trim() && !row.metadata?.stopped,
   )?.content;
   const askedByChat = batch.some((row) => row.metadata.fromBot);
   return {

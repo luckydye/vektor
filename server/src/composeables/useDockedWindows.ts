@@ -46,10 +46,7 @@ export function resolveDockedWidths(
     const count = nextLeft + nextRight;
     const gutters = (count + 1) * DOCK_GUTTER;
     const minNeeded =
-      sidebarWidth +
-      MIN_CONTENT_PANE_WIDTH +
-      gutters +
-      count * MIN_DOCKED_PANEL_WIDTH;
+      sidebarWidth + MIN_CONTENT_PANE_WIDTH + gutters + count * MIN_DOCKED_PANEL_WIDTH;
     if (minNeeded <= viewportWidth) {
       selected.add(w.id);
       selectedLeft = nextLeft;

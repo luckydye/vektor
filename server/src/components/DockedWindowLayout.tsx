@@ -1,8 +1,5 @@
 import { createEffect, createMemo, createSignal, onCleanup, onMount } from "solid-js";
-import {
-  resolveDockedWidths,
-  useDockedWindows,
-} from "#composeables/useDockedWindows.ts";
+import { resolveDockedWidths, useDockedWindows } from "#composeables/useDockedWindows.ts";
 import { useMediaQuery } from "#composeables/useIsDesktop.ts";
 import { useVisualViewport } from "#composeables/useVisualViewport.ts";
 import { getInsets, onInsets, setDockInsets } from "#utils/insets.ts";
@@ -22,12 +19,7 @@ export function DockedWindowLayout() {
   });
 
   const resolvedWidths = createMemo(() =>
-    resolveDockedWidths(
-      leftWindows(),
-      rightWindows(),
-      viewport().width,
-      sidebarWidth(),
-    ),
+    resolveDockedWidths(leftWindows(), rightWindows(), viewport().width, sidebarWidth()),
   );
 
   const visibleLeft = createMemo(() =>
@@ -62,8 +54,7 @@ export function DockedWindowLayout() {
       .join(",")}|${visibleRight()
       .map((w) => w.id)
       .join(",")}`;
-    const animate =
-      previousLayoutKey !== undefined && layoutKey !== previousLayoutKey;
+    const animate = previousLayoutKey !== undefined && layoutKey !== previousLayoutKey;
     previousLayoutKey = layoutKey;
     setDockInsets(leftDock(), rightDock(), animate);
   });

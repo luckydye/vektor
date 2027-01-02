@@ -96,19 +96,13 @@ export function DockedPanel(props: Props) {
   }
 
   const resolvedDockedWidths = createMemo(() =>
-    resolveDockedWidths(
-      leftWindows(),
-      rightWindows(),
-      viewport().width,
-      sidebarOffset(),
-    ),
+    resolveDockedWidths(leftWindows(), rightWindows(), viewport().width, sidebarOffset()),
   );
 
   const isVisibleOnDesktop = createMemo(
     () =>
       isOpen() &&
-      (mode() !== "docked" ||
-        (hasRoom() && resolvedDockedWidths().has(props.id))),
+      (mode() !== "docked" || (hasRoom() && resolvedDockedWidths().has(props.id))),
   );
 
   const width = createMemo(() => {
@@ -331,10 +325,7 @@ export function DockedPanel(props: Props) {
         // Keep other docked panels at their starting width unless we need to borrow
         // space from them to stay within the viewport budget.
         let remainingBudget = Math.max(minOthers, budget - newW);
-        const totalStartOthers = resizeStartOthers.reduce(
-          (sum, w) => sum + w.width,
-          0,
-        );
+        const totalStartOthers = resizeStartOthers.reduce((sum, w) => sum + w.width, 0);
         let overflow = Math.max(0, totalStartOthers - remainingBudget);
 
         for (const other of resizeStartOthers) {
