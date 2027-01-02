@@ -14,6 +14,7 @@ export type ManagedOptions = {
   manager: string[];
   runArgs: string[];
   resumeArgs: string[];
+  stopArgs: string[];
   persistent: boolean;
   env: Record<string, string>;
   files: Array<{ from: string; to: string }>;
@@ -49,8 +50,12 @@ async function run(argv: string[], stdin?: string): Promise<string> {
   return stdout.trim();
 }
 
-export async function stopEnvironment(manager: string[], id: string): Promise<void> {
-  await run([...manager, "stop", id]);
+export async function stopEnvironment(
+  manager: string[],
+  id: string,
+  stopArgs: string[] = [],
+): Promise<void> {
+  await run([...manager, "stop", id, ...stopArgs]);
 }
 
 function openScreen(manager: string[], id: string): ScreenSession {
@@ -99,9 +104,20 @@ const localPath = (path: string) =>
   path === "~" || path.startsWith("~/") ? join(homedir(), path.slice(1)) : path;
 
 const starting = new Set<string>();
+const open = new Map<string, number>();
 
 export function environmentInUse(name: string): boolean {
-  return starting.has(name);
+  return starting.has(name) || (open.get(name) ?? 0) > 0;
+}
+
+function retainEnvironment(name: string) {
+  open.set(name, (open.get(name) ?? 0) + 1);
+}
+
+function releaseEnvironment(name: string) {
+  const left = (open.get(name) ?? 0) - 1;
+  if (left > 0) open.set(name, left);
+  else open.delete(name);
 }
 
 export function managedAdapter(options: ManagedOptions): Adapter {
@@ -155,7 +171,7 @@ export function managedAdapter(options: ManagedOptions): Adapter {
         ? await startEnvironment(name)
         : lastLine(await run([...manager, "run", ...options.runArgs]));
       if (!id) throw new Error(`${manager[0]} run printed no environment id.`);
-      const stop = () => stopEnvironment(manager, id).catch(() => {});
+      const stop = () => stopEnvironment(manager, id, options.stopArgs).catch(() => {});
 
       try {
         for (const file of options.files) {
@@ -191,6 +207,8 @@ export function managedAdapter(options: ManagedOptions): Adapter {
             policy: { ...init.policy, workdir: cwd, autoApprove: true, readonly: false },
           },
         );
+        if (name) retainEnvironment(name);
+        let closed = false;
         return {
           ...session,
           async prompt(text, onUpdate) {
@@ -199,10 +217,13 @@ export function managedAdapter(options: ManagedOptions): Adapter {
           },
           screen: () => openScreen(manager, id),
           async close() {
+            if (closed) return;
+            closed = true;
             try {
               await session.close();
             } finally {
-              if (!name) await stop();
+              if (name) releaseEnvironment(name);
+              else await stop();
             }
           },
         };

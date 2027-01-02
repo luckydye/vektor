@@ -44,6 +44,7 @@ export const subagentTools = (subagents: SubagentThreads): AgentTool[] => [
           type: "boolean",
           description:
             "Run it on one of the space's nodes or other runners, for work that needs a real computer: its files, shell, programs or screen. " +
+            "On a node with a desktop, its screen is shown live in the chat and the people there can watch and use it. " +
             "The runner is picked for you and stays the same for later messages. It cannot use anybody's connected accounts there. Default false: it runs on the Vektor server, like you.",
         },
         wait,

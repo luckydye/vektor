@@ -114,6 +114,7 @@ const message = (error: unknown) =>
 
 async function reapEnvironments(
   managers: Record<string, string[]>,
+  stopArgs: string[],
   ttlMs: number,
 ): Promise<void> {
   for (const environment of environments()) {
@@ -125,7 +126,7 @@ async function reapEnvironments(
       `stopping environment ${environment.name} (${environment.manager}), idle since ${environment.usedAt.toISOString()}`,
     );
     try {
-      await stopEnvironment(manager, environment.id);
+      await stopEnvironment(manager, environment.id, stopArgs);
     } catch (error) {
       log(`could not stop ${environment.name}: ${message(error)}`);
       continue;
@@ -181,9 +182,11 @@ export async function commandNode(options: NodeOptions): Promise<void> {
 
   if (options.environmentTtlMs > 0 && Object.keys(options.managers).length > 0) {
     const reap = () =>
-      reapEnvironments(options.managers, options.environmentTtlMs).catch((error) =>
-        log(`environment reap failed: ${message(error)}`),
-      );
+      reapEnvironments(
+        options.managers,
+        options.managed.stopArgs,
+        options.environmentTtlMs,
+      ).catch((error) => log(`environment reap failed: ${message(error)}`));
     void reap();
     setInterval(() => void reap(), REAP_INTERVAL_MS).unref?.();
   }

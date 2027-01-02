@@ -214,6 +214,7 @@ export function runnerPrompt(
     list.map((row) => rowLine(row, names)).join("\n\n");
   const first = [
     subagentInstructions(botName),
+    "You work on a real computer with a graphical desktop. The people in the chat see a live view of its screen while you work, and can use its mouse and keyboard there. Use the desktop normally: start browsers and other GUI apps headed on the existing display (do not use headless mode or start an Xvfb display for work they should see). Anything people need to see, scan or interact with — logins, QR codes, CAPTCHAs, pages, dialogs — belongs in a visible window, kept open while it is needed. Headless is only for work nobody needs to watch.",
     "To show a screenshot or any other file, upload it with `upload_artifact` and put the returned url in your message.",
     ...(session.memory.trim() ? [`## Memory\n${session.memory.trim()}`] : []),
     `## This thread; answer what is new at its end\n${lines(rows.history)}`,

@@ -3,10 +3,10 @@
 How a CLI lets `vektor node` run agents in environments it manages (VMs, containers, remote boxes). The node is the only caller; the CLI needs nothing from Vektor. The verbs follow the shape of `vm`, so it works as it is.
 
 ```
-vektor node --cmd <name>="<agent command>" --manager <name>="<command...>" [--run-args "<args>"] [--resume-args "<args>"] [--persist-environments]
+vektor node --cmd <name>="<agent command>" --manager <name>="<command...>" [--run-args "<args>"] [--resume-args "<args>"] [--stop-args "<args>"] [--persist-environments]
 ```
 
-`<command...>` is the manager's command prefix, one or more words. The node adds the subcommands below; one adapter named `<name>` is offered to the server per `--manager`, running that name's `--cmd` inside the environment. A `--manager` without its `--cmd` is an error. Everything a manager needs (`--run-args`, `--resume-args`, `--env`, `--copy-file`, `--env-workdir`, `--persist-environments`, `--environment-ttl`) is shared by every `--manager` in one invocation; start a second node for a manager that needs different ones.
+`<command...>` is the manager's command prefix, one or more words. The node adds the subcommands below; one adapter named `<name>` is offered to the server per `--manager`, running that name's `--cmd` inside the environment. A `--manager` without its `--cmd` is an error. Everything a manager needs (`--run-args`, `--resume-args`, `--stop-args`, `--env`, `--copy-file`, `--env-workdir`, `--persist-environments`, `--environment-ttl`) is shared by every `--manager` in one invocation; start a second node for a manager that needs different ones.
 
 ## Subcommands
 
@@ -14,7 +14,7 @@ vektor node --cmd <name>="<agent command>" --manager <name>="<command...>" [--ru
 |---|---|---|
 | `<mgr> run [args...]` | Create and start an environment | Prints its id as the last line of stdout and exits 0 once a command can run inside. `args` are whatever `--run-args` gave (image, mounts, …). |
 | `<mgr> run <id> -- <argv...>` | Run a command inside | stdin, stdout and stderr pass through unchanged (the ACP pipe: line-delimited JSON-RPC). Runs in the environment's default directory. Ends when the command ends or the process is killed. Without this form the environment is left running and nothing else is printed on stdout. |
-| `<mgr> stop <id>` | Dispose of the environment | Called when a disposable session ends, not for a persistent one. It must not outlive a disposable session, so its `run` has to make an ephemeral environment. Idempotent; exit 0 if it is already gone. |
+| `<mgr> stop <id> [args...]` | Dispose of the environment | Called when a disposable session ends, not for a persistent one. It must not outlive a disposable session, so its `run` has to make an ephemeral environment. `args` are whatever `--stop-args` gave. Idempotent; exit 0 if it is already gone. |
 | `<mgr> stream <id>` | *Optional.* Stream the environment's screen and sound | Writes the media below to stdout until it is killed. Run once per viewer, so each starts with a keyframe. A non-zero exit means "not supported" or failed; its stderr is shown to the viewer. |
 | `<mgr> input <id>` | *Optional.* Drive the screen | Reads one JSON event per line from stdin until it closes. |
 
@@ -31,14 +31,15 @@ vektor node --cmd <name>="<agent command>" --manager <name>="<command...>" [--ru
 - If the environment went away, the node falls back to the create form and remembers it again.
 - Every create and resume rewrites the file, and every turn touches it, so its mtime is when the environment was last used.
 - The node does not call `stop` when a session ends, so the environment outlives the conversation. A manager with an idle policy (for example `vm`'s suspend-after-15-minutes) can park it, and the next session resumes it.
-- `vektor node` reaps environments idle longer than `--environment-ttl` (default `7d`; `7d`, `12h`, `30m`, `45s`, or `0` to keep them forever): at startup and hourly it runs `<mgr> stop <id>` and deletes the file. A failed `stop` keeps the file and retries next sweep. Environments whose manager is not part of the current `vektor node` are left alone.
+- `vektor node` reaps environments idle longer than `--environment-ttl` (default `7d`; `7d`, `12h`, `30m`, `45s`, or `0` to keep them forever): at startup and hourly it runs `<mgr> stop <id> <--stop-args>` and deletes the file. A failed `stop` keeps the file and retries next sweep. Environments whose manager is not part of the current `vektor node` are left alone.
 
-For `vm`, `--persist` and `--base` are create-only and fail on an existing VM, so put them in `--run-args` and only the start-safe flags in `--resume-args`:
+For `vm`, `--persist` and `--base` are create-only and fail on an existing VM, so put them in `--run-args` and only the start-safe flags in `--resume-args`. Stopping a persistent VM with plain `stop` only parks its disk; pass `--delete` so reaped environments are actually removed:
 
 ```
 vektor node --cmd opencode="opencode acp" --manager opencode=vm \
   --run-args "--persist --base vektor-agent --wait-network" \
   --resume-args "--wait-network" \
+  --stop-args "--delete" \
   --persist-environments
 ```
 
@@ -84,5 +85,5 @@ Environments are disposable, so the node auto-approves the agent's permission re
 ## Example: vm
 
 ```
-vektor node --cmd claude="claude acp" --manager claude=vm --run-args "--persist --base vektor-agent --wait-network" --resume-args "--wait-network" --persist-environments
+vektor node --cmd claude="claude acp" --manager claude=vm --run-args "--persist --base vektor-agent --wait-network" --resume-args "--wait-network" --stop-args "--delete" --persist-environments
 ```

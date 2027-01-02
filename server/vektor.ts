@@ -90,6 +90,7 @@ const NODE_BOOLEAN_FLAGS = new Set([
 const MANAGER_FLAGS = new Set([
   "run-args",
   "resume-args",
+  "stop-args",
   "env",
   "copy-file",
   "env-workdir",
@@ -179,6 +180,7 @@ function parseNodeArgs(args: string[]): NodeOptions {
       }),
       runArgs: one("run-args")?.split(/\s+/).filter(Boolean) ?? [],
       resumeArgs: one("resume-args")?.split(/\s+/).filter(Boolean) ?? [],
+      stopArgs: one("stop-args")?.split(/\s+/).filter(Boolean) ?? [],
       persistent: flags.has("persist-environments"),
       cwd: one("env-workdir"),
     },
@@ -198,7 +200,7 @@ Commands:
   vektor mcp
   vektor node [--name <name>] [--workdir <dir>] [--max-sessions <n>] [--shared]
               [--adapters <a,b>] [--cmd <name=command>]... [--readonly] [--auto-approve] [--allow-shell]
-              [--manager <name=command>]... [--run-args <args>] [--resume-args <args>] [--persist-environments]
+              [--manager <name=command>]... [--run-args <args>] [--resume-args <args>] [--stop-args <args>] [--persist-environments]
               [--env <NAME[=value]>]... [--copy-file <path>]... [--env-workdir <dir>] [--environment-ttl <7d|0>]
   vektor workflow run <docId> [--input key=value ...] [--node <name>] [--json]
   vektor workflow logs <runId>
