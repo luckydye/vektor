@@ -7,6 +7,7 @@ import {
 } from "#api/client.ts";
 import { useSpace } from "#composeables/useSpace.ts";
 import { useToast } from "#composeables/useToast.ts";
+import { billingUrl } from "#config";
 import { Button } from "./Button.tsx";
 import { SettingsSection } from "./SettingsSection.tsx";
 
@@ -164,6 +165,7 @@ export function SpaceLimits() {
     const space = currentSpace();
     return space?.userRole === Permission.OWNER ? space.id : null;
   });
+  const manageBillingUrl = billingUrl();
 
   createEffect(() => {
     const spaceId = ownedSpaceId();
@@ -261,6 +263,26 @@ export function SpaceLimits() {
         </div>
         <Show when={error()}>
           <p class="mt-3 text-danger-text text-ui-sm">{error()}</p>
+        </Show>
+        <Show when={manageBillingUrl}>
+          {(url) => (
+            <div class="mt-4 flex items-center justify-between gap-3 rounded-card border border-line bg-surface-elevated p-4">
+              <div class="min-w-0">
+                <p class="font-medium text-ink text-ui">Subscription &amp; plan</p>
+                <p class="mt-0.5 text-ink-subtle text-ui-sm">
+                  Manage your plan or raise your space limits.
+                </p>
+              </div>
+              <a
+                href={url()}
+                target="_blank"
+                rel="noopener noreferrer"
+                class="button-secondary button-small shrink-0"
+              >
+                Manage plan
+              </a>
+            </div>
+          )}
         </Show>
       </Show>
     </SettingsSection>

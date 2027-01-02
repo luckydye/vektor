@@ -16,6 +16,7 @@ declare namespace App {
     VEKTOR_SPACES_OVERVIEW?: string;
     VEKTOR_EXTENSION_ALLOWED_SOURCES?: string;
     VEKTOR_MARKETPLACE_ENABLED?: string;
+    VEKTOR_BILLING_URL?: string;
     VEKTOR_TRANSCRIBE_ENABLED?: string;
   };
 

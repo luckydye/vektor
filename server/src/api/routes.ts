@@ -11,6 +11,8 @@ import * as marketplaceExtensions from "./routes/marketplace/extensions.ts";
 import * as mcp from "./routes/mcp.ts";
 import * as openapi from "./routes/openapi.ts";
 import * as proxyMedia from "./routes/proxy-media.ts";
+import * as quotaPolicies from "./routes/quota-policies.ts";
+import * as quotaPolicyRoute from "./routes/quota-policy.ts";
 import * as crossSpaceSearch from "./routes/search.ts";
 import * as spaceSlug from "./routes/space-slug.ts";
 import * as accessToken from "./routes/spaces/access-token.ts";
@@ -355,6 +357,11 @@ export const apiRoutes: ApiRoute[] = [
   { pattern: "/api/v1/openapi.json", module: openapi },
 
   { pattern: "/api/v1/proxy-media", module: proxyMedia },
+  { pattern: "/api/v1/quota-policies", module: quotaPolicies },
+  {
+    pattern: "/api/v1/quota-policies/[scope]/[subjectId]",
+    module: quotaPolicyRoute,
+  },
   { pattern: "/api/v1/search", module: crossSpaceSearch },
   { pattern: "/api/v1/space-slugs/[slug]", module: spaceSlug },
   { pattern: "/api/v1/transcribe", module: transcribe },

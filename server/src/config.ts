@@ -119,6 +119,8 @@ export function config() {
       SPACE_CREATION_GROUPS: process.env.VEKTOR_SPACE_CREATION_GROUPS,
 
       ADMIN_GROUPS: process.env.VEKTOR_ADMIN_GROUPS,
+      ADMIN_TOKEN: process.env.VEKTOR_ADMIN_TOKEN,
+      BILLING_URL: process.env.VEKTOR_BILLING_URL,
 
       GOOGLE_CLIENT_ID: process.env.GOOGLE_CLIENT_ID,
       GOOGLE_CLIENT_SECRET: process.env.GOOGLE_CLIENT_SECRET,
@@ -192,6 +194,7 @@ export function config() {
     OAUTH_PROVIDER_ID: publicEnv.OAUTH_PROVIDER_ID,
     EXTENSION_ALLOWED_SOURCES: publicEnv.VEKTOR_EXTENSION_ALLOWED_SOURCES,
     MARKETPLACE_ENABLED: publicEnv.VEKTOR_MARKETPLACE_ENABLED,
+    BILLING_URL: publicEnv.VEKTOR_BILLING_URL,
     AI_ENABLED: publicEnv.VEKTOR_AI_ENABLED,
     TRANSCRIBE_ENABLED: publicEnv.VEKTOR_TRANSCRIBE_ENABLED,
   } as const;
@@ -266,6 +269,7 @@ export function getPublicEnv(): App.PublicEnv {
     VEKTOR_SPACES_OVERVIEW: appConfig.SPACES_OVERVIEW,
     VEKTOR_EXTENSION_ALLOWED_SOURCES: appConfig.EXTENSION_ALLOWED_SOURCES,
     VEKTOR_MARKETPLACE_ENABLED: marketplaceOrigin() ? "1" : undefined,
+    VEKTOR_BILLING_URL: billingUrl() ?? undefined,
     VEKTOR_TRANSCRIBE_ENABLED:
       (appConfig.TRANSCRIBE_BIN?.trim() && appConfig.TRANSCRIBE_MODEL?.trim()) ||
       (appConfig.TRANSCRIBE_TSTT_BIN?.trim() &&
@@ -283,6 +287,18 @@ export function marketplaceOrigin(): string | null {
   if (!value) return null;
   try {
     return new URL(value).origin;
+  } catch {
+    return null;
+  }
+}
+
+export function billingUrl(): string | null {
+  const value = (config().BILLING_URL ?? "").trim();
+  if (!value) return null;
+  try {
+    const parsed = new URL(value);
+    if (parsed.protocol !== "https:" && parsed.protocol !== "http:") return null;
+    return parsed.toString();
   } catch {
     return null;
   }
