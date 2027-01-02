@@ -6,7 +6,7 @@ import type { ChatSessionSummary, StoredChatMessage } from "#core/types.ts";
 export const readChat: VektorTool = {
   name: "read_chat",
   description:
-    "Read the latest messages of one of the user's chats or of a bot's channel or thread, oldest first. Tool calls are left out.",
+    "Read the latest messages of one of the user's chats or of a bot's channel or thread, oldest first. Tool calls are left out. Use the threadId from start_subagent or a subagent report to see a subagent's progress.",
   inputSchema: {
     type: "object",
     properties: {

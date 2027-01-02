@@ -147,8 +147,11 @@ export function chatSubagents(options: {
       }
       return postAndWait(thread, call.message);
     }
+    const busy = isRunning(thread.id);
     post(thread, call.message).catch((error) => onError(error, thread.id));
-    return "Sent.";
+    return busy
+      ? "Sent. It is still working on its current turn and will read this when the turn ends; use read_chat with its threadId to see what it is doing."
+      : "Sent.";
   };
 }
 
@@ -162,13 +165,18 @@ export function subagentReport(
   outcome: SubagentOutcome,
 ): NewChatMessage {
   const answer = rows.findLast(
-    (row) => row.role === "assistant" && row.content.trim(),
+    (row) =>
+      row.role === "assistant" && row.content.trim() && !row.metadata.stopped,
   )?.content;
   const askedByChat = batch.some((row) => row.metadata.fromBot);
   return {
     role: "user",
     authorId: eventAuthor(SUBAGENT_SOURCE),
-    content: answer ?? "(It gave no answer.)",
+    content:
+      outcome === "stopped"
+        ? (answer ??
+          "The subagent's turn was stopped before it answered; read_chat with its threadId shows its progress.")
+        : (answer ?? "(It gave no answer.)"),
     metadata: {
       event: {
         source: SUBAGENT_SOURCE,

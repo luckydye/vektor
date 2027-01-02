@@ -292,6 +292,8 @@ export async function sessionSections(
         "so that people can give you the next task meanwhile. Do quick things and plain answers yourself.\n" +
         'Each result arrives as a message from "subagent (event)" that names its thread; other subagents may still be working. ' +
         "People do not see the result itself, so tell them what came out of it. " +
+        "A subagent's thread is a normal chat that people can open and write in directly, and you only get a report when one of its turns ends. " +
+        "When you need to know what a subagent is doing right now, or someone asks, call `read_chat` with its `threadId` and read the latest messages there instead of relying on its last report. " +
         "If the subagent has a question that you cannot answer, ask the people here and pass the answer on with `message_subagent`.",
     );
   }
