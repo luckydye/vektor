@@ -1,4 +1,8 @@
 import { createEffect, createSignal, For, onCleanup, onMount, Show } from "solid-js";
+import {
+  MIN_CONTENT_PANE_WIDTH,
+  MIN_DOCKED_PANEL_WIDTH,
+} from "#composeables/useDockedWindows.ts";
 import { useDocumentDrag } from "#composeables/useDocumentDrag.ts";
 import {
   type PanelSide,
@@ -35,8 +39,16 @@ export function DocumentPanels() {
     onCleanup(() => stopInsets());
   });
 
+  const canDock = () =>
+    hasRoom() &&
+    viewport().width >=
+      insets().sidebar +
+        MIN_CONTENT_PANE_WIDTH +
+        MIN_DOCKED_PANEL_WIDTH +
+        DOCK_MARGIN;
+
   createEffect(() => {
-    if (!draggedDocument() || !hasRoom()) {
+    if (!draggedDocument() || !canDock()) {
       setZonesReady(false);
       setHoveredSide(null);
       return;
@@ -122,10 +134,8 @@ export function DocumentPanels() {
                       <div
                         aria-hidden="true"
                         class={cn(
-                          "pointer-events-none fixed z-40 flex items-center justify-center rounded-panel border-2 border-dashed transition-[width,opacity,background-color,border-color] duration-150 ease-out",
-                          isHovered()
-                            ? "border-accent bg-accent/10 opacity-100 shadow-e2 backdrop-blur-[2px]"
-                            : "border-line-strong/80 bg-surface-hover/50 opacity-75",
+                          "pointer-events-none fixed z-40 flex items-center justify-center rounded-panel border-2 border-accent border-dashed bg-accent/10 shadow-e2 backdrop-blur-[2px] transition-[width,opacity] duration-150 ease-out",
+                          isHovered() ? "opacity-100" : "opacity-0",
                         )}
                         style={{
                           ...verticalStyle(),

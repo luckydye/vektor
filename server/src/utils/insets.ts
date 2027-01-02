@@ -15,6 +15,8 @@ let sidebar = DEFAULT_SIDEBAR_WIDTH;
 let leftDock = 0;
 let rightDock = 0;
 let wired = false;
+let animateTimer: number | undefined;
+const DOCK_ANIMATION_MS = 240;
 const subscribers = new Set<(insets: Insets) => void>();
 
 function readSavedSidebar(): number {
@@ -51,9 +53,17 @@ export function titleBarHeight(): number {
   return document.documentElement.dataset.titleBar === undefined ? 0 : 48;
 }
 
-export function setDockInsets(left: number, right: number) {
+export function setDockInsets(left: number, right: number, animate = false) {
   wire();
   if (left === leftDock && right === rightDock) return;
+  if (animate && typeof document !== "undefined") {
+    document.documentElement.dataset.dockAnimating = "";
+    if (animateTimer !== undefined) window.clearTimeout(animateTimer);
+    animateTimer = window.setTimeout(() => {
+      delete document.documentElement.dataset.dockAnimating;
+      animateTimer = undefined;
+    }, DOCK_ANIMATION_MS);
+  }
   leftDock = left;
   rightDock = right;
   notify();

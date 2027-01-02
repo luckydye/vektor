@@ -10,9 +10,12 @@ import {
 } from "solid-js";
 import {
   type DockedWindowState,
+  MIN_CONTENT_PANE_WIDTH,
+  MIN_DOCKED_PANEL_WIDTH,
+  resolveDockedWidths,
   useDockedWindows,
 } from "#composeables/useDockedWindows.ts";
-import { useIsDesktop } from "#composeables/useIsDesktop.ts";
+import { useIsDesktop, useMediaQuery } from "#composeables/useIsDesktop.ts";
 import { useTranslation } from "#composeables/useTranslation.ts";
 import {
   useVisualViewport,
@@ -39,8 +42,9 @@ interface Props {
 
 const DOCK_THRESHOLD = 100;
 const DOCK_MARGIN = 8;
-const MIN_WIDTH = 280;
+const MIN_WIDTH = MIN_DOCKED_PANEL_WIDTH;
 const MIN_HEIGHT = 200;
+const PANEL_ANIMATION_MS = 220;
 
 export function DockedPanel(props: Props) {
   const t = useTranslation();
@@ -63,29 +67,124 @@ export function DockedPanel(props: Props) {
   const isOpen = createMemo(() => state()?.open ?? false);
   const mode = createMemo(() => state()?.mode ?? "docked");
   const side = createMemo(() => state()?.side ?? props.defaultSide ?? "right");
-  const width = createMemo(() => state()?.width ?? props.defaultWidth ?? 380);
+  const rawWidth = createMemo(() =>
+    Math.max(MIN_WIDTH, state()?.width ?? props.defaultWidth ?? 380),
+  );
 
   const [floatX, setFloatX] = createSignal(100);
   const [floatY, setFloatY] = createSignal(100);
-  const [floatW, setFloatW] = createSignal(props.defaultWidth ?? 380);
+  const [floatW, setFloatW] = createSignal(
+    Math.max(MIN_WIDTH, props.defaultWidth ?? 380),
+  );
   const [floatH, setFloatH] = createSignal(600);
 
   const [insets, setInsets] = createSignal<Insets>(getInsets());
+  const [rendered, setRendered] = createSignal(false);
+  const [entered, setEntered] = createSignal(false);
+  let closeTimer: number | undefined;
+  let enterFrame: number | undefined;
+  let pendingCloseCallback = false;
+  let lastPrecedingWidth = 0;
+  let lastDockedWidth = Math.max(MIN_WIDTH, props.defaultWidth ?? 380);
 
   const isDesktop = useIsDesktop();
+  const hasRoom = useMediaQuery("(width >= 48rem)");
   const viewport = useVisualViewport();
 
   function sidebarOffset(): number {
     return isDesktop() ? insets().sidebar : 0;
   }
 
+  const resolvedDockedWidths = createMemo(() =>
+    resolveDockedWidths(
+      leftWindows(),
+      rightWindows(),
+      viewport().width,
+      sidebarOffset(),
+    ),
+  );
+
+  const isVisibleOnDesktop = createMemo(
+    () =>
+      isOpen() &&
+      (mode() !== "docked" ||
+        (hasRoom() && resolvedDockedWidths().has(props.id))),
+  );
+
+  const width = createMemo(() => {
+    if (mode() !== "docked") return rawWidth();
+    if (!isVisibleOnDesktop()) return lastDockedWidth;
+    const resolved = resolvedDockedWidths().get(props.id) ?? rawWidth();
+    lastDockedWidth = resolved;
+    return resolved;
+  });
+
   const topEdge = () => Math.max(DOCK_MARGIN, titleBarHeight());
 
   function precedingWidth(): number {
-    const list = side() === "left" ? leftWindows() : rightWindows();
+    if (!isVisibleOnDesktop()) return lastPrecedingWidth;
+    const resolved = resolvedDockedWidths();
+    const list = (side() === "left" ? leftWindows() : rightWindows()).filter((w) =>
+      resolved.has(w.id),
+    );
     const idx = list.findIndex((w) => w.id === props.id);
-    return list.slice(0, Math.max(0, idx)).reduce((sum, w) => sum + w.width, 0);
+    const total = list
+      .slice(0, Math.max(0, idx))
+      .reduce((sum, w) => sum + (resolved.get(w.id) ?? w.width), 0);
+    lastPrecedingWidth = total;
+    return total;
   }
+
+  createEffect(
+    on(isVisibleOnDesktop, (openNow) => {
+      if (closeTimer !== undefined) {
+        window.clearTimeout(closeTimer);
+        closeTimer = undefined;
+      }
+      if (enterFrame !== undefined) {
+        cancelAnimationFrame(enterFrame);
+        enterFrame = undefined;
+      }
+
+      if (openNow) {
+        pendingCloseCallback = false;
+        setRendered(true);
+        enterFrame = requestAnimationFrame(() => {
+          enterFrame = requestAnimationFrame(() => {
+            enterFrame = undefined;
+            setEntered(true);
+          });
+        });
+        return;
+      }
+
+      if (!rendered()) return;
+      setEntered(false);
+
+      const reducedMotion =
+        typeof window !== "undefined" &&
+        window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      const delay = !isDesktop() || reducedMotion ? 0 : PANEL_ANIMATION_MS;
+
+      if (delay === 0) {
+        setRendered(false);
+        if (pendingCloseCallback) {
+          pendingCloseCallback = false;
+          props.onClose?.();
+        }
+        return;
+      }
+
+      closeTimer = window.setTimeout(() => {
+        closeTimer = undefined;
+        setRendered(false);
+        if (pendingCloseCallback) {
+          pendingCloseCallback = false;
+          props.onClose?.();
+        }
+      }, delay);
+    }),
+  );
 
   function dockedLeft(): number {
     if (side() === "left") return sidebarOffset() + precedingWidth();
@@ -206,7 +305,24 @@ export function DockedPanel(props: Props) {
       if (mode() === "docked") {
         const dx = e.clientX - resizeStartX;
         const dir = side() === "right" ? -1 : 1;
-        const newW = Math.max(MIN_WIDTH, resizeStartW + dx * dir);
+        const resolved = resolvedDockedWidths();
+        const visibleLeft = leftWindows().filter((w) => resolved.has(w.id));
+        const visibleRight = rightWindows().filter((w) => resolved.has(w.id));
+        const otherDockedWidth = [...visibleLeft, ...visibleRight]
+          .filter((w) => w.id !== props.id)
+          .reduce((sum, w) => sum + (resolved.get(w.id) ?? w.width), 0);
+        const gutters =
+          (visibleLeft.length > 0 ? DOCK_MARGIN : 0) +
+          (visibleRight.length > 0 ? DOCK_MARGIN : 0);
+        const maxWidth = Math.max(
+          MIN_WIDTH,
+          viewport().width -
+            sidebarOffset() -
+            otherDockedWidth -
+            gutters -
+            MIN_CONTENT_PANE_WIDTH,
+        );
+        const newW = Math.max(MIN_WIDTH, Math.min(maxWidth, resizeStartW + dx * dir));
         setWidth(props.id, newW);
       } else {
         setFloatW(Math.max(MIN_WIDTH, resizeStartW + (e.clientX - resizeStartX)));
@@ -258,8 +374,13 @@ export function DockedPanel(props: Props) {
   createEffect(on(viewport, clampFloating, { defer: true }));
 
   function onClose() {
+    if (!isDesktop()) {
+      close(props.id);
+      props.onClose?.();
+      return;
+    }
+    pendingCloseCallback = true;
     close(props.id);
-    props.onClose?.();
   }
 
   onMount(() => {
@@ -275,6 +396,8 @@ export function DockedPanel(props: Props) {
     window.addEventListener("mouseup", onMouseUp);
 
     onCleanup(() => {
+      if (closeTimer !== undefined) window.clearTimeout(closeTimer);
+      if (enterFrame !== undefined) cancelAnimationFrame(enterFrame);
       deregister(props.id);
       window.removeEventListener("mousemove", onMouseMove);
       window.removeEventListener("mouseup", onMouseUp);
@@ -323,8 +446,15 @@ export function DockedPanel(props: Props) {
         </Show>
       }
     >
-      <Show when={isOpen()}>
-        <div class="docked-panel fixed z-50 flex flex-col" style={overlayStyle()}>
+      <Show when={rendered()}>
+        <div
+          class="docked-panel fixed flex flex-col"
+          classList={{ "z-50": isVisibleOnDesktop(), "z-40": !isVisibleOnDesktop() }}
+          data-dock-mode={mode()}
+          data-dock-side={side()}
+          data-dock-state={entered() ? "open" : "closed"}
+          style={overlayStyle()}
+        >
           <div class="relative flex min-h-0 flex-1 flex-col overflow-hidden rounded-panel border border-line bg-surface shadow-e3">
             <div class="flex h-12 shrink-0 items-center gap-2 border-line border-b px-2.5">
               <Show when={props.headerStart}>

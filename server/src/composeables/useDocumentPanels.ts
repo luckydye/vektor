@@ -43,6 +43,10 @@ export function parseDraggedDocument(
 
 export function openDocumentPanel(documentId: string, side: PanelSide): void {
   const id = panelWindowId(documentId);
+  const { open, dock } = useDockedWindows();
+  open(id, { mode: "docked", side, width: DOCUMENT_PANEL_DEFAULTS.width });
+  dock(id, side);
+
   setPanels((current) => {
     const existing = current.find((entry) => entry.documentId === documentId);
     if (existing) {
@@ -52,10 +56,6 @@ export function openDocumentPanel(documentId: string, side: PanelSide): void {
     }
     return [...current, { id, documentId, side }];
   });
-
-  const { open, dock } = useDockedWindows();
-  open(id, { mode: "docked", side, width: DOCUMENT_PANEL_DEFAULTS.width });
-  dock(id, side);
 }
 
 export function closeDocumentPanel(documentId: string): void {

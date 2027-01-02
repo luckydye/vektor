@@ -67,11 +67,11 @@ export function SpaceActivity() {
           class="relative flex h-dvh flex-col overflow-hidden max-md:-mt-(--safe-area-top)"
           onSelect={(file) => void uploadDroppedFile(file)}
         >
-          <inset-view class="min-h-0 flex-1 overflow-y-auto p-4 pt-[calc(1rem+var(--safe-area-top))] pb-[var(--mobile-dock-space)] content-pane md:px-10 md:py-8">
+          <inset-view class="@container min-h-0 flex-1 overflow-y-auto p-4 pt-[calc(1rem+var(--safe-area-top))] pb-[var(--mobile-dock-space)] content-pane md:px-5 md:py-6 @xl:px-10 @xl:py-8">
             <div class="mx-auto flex w-full max-w-(--document-width) flex-col gap-8">
-              <header class="flex items-start justify-between gap-4">
-                <div class="min-w-0">
-                  <h1 class="font-semibold text-ink text-title tracking-[-0.02em]">
+              <header class="flex flex-wrap items-start justify-between gap-3">
+                <div class="min-w-0 flex-1">
+                  <h1 class="truncate font-semibold text-ink text-title tracking-[-0.02em]">
                     {space().name}
                   </h1>
                   <Show when={space().preferences?.description}>
@@ -111,7 +111,7 @@ export function SpaceActivity() {
                     </a>
                   </div>
 
-                  <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                  <div class="grid grid-cols-1 gap-3 @md:grid-cols-2 @2xl:grid-cols-3">
                     <For each={recentDocuments()}>
                       {(doc) => {
                         const docUrl = () => spacePath(space().slug, `/doc/${doc.slug}`);

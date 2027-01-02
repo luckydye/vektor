@@ -268,6 +268,61 @@
   }
 }
 
+:root[data-dock-animating] .content-pane {
+  transition:
+    margin-inline-start 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    margin-inline-end 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.docked-panel {
+  transition:
+    transform 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 180ms cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform, opacity;
+}
+
+:root[data-dock-animating] .docked-panel[data-dock-mode="docked"] {
+  transition:
+    transform 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    left 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    right 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    width 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.docked-panel[data-dock-side="right"] {
+  transform-origin: right center;
+}
+
+.docked-panel[data-dock-side="left"] {
+  transform-origin: left center;
+}
+
+.docked-panel[data-dock-state="closed"] {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.docked-panel[data-dock-mode="docked"][data-dock-side="right"][data-dock-state="closed"] {
+  transform: translateX(28px) scale(0.97);
+}
+
+.docked-panel[data-dock-mode="docked"][data-dock-side="left"][data-dock-state="closed"] {
+  transform: translateX(-28px) scale(0.97);
+}
+
+.docked-panel[data-dock-mode="floating"][data-dock-state="closed"] {
+  transform: scale(0.96);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root[data-dock-animating] .content-pane,
+  .docked-panel,
+  :root[data-dock-animating] .docked-panel[data-dock-mode="docked"] {
+    transition: none;
+  }
+}
+
 @utility overlay-slide {
   transform: translateY(0);
   transition:
