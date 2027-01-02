@@ -40,17 +40,17 @@ export function DockedWindowLayout() {
   const leftDock = createMemo(() =>
     hasRoom() && visibleLeft().length > 0
       ? visibleLeft().reduce(
-          (sum, w) => sum + (resolvedWidths().get(w.id) ?? 0),
+          (sum, w) => sum + (resolvedWidths().get(w.id) ?? 0) + RIGHT_DOCK_MARGIN,
           0,
-        ) + RIGHT_DOCK_MARGIN
+        )
       : 0,
   );
   const rightDock = createMemo(() =>
     hasRoom() && visibleRight().length > 0
       ? visibleRight().reduce(
-          (sum, w) => sum + (resolvedWidths().get(w.id) ?? 0),
+          (sum, w) => sum + (resolvedWidths().get(w.id) ?? 0) + RIGHT_DOCK_MARGIN,
           0,
-        ) + RIGHT_DOCK_MARGIN
+        )
       : 0,
   );
 

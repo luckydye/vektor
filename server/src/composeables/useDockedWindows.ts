@@ -43,13 +43,13 @@ export function resolveDockedWidths(
   for (const w of byPriority) {
     const nextLeft = selectedLeft + (w.side === "left" ? 1 : 0);
     const nextRight = selectedRight + (w.side === "right" ? 1 : 0);
-    const gutters =
-      (nextLeft > 0 ? DOCK_GUTTER : 0) + (nextRight > 0 ? DOCK_GUTTER : 0);
+    const count = nextLeft + nextRight;
+    const gutters = (count + 1) * DOCK_GUTTER;
     const minNeeded =
       sidebarWidth +
       MIN_CONTENT_PANE_WIDTH +
       gutters +
-      (nextLeft + nextRight) * MIN_DOCKED_PANEL_WIDTH;
+      count * MIN_DOCKED_PANEL_WIDTH;
     if (minNeeded <= viewportWidth) {
       selected.add(w.id);
       selectedLeft = nextLeft;
@@ -60,8 +60,7 @@ export function resolveDockedWidths(
   if (selected.size === 0) return result;
 
   const active = all.filter((w) => selected.has(w.id));
-  const gutters =
-    (selectedLeft > 0 ? DOCK_GUTTER : 0) + (selectedRight > 0 ? DOCK_GUTTER : 0);
+  const gutters = (selectedLeft + selectedRight + 1) * DOCK_GUTTER;
   const budget = Math.max(
     0,
     viewportWidth - sidebarWidth - MIN_CONTENT_PANE_WIDTH - gutters,

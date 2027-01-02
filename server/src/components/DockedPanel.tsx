@@ -130,7 +130,7 @@ export function DockedPanel(props: Props) {
     const idx = list.findIndex((w) => w.id === props.id);
     const total = list
       .slice(0, Math.max(0, idx))
-      .reduce((sum, w) => sum + (resolved.get(w.id) ?? w.width), 0);
+      .reduce((sum, w) => sum + (resolved.get(w.id) ?? w.width) + DOCK_MARGIN, 0);
     lastPrecedingWidth = total;
     return total;
   }
@@ -257,6 +257,7 @@ export function DockedPanel(props: Props) {
   let resizeStartW = 0;
   let resizeStartH = 0;
   let resizeEdge: "inner" | "corner" = "corner";
+  let resizeStartOthers: { id: string; width: number }[] = [];
 
   function onResizeEdgeStart(e: MouseEvent) {
     resizing = true;
@@ -265,6 +266,17 @@ export function DockedPanel(props: Props) {
     resizeStartY = e.clientY;
     resizeStartW = width();
     resizeStartH = floatH();
+    const resolved = resolvedDockedWidths();
+    const sameSide = (side() === "left" ? leftWindows() : rightWindows()).filter(
+      (w) => w.id !== props.id && resolved.has(w.id),
+    );
+    const otherSide = (side() === "left" ? rightWindows() : leftWindows()).filter(
+      (w) => w.id !== props.id && resolved.has(w.id),
+    );
+    resizeStartOthers = [...sameSide, ...otherSide].map((w) => ({
+      id: w.id,
+      width: resolved.get(w.id) ?? w.width,
+    }));
     e.preventDefault();
     e.stopPropagation();
   }
@@ -305,25 +317,33 @@ export function DockedPanel(props: Props) {
       if (mode() === "docked") {
         const dx = e.clientX - resizeStartX;
         const dir = side() === "right" ? -1 : 1;
-        const resolved = resolvedDockedWidths();
-        const visibleLeft = leftWindows().filter((w) => resolved.has(w.id));
-        const visibleRight = rightWindows().filter((w) => resolved.has(w.id));
-        const otherDockedWidth = [...visibleLeft, ...visibleRight]
-          .filter((w) => w.id !== props.id)
-          .reduce((sum, w) => sum + (resolved.get(w.id) ?? w.width), 0);
-        const gutters =
-          (visibleLeft.length > 0 ? DOCK_MARGIN : 0) +
-          (visibleRight.length > 0 ? DOCK_MARGIN : 0);
-        const maxWidth = Math.max(
+        const count = resizeStartOthers.length + 1;
+        const gutters = (count + 1) * DOCK_MARGIN;
+        const budget = Math.max(
           MIN_WIDTH,
-          viewport().width -
-            sidebarOffset() -
-            otherDockedWidth -
-            gutters -
-            MIN_CONTENT_PANE_WIDTH,
+          viewport().width - sidebarOffset() - MIN_CONTENT_PANE_WIDTH - gutters,
         );
+        const minOthers = resizeStartOthers.length * MIN_WIDTH;
+        const maxWidth = Math.max(MIN_WIDTH, budget - minOthers);
         const newW = Math.max(MIN_WIDTH, Math.min(maxWidth, resizeStartW + dx * dir));
         setWidth(props.id, newW);
+
+        // Keep other docked panels at their starting width unless we need to borrow
+        // space from them to stay within the viewport budget.
+        let remainingBudget = Math.max(minOthers, budget - newW);
+        const totalStartOthers = resizeStartOthers.reduce(
+          (sum, w) => sum + w.width,
+          0,
+        );
+        let overflow = Math.max(0, totalStartOthers - remainingBudget);
+
+        for (const other of resizeStartOthers) {
+          const reducible = Math.max(0, other.width - MIN_WIDTH);
+          const take = Math.min(reducible, overflow);
+          overflow -= take;
+          remainingBudget -= other.width - take;
+          setWidth(other.id, other.width - take);
+        }
       } else {
         setFloatW(Math.max(MIN_WIDTH, resizeStartW + (e.clientX - resizeStartX)));
         if (resizeEdge === "corner") {
@@ -392,15 +412,17 @@ export function DockedPanel(props: Props) {
 
     const stopInsets = onInsets(setInsets);
 
-    window.addEventListener("mousemove", onMouseMove);
-    window.addEventListener("mouseup", onMouseUp);
+    window.addEventListener("pointermove", onMouseMove);
+    window.addEventListener("pointerup", onMouseUp);
+    window.addEventListener("pointercancel", onMouseUp);
 
     onCleanup(() => {
       if (closeTimer !== undefined) window.clearTimeout(closeTimer);
       if (enterFrame !== undefined) cancelAnimationFrame(enterFrame);
       deregister(props.id);
-      window.removeEventListener("mousemove", onMouseMove);
-      window.removeEventListener("mouseup", onMouseUp);
+      window.removeEventListener("pointermove", onMouseMove);
+      window.removeEventListener("pointerup", onMouseUp);
+      window.removeEventListener("pointercancel", onMouseUp);
       stopInsets?.();
     });
   });
